@@ -57,6 +57,10 @@ final class PageController extends Controller
     /** GET / y /s/{slug} */
     public function portal(Request $request, Response $response): Response
     {
+        if ($request->getAttribute('tenant') === null) {
+            return $this->onboarding($request, $response);
+        }
+
         return $this->view->render($response, 'portal/index', $this->shared($request, 'Reserva tu cita', 'portal'));
     }
 

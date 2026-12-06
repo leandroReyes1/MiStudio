@@ -71,6 +71,16 @@ final class MockTenantMiddleware implements MiddlewareInterface
         };
 
         if ($tenant === null) {
+            // En producción (sin subdominio ni tenant por defecto):
+            // - "/" abre el panel principal de suscripción (MiStudio)
+            // - "/admin" redirige al inicio de sesión global (/login)
+            if ($slug === null && $path === '/') {
+                return $handler->handle($request);
+            }
+            if ($slug === null && ($path === '/admin' || $path === '/admin/')) {
+                return $this->responseFactory->createResponse(302)->withHeader('Location', '/login');
+            }
+
             return $this->tenantNotFound($request, $slug);
         }
 
