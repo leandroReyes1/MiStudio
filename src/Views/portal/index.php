@@ -1,0 +1,2215 @@
+<?php
+
+/**
+ * Portal público One-Page de reservas.
+ * Menú dinámico: Inicio · Servicios · [Productos] · Agendar cita
+ * + Panel derecho de Promociones (si está activo) + Login opcional de clientes / Mis citas.
+ *
+ * @var array<string, mixed> $tenant
+ * @var string               $basePath
+ * @var callable             $e
+ */
+
+?>
+<!doctype html>
+<html lang="es">
+<head>
+    <?php include __DIR__ . '/../layouts/head.php'; ?>
+    <script src="https://sdk.mercadopago.com/js/v2" defer></script>
+</head>
+<body class="min-h-screen antialiased flex flex-col">
+
+<div x-data="portal()" x-effect="syncBodyScroll()" x-cloak class="min-h-screen flex flex-col w-full">
+
+    <!-- ============================================================ Header One-Page fijo (Glassmorphism) -->
+    <header class="glass-header sticky top-0 z-30 border-b shadow-sm">
+        <div class="mx-auto flex max-w-7xl items-center justify-center md:justify-between gap-3 px-4 py-3 md:py-4 sm:px-6 lg:px-8">
+            <!-- Marca de plataforma: MiStudio -->
+            <button type="button" @click="scrollToSection('inicio')" class="flex items-center shrink-0 text-left focus:outline-none">
+                <?php
+                $logoVariant = 'auto';
+                $logoSize = 'lg';
+                $logoIcon = true;
+                include __DIR__ . '/../components/mistudio_logo.php';
+                ?>
+            </button>
+
+            <!-- Menú central One-Page (Desktop) -->
+            <nav class="hidden md:flex items-center gap-1.5 text-sm font-semibold">
+                <button type="button" @click="scrollToSection('inicio')" class="rounded-xl px-3.5 py-2.5 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition">Inicio</button>
+                <button type="button" @click="scrollToSection('servicios')" class="rounded-xl px-3.5 py-2.5 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition">Servicios</button>
+                <button type="button" x-show="showProducts" @click="scrollToSection('productos')" class="rounded-xl px-3.5 py-2.5 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition">Productos</button>
+                <button type="button" @click="scrollToSection('agendar')" class="ml-1 rounded-xl bg-brand px-5 py-2.5 text-brand-contrast shadow-sm hover:bg-brand-hover transition">Agendar cita</button>
+            </nav>
+
+            <!-- Acciones derechas (Desktop): Carrito + Chat con el estudio + Cuenta cliente + Claro/Nocturno -->
+            <div class="hidden md:flex items-center gap-1.5 sm:gap-2 text-xs">
+                <!-- Botón carrito (solo si Productos está habilitado) -->
+                <button type="button" x-show="showProducts" @click="openCart()"
+                        class="relative grid h-9 w-9 place-items-center rounded-full bg-slate-100 text-slate-700 hover:bg-soft hover:text-soft-contrast transition"
+                        title="Carrito de compras" aria-label="Carrito de compras">
+                    <svg class="h-[18px] w-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M16 11V7a4 4 0 0 0-8 0v4M5 9h14l1 12H4L5 9Z"/></svg>
+                    <span x-show="cartCount > 0"
+                          class="absolute -right-1 -top-1 grid min-w-[18px] h-[18px] place-items-center rounded-full bg-brand px-1 text-[10px] font-extrabold text-brand-contrast shadow-sm"
+                          x-text="cartCount > 99 ? '99+' : cartCount"></span>
+                </button>
+
+                <!-- Botón chat directo con el estudio -->
+                <button type="button" @click="openChat()"
+                        class="relative grid h-9 w-9 place-items-center rounded-full bg-slate-100 text-slate-700 hover:bg-soft hover:text-soft-contrast transition"
+                        title="Chat con el estudio" aria-label="Chat con el estudio">
+                    <svg class="h-[18px] w-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 0 1-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8Z"/></svg>
+                    <span x-show="client && chatUnread > 0"
+                          class="absolute -right-1 -top-1 grid min-w-[18px] h-[18px] place-items-center rounded-full bg-rose-600 px-1 text-[10px] font-extrabold text-white shadow-sm"
+                          x-text="chatUnread > 9 ? '9+' : chatUnread"></span>
+                </button>
+
+                <template x-if="!client">
+                    <button type="button" @click="openAuth('login')"
+                            class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3.5 py-2 font-semibold text-slate-700 hover:bg-slate-200 transition">
+                        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM12 14a7 7 0 0 0-7 7h14a7 7 0 0 0-7-7Z"/></svg>
+                        <span>Iniciar sesión</span>
+                    </button>
+                </template>
+                <template x-if="client">
+                    <div class="flex items-center gap-1.5 sm:gap-2">
+                        <!-- Campana de notificaciones (solo en el perfil del usuario con sesión) -->
+                        <button type="button" @click="openNotifications()"
+                                class="relative grid h-9 w-9 place-items-center rounded-full bg-slate-100 text-slate-700 hover:bg-slate-200 transition"
+                                title="Notificaciones de tus citas" aria-label="Notificaciones">
+                            <svg class="h-[18px] w-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0 1 18 14.158V11a6.002 6.002 0 0 0-4-5.659V5a2 2 0 1 0-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 1 1-6 0v-1m6 0H9"/></svg>
+                            <span x-show="unreadNotifications > 0"
+                                  class="absolute -right-1 -top-1 grid min-w-[18px] h-[18px] place-items-center rounded-full bg-rose-600 px-1 text-[10px] font-extrabold text-white shadow-sm"
+                                  x-text="unreadNotifications > 9 ? '9+' : unreadNotifications"></span>
+                        </button>
+                        <!-- Ícono de perfil del usuario (Mis citas · Mis compras · Editar perfil) -->
+                        <button type="button" @click="openProfile('appointments')"
+                                class="relative inline-flex items-center gap-2 rounded-full bg-soft pl-1.5 pr-3 py-1 font-semibold text-soft-contrast ring-1 ring-brand/30 hover:opacity-95 transition"
+                                title="Mi perfil, citas y compras" aria-label="Mi perfil">
+                            <span class="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brand text-[11px] font-extrabold text-brand-contrast" x-text="Fmt.initials(client.name)"></span>
+                            <span class="max-w-[110px] truncate" x-text="client.name.split(' ')[0]"></span>
+                            <span x-show="profileActivityCount > 0"
+                                  class="rounded-full bg-brand px-1.5 py-0.5 text-[10px] font-extrabold text-brand-contrast"
+                                  x-text="profileActivityCount"></span>
+                        </button>
+                    </div>
+                </template>
+
+                <button type="button" @click="toggleTheme()"
+                        class="grid h-9 w-9 place-items-center rounded-full bg-slate-100 text-slate-700 hover:bg-slate-200 transition"
+                        :title="darkMode ? 'Cambiar a modo claro' : 'Cambiar a modo nocturno'"
+                        :aria-label="darkMode ? 'Cambiar a modo claro' : 'Cambiar a modo nocturno'">
+                    <svg x-show="!darkMode" class="h-[18px] w-[18px] text-slate-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/></svg>
+                    <svg x-show="darkMode" class="h-[18px] w-[18px] text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path stroke-linecap="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ============================================================ Carga / Error -->
+    <div x-show="loading" class="mx-auto max-w-7xl w-full px-4 py-12 sm:px-6 lg:px-8 space-y-4">
+        <div class="h-8 w-1/3 animate-pulse rounded bg-slate-200"></div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div class="h-48 animate-pulse rounded-2xl bg-slate-200"></div>
+            <div class="h-48 animate-pulse rounded-2xl bg-slate-200"></div>
+            <div class="h-48 animate-pulse rounded-2xl bg-slate-200"></div>
+        </div>
+    </div>
+    <div x-show="fatalError" class="mx-auto max-w-3xl my-8 rounded-2xl bg-rose-50 p-6 text-sm text-rose-700 shadow-sm" x-text="fatalError"></div>
+
+    <!-- ============================================================ CONTENIDO ONE-PAGE -->
+    <template x-if="!loading && !fatalError">
+    <main class="mx-auto max-w-7xl w-full flex-1 px-4 sm:px-6 lg:px-8 py-6 space-y-12">
+
+        <!-- ======================================================== BLOQUE SUPERIOR (con Anuncios/Promociones del lado derecho si está activo) -->
+        <div :class="showPromotionsRail ? 'lg:grid lg:grid-cols-12 lg:gap-8 items-start' : ''">
+
+            <!-- Columna principal superior (mismo ancho fijo con o sin anuncios; centrada cuando no hay anuncios) -->
+            <div :class="showPromotionsRail ? 'lg:col-span-8 space-y-10' : 'mx-auto w-full max-w-[800px] space-y-10'">
+
+                <!-- ================================================ SECCIÓN 1 · INICIO -->
+                <section id="inicio" class="scroll-mt-28 space-y-6">
+                    <!-- Aviso de cierre temporal -->
+                    <div x-show="closure" x-transition class="rounded-3xl border border-amber-300 bg-amber-50 p-4 sm:p-5 text-amber-950 shadow-sm">
+                        <div class="flex items-start gap-3">
+                            <span class="mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-amber-200/80 text-amber-900">
+                                <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"/></svg>
+                            </span>
+                            <div class="min-w-0 flex-1 text-sm">
+                                <p class="font-extrabold text-amber-950">Cerrado temporalmente</p>
+                                <p class="mt-0.5">El servicio se reanuda <strong x-text="closureReopenText"></strong>.</p>
+                                <p x-show="closure?.reason" class="mt-1 text-xs text-amber-800" x-text="closure?.reason"></p>
+                                <p class="mt-1.5 text-xs font-medium text-amber-900/90">Puedes agendar tu cita normalmente para horarios a partir de la reapertura.</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Hero de bienvenida -->
+                    <div id="ubicacion" class="rounded-3xl border border-slate-200/80 bg-white p-4 sm:p-7 shadow-sm">
+                        <div class="flex items-center gap-3.5 sm:gap-5">
+                            <div class="h-18 w-18 h-[4.5rem] w-[4.5rem] sm:h-28 sm:w-28 shrink-0 overflow-hidden rounded-2xl sm:rounded-3xl bg-white p-1 sm:p-1.5 shadow-md ring-1 ring-black/5">
+                                <img x-show="config.logo_url" :src="config.logo_url" alt="" class="h-full w-full rounded-xl sm:rounded-2xl object-contain">
+                                <div x-show="!config.logo_url" class="grid h-full w-full place-items-center rounded-xl sm:rounded-2xl bg-brand text-2xl sm:text-3xl font-extrabold text-brand-contrast" x-text="Fmt.initials(config.name)"></div>
+                            </div>
+                            <div class="min-w-0 flex-1">
+                                <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                                    <span x-show="!closure && todaySchedule" class="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 sm:py-1 text-[11px] sm:text-xs font-semibold text-emerald-700">
+                                        <span class="h-1.5 w-1.5 sm:h-2 sm:w-2 rounded-full bg-emerald-500"></span>
+                                        Hoy <span x-text="todaySchedule?.start_time + ' – ' + todaySchedule?.end_time"></span>
+                                    </span>
+                                    <span x-show="closure" class="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-0.5 sm:py-1 text-[11px] sm:text-xs font-semibold text-amber-800">
+                                        Reanuda <span x-text="closureReopenText"></span>
+                                    </span>
+                                    <span x-show="client" class="inline-flex items-center gap-1 rounded-full bg-soft px-2.5 py-0.5 sm:py-1 text-[11px] sm:text-xs font-semibold text-soft-contrast">
+                                        Hola, <span x-text="client?.name"></span>
+                                    </span>
+                                </div>
+                                <h1 class="mt-1.5 sm:mt-2 truncate text-2xl sm:text-4xl font-extrabold tracking-tight text-slate-900" x-text="config.name"><?= $e($tenant['name']) ?></h1>
+                                <p x-show="config.tagline" class="mt-0.5 sm:mt-1 text-xs sm:text-base text-slate-500 line-clamp-2" x-text="config.tagline"></p>
+                            </div>
+                        </div>
+
+                        <!-- Mapa compacto + Redes sociales en círculos grandes aprovechando el espacio -->
+                        <div x-show="googleMapEmbedUrl || config.whatsapp_number || socialLinks.length"
+                             class="mt-5 sm:mt-6 flex flex-col sm:flex-row sm:items-stretch gap-4 sm:gap-5 border-t border-slate-100 pt-4 sm:pt-5">
+                            <div x-show="googleMapEmbedUrl" class="relative h-44 sm:h-auto sm:min-h-[11.5rem] w-full sm:w-80 shrink-0 self-stretch overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 shadow-xs">
+                                <iframe :src="googleMapEmbedUrl"
+                                        class="absolute inset-0 h-full w-full border-0"
+                                        loading="lazy"
+                                        referrerpolicy="no-referrer-when-downgrade"
+                                        allowfullscreen
+                                        title="Ubicación en Google Maps"></iframe>
+                                <a :href="googleMapDirectionsUrl" target="_blank" rel="noopener"
+                                   class="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-bold text-slate-900 shadow-md ring-1 ring-black/10 hover:bg-brand hover:text-brand-contrast transition">
+                                    <span>Cómo llegar</span>
+                                    <svg class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+                                </a>
+                            </div>
+
+                            <div x-show="config.whatsapp_number || socialLinks.length"
+                                 class="flex flex-1 flex-col items-center justify-center rounded-2xl border border-slate-100 bg-slate-50/70 px-3.5 sm:px-5 py-4 text-center">
+                                <p class="mb-3 text-[11px] font-bold uppercase tracking-widest text-slate-400">Síguenos y contáctanos</p>
+                                <div class="flex flex-wrap items-center justify-center gap-3.5 sm:gap-5">
+                                    <a x-show="config.whatsapp_number" :href="Fmt.wa(config.whatsapp_number)" target="_blank" rel="noopener"
+                                       title="WhatsApp" aria-label="WhatsApp"
+                                       class="group flex flex-col items-center gap-1.5">
+                                        <span class="grid h-12 w-12 sm:h-16 sm:w-16 place-items-center rounded-full bg-emerald-50 text-emerald-700 shadow-sm ring-1 ring-emerald-200 transition duration-200 group-hover:-translate-y-1 group-hover:shadow-md group-hover:ring-brand">
+                                            <svg class="h-6 w-6 sm:h-8 sm:w-8" viewBox="0 0 24 24" fill="currentColor"><path d="M17.47 14.38c-.3-.15-1.75-.86-2.02-.96-.27-.1-.47-.15-.67.15-.2.3-.77.96-.94 1.16-.17.2-.35.22-.64.07-.3-.15-1.25-.46-2.38-1.47-.88-.79-1.47-1.76-1.65-2.06-.17-.3-.02-.46.13-.6.13-.14.3-.35.45-.52.15-.18.2-.3.3-.5.1-.2.05-.37-.03-.52-.07-.15-.67-1.61-.92-2.2-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.79.37-.27.3-1.04 1.02-1.04 2.48s1.07 2.88 1.21 3.08c.15.2 2.1 3.2 5.08 4.49.71.31 1.26.49 1.7.63.71.22 1.36.19 1.87.12.57-.09 1.75-.72 2-1.41.25-.69.25-1.29.17-1.41-.07-.12-.27-.2-.57-.35ZM12.04 21.5h-.01a9.5 9.5 0 0 1-4.84-1.33l-.35-.2-3.6.94.96-3.5-.23-.36a9.46 9.46 0 0 1-1.45-5.05c0-5.24 4.27-9.5 9.52-9.5a9.46 9.46 0 0 1 6.72 2.79 9.43 9.43 0 0 1 2.78 6.72c0 5.24-4.27 9.5-9.5 9.5Z"/></svg>
+                                        </span>
+                                        <span class="text-[11px] font-semibold text-slate-600 group-hover:text-slate-900">WhatsApp</span>
+                                    </a>
+                                    <template x-for="social in socialLinks" :key="social.id">
+                                        <a :href="social.url" target="_blank" rel="noopener"
+                                           :title="social.label" :aria-label="social.label"
+                                           class="group flex flex-col items-center gap-1.5">
+                                            <span class="grid h-12 w-12 sm:h-16 sm:w-16 place-items-center rounded-full shadow-sm ring-1 ring-black/5 transition duration-200 group-hover:-translate-y-1 group-hover:shadow-md group-hover:ring-brand [&>svg]:h-6 [&>svg]:w-6 sm:[&>svg]:h-8 sm:[&>svg]:w-8"
+                                                  :class="social.cls" x-html="social.icon"></span>
+                                            <span class="text-[11px] font-semibold text-slate-600 group-hover:text-slate-900" x-text="social.label"></span>
+                                        </a>
+                                    </template>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Carrusel 3D giratorio desde el centro (solo fotos, sin recuadro ni título) -->
+                    <div x-show="gallery && gallery.length"
+                         @mouseenter="pauseCarousel()" @mouseleave="resumeCarousel()"
+                         @touchstart.passive="onCarouselTouchStart($event)" @touchend.passive="onCarouselTouchEnd($event)"
+                         class="relative py-2 select-none">
+                        <div class="relative mx-auto h-64 sm:h-72 md:h-80 w-full overflow-hidden flex items-center justify-center" style="perspective: 1100px;">
+                            <template x-for="(item, idx) in gallery" :key="item.id">
+                                <button type="button"
+                                        @click="onGallerySlideClick(idx, item)"
+                                        :style="gallerySlideStyle(idx)"
+                                        class="absolute w-56 sm:w-64 md:w-72 aspect-[4/3] overflow-hidden rounded-3xl bg-[#1E1E1E] shadow-2xl ring-1 ring-black/10 transition-all duration-700 ease-out focus:outline-none"
+                                        :class="galleryOffset(idx) === 0 ? 'cursor-zoom-in ring-2 ring-brand/70' : 'cursor-pointer'">
+                                    <img :src="item.image_url" :alt="item.title || 'Galería'" class="h-full w-full object-cover" draggable="false">
+                                </button>
+                            </template>
+                        </div>
+
+                        <!-- Indicadores discretos -->
+                        <div x-show="gallery.length > 1" class="mt-3 flex items-center justify-center gap-1.5">
+                            <template x-for="(item, idx) in gallery" :key="'dot-' + item.id">
+                                <button type="button" @click="carouselIndex = idx"
+                                        class="h-1.5 rounded-full transition-all duration-300"
+                                        :class="carouselIndex === idx ? 'w-6 bg-brand' : 'w-1.5 bg-slate-300 hover:bg-slate-400'"
+                                        :aria-label="'Ver foto ' + (idx + 1)"></button>
+                            </template>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ================================================ SECCIÓN 2 · SERVICIOS -->
+                <section id="servicios" class="scroll-mt-24 rounded-3xl border border-slate-200/80 bg-white p-4 sm:p-7 shadow-sm">
+                    <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+                        <div>
+                            <h2 class="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900">Servicios</h2>
+                            <p class="text-sm text-slate-500">Explora nuestros servicios y selecciona uno para agendar al instante.</p>
+                        </div>
+                    </div>
+
+                    <!-- Pestañas por categoría -->
+                    <div x-show="categories.length > 1" class="no-scrollbar mt-4 flex gap-2 overflow-x-auto pb-1">
+                        <button type="button" @click="activeCategory = 'ALL'"
+                                class="shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition"
+                                :class="activeCategory === 'ALL' ? 'bg-brand text-brand-contrast' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'">
+                            Todos
+                        </button>
+                        <template x-for="group in categories" :key="group.category">
+                            <button type="button" @click="activeCategory = group.category"
+                                    class="shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition"
+                                    :class="activeCategory === group.category ? 'bg-brand text-brand-contrast' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
+                                    x-text="group.category"></button>
+                        </template>
+                    </div>
+
+                    <div class="mt-6">
+                        <div x-show="flatFilteredServices.length" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                            <template x-for="service in flatFilteredServices" :key="service.id">
+                                <div class="rounded-2xl border border-slate-200 bg-white p-4 flex flex-col justify-between transition hover:border-brand/70 hover:shadow-md">
+                                    <div>
+                                        <div class="mb-2 flex items-center justify-between gap-2">
+                                            <span class="badge bg-soft text-soft-contrast uppercase tracking-wide text-[10px]" x-text="service.category"></span>
+                                            <span class="whitespace-nowrap text-base font-extrabold text-brand" x-text="Fmt.money(service.price)"></span>
+                                        </div>
+                                        <p class="font-bold text-slate-900 leading-snug" x-text="service.name"></p>
+                                        <p x-show="service.description" class="mt-1 text-xs text-slate-500 line-clamp-2" x-text="service.description"></p>
+                                    </div>
+                                    <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-xs">
+                                        <span class="inline-flex items-center gap-1 font-medium text-slate-500">
+                                            <svg class="h-3.5 w-3.5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" d="M12 7v5l3 2"/></svg>
+                                            <span x-text="Fmt.duration(service.duration_minutes)"></span>
+                                        </span>
+                                        <button type="button" @click="bookServiceFromCatalog(service)" class="font-bold text-brand hover:underline">
+                                            Agendar →
+                                        </button>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+
+                        <div x-show="!categories.length" class="rounded-2xl bg-slate-50 p-8 text-center text-sm text-slate-500">
+                            Este negocio aún no tiene servicios disponibles para reservar.
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ================================================ SECCIÓN 3 · PRODUCTOS (si está habilitado) -->
+                <section id="productos" x-show="showProducts" class="scroll-mt-24 rounded-3xl border border-slate-200/80 bg-white p-4 sm:p-7 shadow-sm">
+                    <div class="mb-5 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+                        <div>
+                            <h2 class="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900">Productos</h2>
+                            <p class="text-sm text-slate-500">Agrega al carrito y pasa a recoger tu pedido en sucursal.</p>
+                        </div>
+                        <button type="button" x-show="cartCount > 0" @click="openCart()"
+                                class="btn-primary w-full sm:w-auto py-2 px-3.5 text-xs">
+                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M16 11V7a4 4 0 0 0-8 0v4M5 9h14l1 12H4L5 9Z"/></svg>
+                            <span>Ver carrito (<span x-text="cartCount"></span>) · <span x-text="Fmt.money(cartTotal)"></span></span>
+                        </button>
+                    </div>
+
+                    <div x-show="products.length" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <template x-for="product in products" :key="product.id">
+                            <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white flex flex-col transition hover:border-brand/60 hover:shadow-md">
+                                <div class="aspect-[4/3] w-full overflow-hidden bg-slate-100 cursor-pointer" @click="product.image_url && openPhoto({ image_url: product.image_url, title: product.name })">
+                                    <img x-show="product.image_url" :src="product.image_url" :alt="product.name" class="h-full w-full object-cover transition duration-300 hover:scale-105">
+                                    <div x-show="!product.image_url" class="grid h-full w-full place-items-center text-slate-400">
+                                        <svg class="h-10 w-10" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M16 11V7a4 4 0 0 0-8 0v4M5 9h14l1 12H4L5 9Z"/></svg>
+                                    </div>
+                                </div>
+                                <div class="flex flex-1 flex-col p-4">
+                                    <div class="flex items-start justify-between gap-2">
+                                        <h3 class="font-bold text-slate-900 leading-snug" x-text="product.name"></h3>
+                                        <span class="whitespace-nowrap text-base font-extrabold text-brand" x-text="Fmt.money(product.price)"></span>
+                                    </div>
+                                    <p x-show="product.description" class="mt-1.5 text-xs text-slate-500 line-clamp-2" x-text="product.description"></p>
+                                    <div class="mt-auto pt-4">
+                                        <button type="button" x-show="cartQty(product.id) === 0" @click="addToCart(product)"
+                                                class="btn-primary w-full py-2.5 text-xs">
+                                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M16 11V7a4 4 0 0 0-8 0v4M5 9h14l1 12H4L5 9Z"/></svg>
+                                            Agregar al carrito
+                                        </button>
+                                        <div x-show="cartQty(product.id) > 0" class="flex items-center justify-between gap-2 rounded-xl bg-soft p-1.5 ring-1 ring-brand/40">
+                                            <button type="button" @click="updateCartQty(product.id, -1)"
+                                                    class="grid h-8 w-8 place-items-center rounded-lg bg-white text-slate-900 shadow-xs hover:bg-brand hover:text-brand-contrast transition font-bold"
+                                                    aria-label="Quitar uno">−</button>
+                                            <span class="text-xs font-extrabold text-soft-contrast">
+                                                <span x-text="cartQty(product.id)"></span> en carrito
+                                            </span>
+                                            <button type="button" @click="updateCartQty(product.id, 1)"
+                                                    class="grid h-8 w-8 place-items-center rounded-lg bg-white text-slate-900 shadow-xs hover:bg-brand hover:text-brand-contrast transition font-bold"
+                                                    aria-label="Agregar uno">+</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+
+                    <div x-show="!products.length" class="rounded-2xl bg-slate-50 p-8 text-center text-sm text-slate-500">
+                        Próximamente agregaremos productos disponibles.
+                    </div>
+                </section>
+
+                <!-- ================================================ HORARIOS Y EQUIPO (resumen informativo) -->
+                <section x-show="(config.business_schedules && config.business_schedules.length) || staff.length" class="grid gap-6">
+                    <!-- Equipo -->
+                    <div x-show="staff.length" class="rounded-3xl border border-slate-200/80 bg-white p-5 sm:p-6 shadow-sm">
+                        <h2 class="text-lg sm:text-xl font-extrabold text-slate-900" x-text="staffLabelPlural"></h2>
+                        <p class="text-xs sm:text-sm text-slate-500">Conoce a nuestro equipo y elige con quién quieres agendar.</p>
+                        <div class="mt-4 grid grid-cols-2 sm:grid-cols-3 gap-3">
+                            <template x-for="member in staff" :key="member.id">
+                                <div class="rounded-2xl border border-slate-200 bg-white p-3.5 text-center flex flex-col items-center justify-between">
+                                    <div class="flex flex-col items-center w-full">
+                                        <img x-show="member.avatar_url" :src="member.avatar_url" alt="" class="h-16 w-16 rounded-full object-cover ring-4 ring-slate-100">
+                                        <span x-show="!member.avatar_url" class="grid h-16 w-16 place-items-center rounded-full bg-soft text-lg font-bold text-soft-contrast" x-text="Fmt.initials(member.name)"></span>
+                                        <p class="mt-2.5 font-bold text-sm leading-tight text-slate-900" x-text="member.name"></p>
+                                        <ul x-show="Fmt.list(member.specialty).length" class="mt-1.5 w-full space-y-0.5 text-left text-[11px] text-slate-500">
+                                            <template x-for="(spec, idx) in Fmt.list(member.specialty)" :key="idx">
+                                                <li class="flex items-start gap-1.5">
+                                                    <span class="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-brand/70"></span>
+                                                    <span x-text="spec"></span>
+                                                </li>
+                                            </template>
+                                        </ul>
+                                        <div x-show="Socials.from(member).length" class="mt-2.5 flex flex-wrap items-center justify-center gap-1">
+                                            <template x-for="social in Socials.from(member)" :key="social.id">
+                                                <a :href="social.url" target="_blank" rel="noopener" :title="social.label" :aria-label="social.label"
+                                                   class="grid h-7 w-7 place-items-center rounded-full transition" :class="social.cls" x-html="social.icon"></a>
+                                            </template>
+                                        </div>
+                                    </div>
+                                    <button type="button" @click="bookStaffFromCatalog(member)" class="mt-3 w-full rounded-xl bg-slate-100 py-1.5 text-xs font-bold text-slate-700 hover:bg-brand hover:text-brand-contrast transition">
+                                        Agendar
+                                    </button>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+
+                    <!-- Horarios generales -->
+                    <div x-show="config.business_schedules && config.business_schedules.length" class="rounded-3xl border border-slate-200/80 bg-white p-5 sm:p-6 shadow-sm">
+                        <h2 class="text-lg sm:text-xl font-extrabold text-slate-900">Horarios de atención</h2>
+                        <dl class="mt-4 divide-y divide-slate-100 text-sm">
+                            <template x-for="d in WEEK_DAYS" :key="d.value">
+                                <div class="flex items-center justify-between gap-3 py-2" :class="new Date(today + 'T00:00:00').getDay() === d.value && 'font-bold text-slate-900'">
+                                    <dt class="flex items-center gap-2">
+                                        <span x-text="d.label"></span>
+                                        <span x-show="new Date(today + 'T00:00:00').getDay() === d.value" class="badge bg-brand text-brand-contrast text-[10px]">Hoy</span>
+                                    </dt>
+                                    <dd class="text-right text-xs sm:text-sm">
+                                        <template x-if="scheduleForDay(d.value)">
+                                            <span>
+                                                <span x-text="scheduleForDay(d.value).start_time + ' – ' + scheduleForDay(d.value).end_time"></span>
+                                                <span x-show="scheduleForDay(d.value).break_start" class="block text-[11px] text-slate-400"
+                                                      x-text="'Descanso: ' + scheduleForDay(d.value).break_start + '–' + scheduleForDay(d.value).break_end"></span>
+                                            </span>
+                                        </template>
+                                        <span x-show="!scheduleForDay(d.value)" class="text-slate-400">Cerrado</span>
+                                    </dd>
+                                </div>
+                            </template>
+                        </dl>
+                    </div>
+                </section>
+            </div>
+
+            <!-- ==================================================== COLUMNA DERECHA SUPERIOR: Anuncios / Promociones -->
+            <aside x-show="showPromotionsRail" class="mt-8 lg:mt-0 lg:col-span-4 lg:sticky lg:top-24 space-y-4">
+                <div class="space-y-4">
+                    <template x-for="promo in promotions" :key="promo.id">
+                        <article class="overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-sm transition hover:shadow-md">
+                            <!-- Imagen promocional -->
+                            <template x-if="promo.media_type === 'image'">
+                                <div class="cursor-pointer bg-slate-100" @click="openPhoto({ image_url: promo.media_url, title: promo.title || 'Promoción' })">
+                                    <img :src="promo.media_url" :alt="promo.title || 'Promoción'" class="w-full max-h-96 object-cover">
+                                </div>
+                            </template>
+
+                            <!-- Video subido (reproducción continua automática en bucle con control de sonido) -->
+                            <template x-if="promo.media_type === 'video'">
+                                <div class="relative bg-[#121214]" x-data="{ muted: true, paused: false }"
+                                     x-init="$nextTick(() => { if ($refs.vid) { $refs.vid.muted = true; $refs.vid.play().catch(() => {}); } })">
+                                    <video x-ref="vid" :src="promo.media_url" autoplay muted loop playsinline preload="auto"
+                                           @play="paused = false" @pause="paused = true"
+                                           class="w-full max-h-96 object-cover"></video>
+                                    <div class="absolute bottom-3 right-3 flex items-center gap-1.5">
+                                        <button type="button"
+                                                @click="if ($refs.vid.paused) { $refs.vid.play().catch(() => {}); } else { $refs.vid.pause(); }"
+                                                class="grid h-8 w-8 place-items-center rounded-full bg-[#1E1E1E]/80 text-[#FAF8F5] backdrop-blur-md ring-1 ring-white/15 hover:bg-[#C5A880] hover:text-[#1E1E1E] transition"
+                                                :title="paused ? 'Reproducir' : 'Pausar'" :aria-label="paused ? 'Reproducir' : 'Pausar'">
+                                            <svg x-show="paused" class="h-4 w-4" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                                            <svg x-show="!paused" class="h-4 w-4" fill="currentColor" viewBox="0 0 24 24"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>
+                                        </button>
+                                        <button type="button"
+                                                @click="muted = !muted; $refs.vid.muted = muted; if ($refs.vid.paused) $refs.vid.play().catch(() => {});"
+                                                class="inline-flex h-8 items-center gap-1.5 rounded-full bg-[#1E1E1E]/80 px-2.5 text-[11px] font-semibold text-[#FAF8F5] backdrop-blur-md ring-1 ring-white/15 hover:bg-[#C5A880] hover:text-[#1E1E1E] transition"
+                                                :title="muted ? 'Activar sonido' : 'Silenciar'" :aria-label="muted ? 'Activar sonido' : 'Silenciar'">
+                                            <svg x-show="muted" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/><path stroke-linecap="round" stroke-linejoin="round" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2"/></svg>
+                                            <svg x-show="!muted" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/></svg>
+                                            <span x-text="muted ? 'Sonido' : 'Activo'"></span>
+                                        </button>
+                                    </div>
+                                </div>
+                            </template>
+
+                            <!-- Link embebido (YouTube, Shorts, TikTok, Instagram Reels) -->
+                            <template x-if="promo.media_type === 'link' && videoEmbed(promo.media_url)">
+                                <div class="bg-[#121214] overflow-hidden">
+                                    <iframe :src="videoEmbed(promo.media_url).src"
+                                            :class="videoEmbed(promo.media_url).vertical ? 'aspect-[9/16] max-h-[540px] w-full' : 'aspect-video w-full'"
+                                            frameborder="0" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>
+                                </div>
+                            </template>
+
+                            <!-- Otro link de red social -->
+                            <template x-if="promo.media_type === 'link' && !videoEmbed(promo.media_url)">
+                                <a :href="promo.media_url" target="_blank" rel="noopener"
+                                   class="flex flex-col items-center justify-center gap-2 bg-soft/60 p-6 text-center hover:opacity-90 transition">
+                                    <span class="grid h-12 w-12 place-items-center rounded-2xl bg-brand text-brand-contrast">
+                                        <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/><path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                    </span>
+                                    <span class="text-sm font-bold text-slate-900" x-text="promo.title || 'Ver promoción en redes'"></span>
+                                    <span class="text-xs font-semibold text-brand">Abrir enlace →</span>
+                                </a>
+                            </template>
+
+                            <!-- Texto y CTA del anuncio -->
+                            <div x-show="promo.title || promo.description || promo.link_url" class="p-4">
+                                <p x-show="promo.title" class="font-bold text-slate-900 text-sm" x-text="promo.title"></p>
+                                <p x-show="promo.description" class="mt-1 text-xs text-slate-500" x-text="promo.description"></p>
+                                <a x-show="promo.link_url" :href="promo.link_url" target="_blank" rel="noopener"
+                                   class="mt-3 inline-flex items-center gap-1 text-xs font-bold text-brand hover:underline">
+                                    Ver más detalles →
+                                </a>
+                            </div>
+                        </article>
+                    </template>
+                </div>
+            </aside>
+        </div>
+
+        <!-- ======================================================== SECCIÓN 4 · AGENDAR CITA -->
+        <section id="agendar" class="scroll-mt-28 border-t border-slate-200/80 pt-10">
+            <div class="mb-6 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+                <div>
+                    <h2 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">Agendar cita</h2>
+                    <p class="text-sm text-slate-500">Elige tu servicio, horario y confirma en segundos.</p>
+                </div>
+                <div class="text-xs">
+                    <span x-show="client" class="inline-flex items-center gap-2 rounded-full bg-soft px-3 py-1.5 font-semibold text-soft-contrast">
+                        Reservando como <strong x-text="client?.name"></strong>
+                    </span>
+                    <button type="button" x-show="!client" @click="openAuth('login')" class="font-semibold text-brand hover:underline">
+                        ¿Tienes cuenta? Inicia sesión para llevar control de tus citas →
+                    </button>
+                </div>
+            </div>
+
+            <div class="lg:grid lg:grid-cols-12 lg:gap-8 items-start">
+
+                <!-- COLUMNA IZQUIERDA: Stepper + 4 pasos + Comprobante -->
+                <div class="lg:col-span-8">
+
+                    <!-- Stepper -->
+                    <nav x-show="step <= 4" class="sticky top-[4.15rem] md:top-[4.75rem] z-20 mb-5 sm:mb-6 rounded-2xl border border-slate-200/90 bg-white/95 px-3 py-2.5 sm:px-4 sm:py-3 shadow-sm backdrop-blur" id="stepper">
+                        <ol class="flex gap-1.5 sm:gap-3">
+                            <template x-for="(label, index) in stepLabels" :key="index">
+                                <li class="min-w-0 flex-1">
+                                    <button type="button" class="w-full text-left disabled:cursor-default" @click="goTo(index + 1)" :disabled="!canGoTo(index + 1)">
+                                        <span class="block h-1.5 rounded-full transition-colors" :class="step >= index + 1 ? 'bg-brand' : 'bg-slate-200'"></span>
+                                        <span class="mt-1.5 block truncate text-[10px] sm:text-xs font-semibold uppercase tracking-wide"
+                                              :class="step === index + 1 ? 'text-slate-900' : 'text-slate-400'" x-text="(index + 1) + '. ' + label"></span>
+                                    </button>
+                                </li>
+                            </template>
+                        </ol>
+                    </nav>
+
+                    <!-- Paso 1 · Categorías -> Servicios de la categoría elegida -->
+                    <div x-show="step === 1" x-transition.opacity class="rounded-3xl border border-slate-200/80 bg-white p-5 sm:p-7 shadow-sm">
+                        <div class="mb-5">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <h3 class="text-xl font-extrabold text-slate-900">1. ¿Qué servicio deseas reservar?</h3>
+                                <button type="button" x-show="bookingCategory" @click="bookingCategory = null"
+                                        class="inline-flex items-center gap-1 rounded-full bg-soft px-3 py-1 text-xs font-bold text-soft-contrast hover:opacity-85 transition">
+                                    <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="m15 19-7-7 7-7"/></svg>
+                                    Cambiar categoría
+                                </button>
+                            </div>
+                            <p class="mt-0.5 text-sm text-slate-500"
+                               x-text="bookingCategory ? ('Elige un servicio de «' + bookingCategory + '».') : 'Elige primero una categoría para ver sus servicios.'"></p>
+                        </div>
+
+                        <!-- Vista A: Selección de categoría -->
+                        <div x-show="!bookingCategory && sortedCategories.length" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <template x-for="group in sortedCategories" :key="group.category">
+                                <button type="button" @click="bookingCategory = group.category"
+                                        class="group flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-left transition hover:border-brand/70 hover:bg-soft/45 hover:shadow-md active:scale-[.99]">
+                                    <div class="flex items-center gap-3 min-w-0">
+                                        <span class="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-soft text-soft-contrast font-extrabold uppercase transition group-hover:bg-brand group-hover:text-brand-contrast"
+                                              x-text="Fmt.initials(group.category)"></span>
+                                        <div class="min-w-0">
+                                            <p class="truncate font-bold text-slate-900 capitalize" x-text="group.category"></p>
+                                            <p class="text-xs text-slate-500" x-text="group.services.length + (group.services.length === 1 ? ' servicio disponible' : ' servicios disponibles')"></p>
+                                        </div>
+                                    </div>
+                                    <svg class="h-4 w-4 shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-brand" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="m9 5 7 7-7 7"/></svg>
+                                </button>
+                            </template>
+                        </div>
+
+                        <!-- Vista B: Servicios de la categoría seleccionada -->
+                        <div x-show="bookingCategory" x-transition.opacity>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                                <template x-for="service in bookingCategoryServices" :key="service.id">
+                                    <button type="button" @click="chooseService(service)"
+                                            class="rounded-2xl border p-4 text-left transition hover:border-brand/70 hover:shadow-md active:scale-[.99] flex flex-col justify-between"
+                                            :class="selection.service?.id === service.id ? 'border-brand bg-soft/50 ring-2 ring-brand/20' : 'border-slate-200 bg-white'">
+                                        <div>
+                                            <div class="flex items-start justify-between gap-2">
+                                                <p class="font-bold text-slate-900 leading-snug" x-text="service.name"></p>
+                                                <span class="whitespace-nowrap text-base font-extrabold text-brand" x-text="Fmt.money(service.price)"></span>
+                                            </div>
+                                            <p x-show="service.description" class="mt-1 text-xs text-slate-500 line-clamp-2" x-text="service.description"></p>
+                                        </div>
+                                        <div class="mt-3 pt-2 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+                                            <span class="inline-flex items-center gap-1 font-medium">
+                                                <svg class="h-3.5 w-3.5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" d="M12 7v5l3 2"/></svg>
+                                                <span x-text="Fmt.duration(service.duration_minutes)"></span>
+                                            </span>
+                                            <span class="font-semibold text-brand text-[11px]">Elegir →</span>
+                                        </div>
+                                    </button>
+                                </template>
+                            </div>
+                        </div>
+
+                        <div x-show="!categories.length" class="rounded-2xl bg-slate-50 p-8 text-center text-sm text-slate-500">
+                            Este negocio aún no tiene servicios disponibles para reservar.
+                        </div>
+                    </div>
+
+                    <!-- Paso 2 · Profesional -->
+                    <div x-show="step === 2" x-transition.opacity class="rounded-3xl border border-slate-200/80 bg-white p-5 sm:p-7 shadow-sm">
+                        <button type="button" @click="goTo(1)" class="mb-4 inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-slate-500 hover:text-slate-800">
+                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m15 19-7-7 7-7"/></svg>
+                            Cambiar servicio
+                        </button>
+
+                        <h3 class="text-xl font-extrabold text-slate-900">2. Elige a tu <span x-text="staffLabel.toLowerCase()"></span></h3>
+                        <p class="mb-6 text-sm text-slate-500">Para el servicio: <strong class="text-slate-800" x-text="selection.service?.name"></strong> (<span x-text="Fmt.money(selection.service?.price)"></span>)</p>
+
+                        <button type="button" @click="chooseStaff(null)"
+                                class="mb-4 flex w-full items-center gap-4 rounded-2xl border p-4 text-left transition hover:border-brand/60 hover:shadow-md"
+                                :class="selection.staffChosen && !selection.staff ? 'border-brand bg-soft/50 ring-2 ring-brand/20' : 'border-slate-200 bg-white'">
+                            <span class="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-brand text-brand-contrast">
+                                <svg class="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 0 0-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 0 1 5.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 0 1 9.288 0M15 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/></svg>
+                            </span>
+                            <div>
+                                <span class="block font-bold text-slate-900">Cualquier <span x-text="staffLabel.toLowerCase()"></span> disponible</span>
+                                <span class="block text-xs text-slate-500">Te mostraremos todos los horarios libres más próximos de nuestro equipo</span>
+                            </div>
+                        </button>
+
+                        <div class="grid grid-cols-2 sm:grid-cols-3 gap-3.5">
+                            <template x-for="member in staff" :key="member.id">
+                                <div @click="chooseStaff(member)" role="button" tabindex="0" @keydown.enter="chooseStaff(member)"
+                                     class="cursor-pointer rounded-2xl border p-4 text-center transition hover:border-brand/60 hover:shadow-md flex flex-col items-center"
+                                     :class="selection.staff?.id === member.id ? 'border-brand bg-soft/50 ring-2 ring-brand/20' : 'border-slate-200 bg-white'">
+                                    <img x-show="member.avatar_url" :src="member.avatar_url" alt="" class="mx-auto h-20 w-20 rounded-full object-cover ring-4 ring-slate-100">
+                                    <span x-show="!member.avatar_url" class="mx-auto grid h-20 w-20 place-items-center rounded-full bg-soft text-xl font-bold text-soft-contrast" x-text="Fmt.initials(member.name)"></span>
+                                    <span class="mt-3 block font-bold leading-tight text-slate-900" x-text="member.name"></span>
+                                    <ul x-show="Fmt.list(member.specialty).length" class="mt-1.5 w-full space-y-0.5 text-left text-xs text-slate-500">
+                                        <template x-for="(spec, idx) in Fmt.list(member.specialty)" :key="idx">
+                                            <li class="flex items-start gap-1.5">
+                                                <span class="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-brand/70"></span>
+                                                <span x-text="spec"></span>
+                                            </li>
+                                        </template>
+                                    </ul>
+                                    <span x-show="!Fmt.list(member.specialty).length" class="mt-1 block text-xs text-slate-500" x-text="staffLabel"></span>
+                                    <div x-show="Socials.from(member).length" class="mt-3 flex flex-wrap items-center justify-center gap-1.5">
+                                        <template x-for="social in Socials.from(member)" :key="social.id">
+                                            <a :href="social.url" target="_blank" rel="noopener" @click.stop :title="social.label" :aria-label="social.label"
+                                               class="grid h-7 w-7 place-items-center rounded-full transition" :class="social.cls" x-html="social.icon"></a>
+                                        </template>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+
+                    <!-- Paso 3 · Fecha y Hora -->
+                    <div x-show="step === 3" x-transition.opacity class="rounded-3xl border border-slate-200/80 bg-white p-5 sm:p-7 shadow-sm">
+                        <button type="button" @click="goTo(2)" class="mb-4 inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-slate-500 hover:text-slate-800">
+                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m15 19-7-7 7-7"/></svg>
+                            Cambiar <span x-text="staffLabel.toLowerCase()"></span>
+                        </button>
+
+                        <h3 class="text-xl font-extrabold text-slate-900">3. ¿Cuándo te esperamos?</h3>
+                        <p class="mb-4 text-sm text-slate-500">
+                            <span x-text="selection.service?.name"></span> ·
+                            <span class="font-medium text-slate-800" x-text="selection.staff ? selection.staff.name : 'Cualquier ' + staffLabel.toLowerCase()"></span>
+                        </p>
+
+                        <label class="label">Elige la fecha</label>
+                        <div class="no-scrollbar flex gap-2 overflow-x-auto pb-2" x-ref="days">
+                            <template x-for="day in days" :key="day">
+                                <button type="button" @click="selectDate(day)"
+                                        class="flex w-16 shrink-0 flex-col items-center rounded-2xl border py-3 transition"
+                                        :class="selection.date === day ? 'border-brand bg-brand text-brand-contrast shadow-md' : 'border-slate-200 bg-white hover:border-brand/50'">
+                                    <span class="text-[11px] font-semibold uppercase opacity-85" x-text="day === today ? 'Hoy' : Fmt.weekdayShort(day)"></span>
+                                    <span class="text-xl font-extrabold leading-tight my-0.5" x-text="Number(day.slice(8))"></span>
+                                    <span class="text-[11px] opacity-85" x-text="Fmt.monthShort(day)"></span>
+                                </button>
+                            </template>
+                        </div>
+
+                        <div class="mt-6 pt-5 border-t border-slate-100">
+                            <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+                                <p class="text-sm font-bold text-slate-800" x-text="Fmt.dateLong(selection.date)"></p>
+                                <span x-show="slots.length" class="text-xs text-slate-500" x-text="slots.length + ' horario(s) disponible(s)'"></span>
+                            </div>
+
+                            <p x-show="closure && selection.date === closure.date && slots.length" class="mb-3 rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">
+                                Mostrando horarios disponibles a partir de las <strong x-text="closure?.time"></strong> (hora de reapertura).
+                            </p>
+
+                            <div x-show="slotsLoading" class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2.5">
+                                <template x-for="i in 10" :key="i"><div class="h-11 animate-pulse rounded-xl bg-slate-100"></div></template>
+                            </div>
+
+                            <p x-show="slotsError" class="rounded-2xl bg-rose-50 p-4 text-sm text-rose-700" x-text="slotsError"></p>
+
+                            <div x-show="!slotsLoading && !slotsError && slots.length" class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2.5">
+                                <template x-for="slot in slots" :key="slot.start">
+                                    <button type="button" @click="chooseSlot(slot)"
+                                            class="rounded-xl border py-2.5 text-sm font-semibold transition hover:border-brand hover:bg-soft/50 active:scale-95"
+                                            :class="selection.slot?.start === slot.start ? 'border-brand bg-brand text-brand-contrast shadow-sm' : 'border-slate-200 text-slate-800 bg-white'">
+                                        <span x-text="slot.start"></span>
+                                    </button>
+                                </template>
+                            </div>
+
+                            <div x-show="!slotsLoading && !slotsError && !slots.length" class="rounded-2xl bg-slate-50 p-8 text-center">
+                                <p class="font-bold text-slate-700" x-text="isSelectedDateClosed ? 'Cerrado temporalmente este día' : 'Sin horarios disponibles este día'"></p>
+                                <p x-show="isSelectedDateClosed" class="mt-1 text-sm text-slate-500">
+                                    El servicio se reanuda <strong x-text="closureReopenText"></strong>. Puedes elegir una fecha a partir de la reapertura.
+                                </p>
+                                <p x-show="!isSelectedDateClosed" class="mt-1 text-sm text-slate-500">Prueba con otra fecha<span x-show="selection.staff"> o con otro <span x-text="staffLabel.toLowerCase()"></span></span>.</p>
+                                <button type="button" x-show="isSelectedDateClosed" class="btn-primary mt-4" @click="jumpToReopenDate()">Ir al día de reapertura →</button>
+                                <button type="button" x-show="!isSelectedDateClosed" class="btn-light mt-4" @click="nextDay()">Ver el día siguiente →</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Paso 4 · Confirmar -->
+                    <div x-show="step === 4" x-transition.opacity class="rounded-3xl border border-slate-200/80 bg-white p-5 sm:p-7 shadow-sm">
+                        <button type="button" @click="goTo(3)" class="mb-4 inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-slate-500 hover:text-slate-800">
+                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m15 19-7-7 7-7"/></svg>
+                            Cambiar fecha u hora
+                        </button>
+
+                        <h3 class="text-xl font-extrabold text-slate-900">4. Completa tus datos para confirmar</h3>
+                        <p class="text-sm text-slate-500">Puedes continuar como invitado o iniciar sesión para guardar tu historial.</p>
+
+                        <!-- Resumen visible en móvil -->
+                        <div class="lg:hidden mt-4 rounded-2xl bg-soft/60 p-4 text-sm">
+                            <dl class="space-y-2">
+                                <div class="flex justify-between gap-4"><dt class="text-slate-500">Servicio</dt><dd class="text-right font-semibold text-slate-900" x-text="selection.service?.name"></dd></div>
+                                <div class="flex justify-between gap-4"><dt class="text-slate-500" x-text="staffLabel"></dt><dd class="text-right font-semibold text-slate-900" x-text="selection.staff ? selection.staff.name : 'Se asignará automáticamente'"></dd></div>
+                                <div class="flex justify-between gap-4"><dt class="text-slate-500">Fecha</dt><dd class="text-right font-semibold text-slate-900" x-text="Fmt.dateLong(selection.date)"></dd></div>
+                                <div class="flex justify-between gap-4"><dt class="text-slate-500">Hora</dt><dd class="text-right font-semibold text-slate-900" x-text="selection.slot ? selection.slot.start + ' – ' + selection.slot.end : ''"></dd></div>
+                                <div class="flex justify-between gap-4 border-t border-black/5 pt-2"><dt class="text-slate-500">Total</dt><dd class="text-right text-base font-extrabold text-slate-900" x-text="Fmt.money(selection.service?.price)"></dd></div>
+                            </dl>
+                        </div>
+
+                        <form class="mt-6 space-y-4" @submit.prevent="submit()">
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div>
+                                    <label class="label" for="client_name">Tu nombre completo</label>
+                                    <input id="client_name" type="text" class="input py-3" x-model="form.name" autocomplete="name" placeholder="¿Cómo te llamas?" required maxlength="120">
+                                    <p class="field-error" x-show="errors.client_name" x-text="errors.client_name"></p>
+                                </div>
+                                <div>
+                                    <label class="label" for="client_phone">WhatsApp de contacto</label>
+                                    <input id="client_phone" type="tel" class="input py-3" x-model="form.phone" autocomplete="tel" inputmode="tel" placeholder="10 dígitos (ej. 55 1234 5678)" required>
+                                    <p class="field-error" x-show="errors.client_phone" x-text="errors.client_phone"></p>
+                                </div>
+                            </div>
+
+                            <div>
+                                <label class="label" for="client_email">Correo electrónico para comprobante <span class="normal-case text-slate-400" x-text="config.deposit_enabled ? '(recomendado para recibo)' : '(opcional)'"></span></label>
+                                <input id="client_email" type="email" class="input py-2.5" x-model="form.email" autocomplete="email" placeholder="tu@correo.com">
+                                <p class="field-error" x-show="errors.client_email" x-text="errors.client_email"></p>
+                            </div>
+
+                            <div>
+                                <label class="label" for="client_notes">Notas o indicaciones especiales <span class="normal-case text-slate-400">(opcional)</span></label>
+                                <textarea id="client_notes" rows="2" class="input" x-model="form.notes" maxlength="500" placeholder="¿Tienes alguna preferencia o detalle para tu servicio?"></textarea>
+                                <p class="field-error" x-show="errors.client_notes" x-text="errors.client_notes"></p>
+                            </div>
+
+                            <div x-show="config.booking_notice" class="flex gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+                                <svg class="mt-0.5 h-5 w-5 shrink-0 text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"/></svg>
+                                <div class="text-xs sm:text-sm">
+                                    <p class="font-bold">Información importante:</p>
+                                    <p class="whitespace-pre-line mt-0.5" x-text="config.booking_notice"></p>
+                                </div>
+                            </div>
+
+                            <div class="flex items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-600">
+                                <svg class="h-4 w-4 shrink-0 text-brand" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0 1 18 14.158V11a6.002 6.002 0 0 0-4-5.659V5a2 2 0 1 0-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 1 1-6 0v-1m6 0H9"/></svg>
+                                <span x-show="config.deposit_enabled && config.mp_enabled">Este estudio solicita un anticipo del <strong x-text="config.deposit_percent + '%'"></strong> con Mercado Pago para confirmar tu cita automáticamente.</span>
+                                <span x-show="!(config.deposit_enabled && config.mp_enabled) && config.auto_confirm_appointments">Confirmación inmediata: tu horario queda reservado y confirmado al instante.</span>
+                                <span x-show="!(config.deposit_enabled && config.mp_enabled) && !config.auto_confirm_appointments">Confirmación por el local: enviaremos tu solicitud y te notificaremos en cuanto quede confirmada.</span>
+                            </div>
+
+                            <button type="submit" class="btn-primary w-full py-4 text-base font-bold shadow-md" :disabled="submitting">
+                                <svg x-show="submitting" class="h-5 w-5 animate-spin" fill="none" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" class="opacity-25"/><path fill="currentColor" d="M4 12a8 8 0 0 1 8-8v3a5 5 0 0 0-5 5H4Z" class="opacity-75"/></svg>
+                                <span x-text="submitting ? 'Reservando tu cita…' : (config.auto_confirm_appointments ? 'Confirmar y agendar cita' : 'Solicitar cita')"></span>
+                            </button>
+                        </form>
+                    </div>
+
+                    <!-- Paso 5 · Comprobante dinámico (Confirmada / En espera de confirmación) + Notificaciones + PWA -->
+                    <div x-show="step === 5 && receipt" x-transition.opacity class="rounded-3xl border border-slate-200/80 bg-white p-6 sm:p-10 shadow-sm text-center">
+                        <!-- Icono según estado real -->
+                        <div class="mx-auto grid h-16 w-16 place-items-center rounded-full shadow-inner"
+                             :class="['confirmed', 'completed'].includes(receipt?.status) ? 'bg-emerald-100 text-emerald-600' : (receipt?.status === 'in_progress' ? 'bg-soft text-soft-contrast' : (receipt?.status === 'cancelled' ? 'bg-rose-100 text-rose-600' : 'bg-amber-100 text-amber-600'))">
+                            <svg x-show="['confirmed', 'completed'].includes(receipt?.status)" class="h-9 w-9" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7"/></svg>
+                            <svg x-show="receipt?.status === 'pending' || receipt?.status === 'in_progress'" class="h-9 w-9" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"/></svg>
+                            <svg x-show="receipt?.status === 'cancelled'" class="h-9 w-9" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
+                        </div>
+
+                        <h3 class="mt-4 text-2xl font-extrabold text-slate-900"
+                            x-text="receipt?.status === 'confirmed' ? '¡Cita confirmada!' : (receipt?.status === 'in_progress' ? 'Tu cita está en proceso' : (receipt?.status === 'completed' ? '¡Cita completada!' : (receipt?.status === 'cancelled' ? 'Cita cancelada' : 'Se confirmará tu cita en un momento')))"></h3>
+                        <p class="mx-auto mt-1.5 max-w-md text-sm text-slate-500">
+                            <template x-if="receipt?.status === 'confirmed'">
+                                <span>Te esperamos con gusto, <strong class="text-slate-800" x-text="receipt?.client.name"></strong>. Te enviaremos un recordatorio <strong>2 horas</strong> y <strong>15 minutos</strong> antes de tu cita.</span>
+                            </template>
+                            <template x-if="receipt?.status === 'in_progress'">
+                                <span>Tu servicio está actualmente <strong>en proceso</strong>. ¡Disfruta tu visita, <strong class="text-slate-800" x-text="receipt?.client.name"></strong>!</span>
+                            </template>
+                            <template x-if="receipt?.status === 'completed'">
+                                <span>¡Gracias por visitarnos, <strong class="text-slate-800" x-text="receipt?.client.name"></strong>! Tu cita ha sido completada.</span>
+                            </template>
+                            <template x-if="receipt?.status === 'pending'">
+                                <span>Gracias, <strong class="text-slate-800" x-text="receipt?.client.name"></strong>. Tu solicitud ya llegó al encargado; te enviaremos una notificación en cuanto quede confirmada y esta tarjeta se actualizará sola.</span>
+                            </template>
+                            <template x-if="receipt?.status === 'cancelled'">
+                                <span>Esta cita fue cancelada. Puedes elegir otro horario disponible cuando gustes.</span>
+                            </template>
+                        </p>
+
+                        <!-- Cobro de anticipo con Mercado Pago (credenciales OAuth de la estética) -->
+                        <div x-show="receipt?.requires_payment && receipt?.payment_status !== 'paid' && config.mp_enabled"
+                             class="mx-auto mt-6 max-w-lg rounded-3xl border border-brand/40 bg-white p-5 text-left shadow-sm">
+                            <div class="mb-3 flex items-center justify-between gap-2">
+                                <div>
+                                    <p class="text-sm font-extrabold text-slate-900">Pagar anticipo para confirmar</p>
+                                    <p class="text-xs text-slate-500">Pago seguro procesado directamente para <strong x-text="config.name"></strong>.</p>
+                                </div>
+                                <span class="text-lg font-extrabold text-brand" x-text="Fmt.money(receipt?.deposit_amount || 0)"></span>
+                            </div>
+                            <p x-show="mpBrickError" class="mb-3 rounded-xl bg-rose-50 p-2.5 text-xs font-semibold text-rose-700" x-text="mpBrickError"></p>
+                            <div id="mp-appt-brick"></div>
+                        </div>
+
+                        <div class="relative mx-auto mt-6 max-w-lg overflow-hidden rounded-3xl border border-dashed border-slate-300 bg-soft/40 p-6 text-left text-sm">
+                            <div class="mb-4 flex items-center justify-between border-b border-black/5 pb-3">
+                                <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Folio de reserva</span>
+                                <span class="font-mono text-lg font-extrabold text-slate-900" x-text="receipt?.code"></span>
+                            </div>
+                            <dl class="space-y-3">
+                                <div class="flex justify-between gap-4"><dt class="text-slate-500">Servicio</dt><dd class="text-right font-bold text-slate-900" x-text="receipt?.service.name"></dd></div>
+                                <div class="flex justify-between gap-4"><dt class="text-slate-500" x-text="staffLabel"></dt><dd class="text-right font-semibold text-slate-900" x-text="receipt?.staff.name"></dd></div>
+                                <div class="flex justify-between gap-4"><dt class="text-slate-500">Fecha</dt><dd class="text-right font-semibold text-slate-900" x-text="Fmt.dateLong(receipt?.date)"></dd></div>
+                                <div class="flex justify-between gap-4"><dt class="text-slate-500">Horario</dt><dd class="text-right font-semibold text-slate-900" x-text="receipt ? receipt.start_time + ' – ' + receipt.end_time : ''"></dd></div>
+                                <div class="flex justify-between gap-4">
+                                    <dt class="text-slate-500">Estado</dt>
+                                    <dd class="text-right">
+                                        <span class="badge"
+                                              :class="STATUS_BADGE[receipt?.status] || 'bg-amber-100 text-amber-800'"
+                                              x-text="receipt?.status_label"></span>
+                                    </dd>
+                                </div>
+                                <div class="flex justify-between gap-4 border-t border-black/5 pt-3"><dt class="text-slate-600 font-semibold">Total a pagar</dt><dd class="text-right text-lg font-extrabold text-slate-900" x-text="Fmt.money(receipt?.total_price)"></dd></div>
+                            </dl>
+                        </div>
+
+                        <div class="mx-auto mt-6 max-w-lg space-y-2.5">
+                            <a :href="googleCalendarUrl(receipt)" target="_blank" rel="noopener" class="btn-light w-full py-3 text-xs sm:text-sm">
+                                <svg class="h-4 w-4 text-brand" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2Z"/></svg>
+                                Agregar al calendario
+                            </a>
+                            <button type="button" x-show="!client" class="btn-light w-full py-3 text-xs" @click="openAuth('register')">
+                                Crear cuenta gratis para ver y controlar todas mis citas
+                            </button>
+                            <button type="button" x-show="client" class="btn-light w-full py-3 text-xs" @click="openMyAppointments()">
+                                Mis citas
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- COLUMNA DERECHA DE AGENDAR: Resumen lateral FIJO (sticky dentro de #agendar) -->
+                <aside class="hidden lg:block lg:col-span-4 lg:sticky lg:top-24 max-h-[calc(100vh-7rem)] overflow-y-auto no-scrollbar">
+                    <div class="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-sm">
+                        <div class="flex items-center justify-between border-b border-slate-100 pb-4">
+                            <h3 class="font-extrabold text-slate-900">Tu Cita</h3>
+                            <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600" x-text="step <= 4 ? ('Paso ' + step + ' de 4') : (receipt?.status_label || 'Registrada')"></span>
+                        </div>
+
+                        <div class="mt-4 space-y-4 text-sm">
+                            <div>
+                                <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Servicio</span>
+                                <div x-show="selection.service" class="mt-1 flex items-start justify-between gap-2">
+                                    <div>
+                                        <p class="font-bold text-slate-900" x-text="selection.service?.name"></p>
+                                        <p class="text-xs text-slate-500" x-text="Fmt.duration(selection.service?.duration_minutes)"></p>
+                                    </div>
+                                    <span class="font-extrabold text-slate-900" x-text="Fmt.money(selection.service?.price)"></span>
+                                </div>
+                                <p x-show="!selection.service" class="mt-1 text-xs text-slate-400 italic">Aún no seleccionado</p>
+                            </div>
+
+                            <div class="border-t border-slate-100 pt-3">
+                                <span class="text-xs font-bold uppercase tracking-wider text-slate-400" x-text="staffLabel"></span>
+                                <div x-show="selection.staffChosen" class="mt-1 flex items-center gap-2.5">
+                                    <div class="h-8 w-8 rounded-full overflow-hidden bg-slate-100 shrink-0">
+                                        <img x-show="selection.staff?.avatar_url" :src="selection.staff?.avatar_url" alt="" class="h-full w-full object-cover">
+                                        <div x-show="!selection.staff?.avatar_url" class="h-full w-full grid place-items-center bg-soft text-xs font-bold text-soft-contrast" x-text="selection.staff ? Fmt.initials(selection.staff.name) : '★'"></div>
+                                    </div>
+                                    <div>
+                                        <p class="font-semibold text-slate-900" x-text="selection.staff ? selection.staff.name : 'Cualquiera disponible'"></p>
+                                        <p x-show="selection.staff?.specialty" class="text-xs text-slate-500" x-text="Fmt.list(selection.staff?.specialty).join(' · ')"></p>
+                                    </div>
+                                </div>
+                                <p x-show="!selection.staffChosen" class="mt-1 text-xs text-slate-400 italic">Pendiente de elegir</p>
+                            </div>
+
+                            <div class="border-t border-slate-100 pt-3">
+                                <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Horario</span>
+                                <div x-show="selection.slot" class="mt-1">
+                                    <p class="font-semibold text-slate-900" x-text="Fmt.dateLong(selection.date)"></p>
+                                    <p class="text-xs font-bold text-emerald-700" x-text="selection.slot?.start + ' a ' + selection.slot?.end"></p>
+                                </div>
+                                <p x-show="!selection.slot" class="mt-1 text-xs text-slate-400 italic">Pendiente de elegir</p>
+                            </div>
+
+                            <div class="border-t border-slate-100 pt-3 flex items-baseline justify-between">
+                                <span class="font-bold text-slate-700">Total a pagar:</span>
+                                <span class="text-2xl font-extrabold text-slate-900" x-text="selection.service ? Fmt.money(selection.service.price) : '—'"></span>
+                            </div>
+                        </div>
+
+                        <div class="mt-6 border-t border-slate-100 pt-4 text-xs text-slate-500 space-y-2">
+                            <div x-show="config.address" class="flex items-start gap-2">
+                                <svg class="h-4 w-4 shrink-0 text-slate-400 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657 13.414 20.9a2 2 0 0 1-2.827 0l-4.244-4.243a8 8 0 1 1 11.314 0Z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/></svg>
+                                <span x-text="config.address"></span>
+                            </div>
+                            <div x-show="config.whatsapp_number" class="flex items-center gap-2">
+                                <svg class="h-4 w-4 shrink-0 text-emerald-600" viewBox="0 0 24 24" fill="currentColor"><path d="M17.47 14.38c-.3-.15-1.75-.86-2.02-.96-.27-.1-.47-.15-.67.15-.2.3-.77.96-.94 1.16-.17.2-.35.22-.64.07-.3-.15-1.25-.46-2.38-1.47-.88-.79-1.47-1.76-1.65-2.06-.17-.3-.02-.46.13-.6.13-.14.3-.35.45-.52.15-.18.2-.3.3-.5.1-.2.05-.37-.03-.52-.07-.15-.67-1.61-.92-2.2-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.79.37-.27.3-1.04 1.02-1.04 2.48s1.07 2.88 1.21 3.08c.15.2 2.1 3.2 5.08 4.49.71.31 1.26.49 1.7.63.71.22 1.36.19 1.87.12.57-.09 1.75-.72 2-1.41.25-.69.25-1.29.17-1.41-.07-.12-.27-.2-.57-.35ZM12.04 21.5h-.01a9.5 9.5 0 0 1-4.84-1.33l-.35-.2-3.6.94.96-3.5-.23-.36a9.46 9.46 0 0 1-1.45-5.05c0-5.24 4.27-9.5 9.52-9.5a9.46 9.46 0 0 1 6.72 2.79 9.43 9.43 0 0 1 2.78 6.72c0 5.24-4.27 9.5-9.5 9.5Z"/></svg>
+                                <span x-text="Fmt.phone(config.whatsapp_number)"></span>
+                            </div>
+                        </div>
+                    </div>
+                </aside>
+            </div>
+        </section>
+    </main>
+    </template>
+
+    <!-- ============================================================ MODAL: Carrito de compras y Pedido -->
+    <div x-show="cartModal" x-transition.opacity class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#121214]/65 p-0 sm:p-4 backdrop-blur-sm" @click.self="closeCart()" @keydown.escape.window="closeCart()">
+        <div class="max-h-[92vh] w-full sm:max-w-lg overflow-hidden rounded-t-3xl sm:rounded-3xl bg-white shadow-2xl flex flex-col">
+            <div class="overflow-y-auto p-6">
+                <!-- Vista A: Carrito + Datos para recoger en sucursal -->
+                <template x-if="!orderReceipt">
+                    <div>
+                        <div class="flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
+                            <div>
+                                <h2 class="text-xl font-extrabold text-slate-900">Tu carrito</h2>
+                                <p class="text-xs text-slate-500">Haz tu pedido y recógelo directamente en la sucursal.</p>
+                            </div>
+                            <button type="button" @click="closeCart()" class="rounded-lg p-1 text-slate-400 hover:bg-slate-100">
+                                <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
+                            </button>
+                        </div>
+
+                        <div x-show="!cart.length" class="my-6 rounded-2xl bg-slate-50 p-8 text-center text-sm text-slate-500">
+                            <p class="font-semibold text-slate-700">Tu carrito está vacío</p>
+                            <p class="mt-1 text-xs">Agrega los productos que desees y recógelos en sucursal.</p>
+                            <button type="button" class="btn-primary mt-4 text-xs" @click="closeCart(); scrollToSection('productos')">Explorar productos</button>
+                        </div>
+
+                        <div x-show="cart.length" class="mt-4 space-y-4">
+                            <!-- Artículos del carrito -->
+                            <div class="divide-y divide-slate-100 rounded-2xl border border-slate-200 overflow-hidden">
+                                <template x-for="item in cart" :key="item.product_id">
+                                    <div class="flex items-center gap-3 p-3 bg-white">
+                                        <div class="h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-slate-100">
+                                            <img x-show="item.image_url" :src="item.image_url" :alt="item.name" class="h-full w-full object-cover">
+                                            <div x-show="!item.image_url" class="grid h-full w-full place-items-center text-slate-400">
+                                                <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M16 11V7a4 4 0 0 0-8 0v4M5 9h14l1 12H4L5 9Z"/></svg>
+                                            </div>
+                                        </div>
+                                        <div class="min-w-0 flex-1">
+                                            <p class="truncate text-sm font-bold text-slate-900" x-text="item.name"></p>
+                                            <p class="text-xs text-slate-500"><span x-text="Fmt.money(item.price)"></span> c/u</p>
+                                            <div class="mt-1.5 inline-flex items-center gap-1.5 rounded-lg bg-slate-100 p-0.5">
+                                                <button type="button" @click="updateCartQty(item.product_id, -1)" class="grid h-6 w-6 place-items-center rounded-md bg-white text-xs font-bold text-slate-900 shadow-xs hover:bg-soft">−</button>
+                                                <span class="min-w-[20px] text-center text-xs font-bold text-slate-900" x-text="item.quantity"></span>
+                                                <button type="button" @click="updateCartQty(item.product_id, 1)" class="grid h-6 w-6 place-items-center rounded-md bg-white text-xs font-bold text-slate-900 shadow-xs hover:bg-soft">+</button>
+                                            </div>
+                                        </div>
+                                        <div class="text-right shrink-0">
+                                            <p class="text-sm font-extrabold text-brand" x-text="Fmt.money(item.price * item.quantity)"></p>
+                                            <button type="button" @click="removeFromCart(item.product_id)" class="mt-1 text-[11px] font-medium text-rose-600 hover:underline">Quitar</button>
+                                        </div>
+                                    </div>
+                                </template>
+                            </div>
+
+                            <!-- Aviso de entrega y pago -->
+                            <div class="flex items-start gap-3 rounded-2xl bg-soft/70 p-3.5 text-xs text-soft-contrast">
+                                <svg class="mt-0.5 h-4 w-4 shrink-0 text-brand" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657 13.414 20.9a2 2 0 0 1-2.827 0l-4.244-4.243a8 8 0 1 1 11.314 0Z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/></svg>
+                                <div>
+                                    <p class="font-bold">Recoger en sucursal · Pago al recoger</p>
+                                    <p class="mt-0.5 opacity-90">Te daremos un folio de pedido para presentar en mostrador al recoger tus productos.</p>
+                                </div>
+                            </div>
+
+                            <p x-show="orderErrors.general || orderErrors.items" class="rounded-xl bg-rose-50 p-3 text-xs font-medium text-rose-700" x-text="orderErrors.general || orderErrors.items"></p>
+
+                            <!-- Datos del cliente -->
+                            <form class="space-y-3" @submit.prevent="submitOrder()">
+                                <div class="grid gap-3 sm:grid-cols-2">
+                                    <div>
+                                        <label class="label">Tu nombre completo</label>
+                                        <input type="text" class="input" x-model="orderForm.name" placeholder="¿Quién recoge el pedido?" required maxlength="120">
+                                        <p class="field-error" x-show="orderErrors.client_name" x-text="orderErrors.client_name"></p>
+                                    </div>
+                                    <div>
+                                        <label class="label">WhatsApp (10 dígitos)</label>
+                                        <input type="tel" class="input" x-model="orderForm.phone" placeholder="55 1234 5678" required inputmode="tel">
+                                        <p class="field-error" x-show="orderErrors.client_phone" x-text="orderErrors.client_phone"></p>
+                                    </div>
+                                </div>
+                                <div>
+                                    <label class="label">Correo electrónico <span class="normal-case text-slate-400">(opcional · para comprobante)</span></label>
+                                    <input type="email" class="input" x-model="orderForm.email" placeholder="tu@correo.com">
+                                </div>
+                                <div x-show="config.mp_enabled">
+                                    <label class="label">Método de pago</label>
+                                    <div class="grid grid-cols-2 gap-2">
+                                        <button type="button" @click="orderForm.payment_method = 'pay_at_branch'"
+                                                class="rounded-xl border px-3 py-2 text-xs font-bold transition"
+                                                :class="orderForm.payment_method === 'pay_at_branch' ? 'border-brand bg-soft/60 text-slate-900 ring-2 ring-brand/20' : 'border-slate-200 text-slate-600'">
+                                            Pagar al recoger
+                                        </button>
+                                        <button type="button" @click="orderForm.payment_method = 'mercado_pago'"
+                                                class="rounded-xl border px-3 py-2 text-xs font-bold transition"
+                                                :class="orderForm.payment_method === 'mercado_pago' ? 'border-brand bg-soft/60 text-slate-900 ring-2 ring-brand/20' : 'border-slate-200 text-slate-600'">
+                                            Pagar con Mercado Pago
+                                        </button>
+                                    </div>
+                                </div>
+                                <div>
+                                    <label class="label">Notas del pedido <span class="normal-case text-slate-400">(opcional)</span></label>
+                                    <input type="text" class="input" x-model="orderForm.notes" maxlength="500" placeholder="Ej. Paso a recogerlo hoy por la tarde">
+                                </div>
+
+                                <div class="flex items-center justify-between border-t border-slate-100 pt-3">
+                                    <span class="text-sm font-bold text-slate-700">Total a pagar en sucursal</span>
+                                    <span class="text-xl font-extrabold text-slate-900" x-text="Fmt.money(cartTotal)"></span>
+                                </div>
+
+                                <button type="submit" class="btn-primary w-full py-3.5 text-sm font-bold shadow-md" :disabled="orderSubmitting">
+                                    <span x-text="orderSubmitting ? 'Registrando pedido…' : 'Confirmar pedido para recoger'"></span>
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </template>
+
+                <!-- Vista B: Comprobante con Folio del pedido -->
+                <template x-if="orderReceipt">
+                    <div class="text-center">
+                        <div class="mx-auto grid h-14 w-14 place-items-center rounded-full bg-emerald-100 text-emerald-700">
+                            <svg class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7"/></svg>
+                        </div>
+                        <h2 class="mt-3 text-2xl font-extrabold text-slate-900">¡Pedido registrado!</h2>
+                        <p class="mt-1 text-sm text-slate-500">Presenta este folio en sucursal para recoger tus productos, <strong class="text-slate-800" x-text="orderReceipt.client.name"></strong>.</p>
+
+                        <!-- Pago en línea del pedido con Mercado Pago (si eligió pagar en línea) -->
+                        <div x-show="orderReceipt.payment_method === 'mercado_pago' && orderReceipt.payment_status !== 'paid' && config.mp_enabled"
+                             class="mt-4 rounded-3xl border border-brand/40 bg-white p-4 text-left shadow-sm">
+                            <p class="text-sm font-extrabold text-slate-900">Completa tu pago en línea</p>
+                            <p class="mb-3 text-xs text-slate-500">Total: <strong x-text="Fmt.money(orderReceipt.total_amount)"></strong></p>
+                            <p x-show="mpBrickError" class="mb-2 rounded-xl bg-rose-50 p-2 text-xs font-semibold text-rose-700" x-text="mpBrickError"></p>
+                            <div id="mp-order-brick"></div>
+                        </div>
+
+                        <div class="mt-5 rounded-3xl border border-dashed border-slate-300 bg-soft/45 p-5 text-left text-sm">
+                            <div class="mb-3 flex items-center justify-between border-b border-black/5 pb-3">
+                                <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Folio de pedido</span>
+                                <span class="font-mono text-xl font-extrabold text-slate-900" x-text="orderReceipt.code"></span>
+                            </div>
+                            <div class="space-y-2">
+                                <template x-for="item in orderReceipt.items" :key="item.id">
+                                    <div class="flex items-center justify-between gap-3 text-xs sm:text-sm">
+                                        <span class="text-slate-700"><strong x-text="item.quantity + ' ×'"></strong> <span x-text="item.product_name"></span></span>
+                                        <span class="font-semibold text-slate-900" x-text="Fmt.money(item.line_total)"></span>
+                                    </div>
+                                </template>
+                            </div>
+                            <div class="mt-3 flex items-center justify-between border-t border-black/5 pt-3">
+                                <div>
+                                    <p class="text-xs font-semibold text-slate-500" x-text="orderReceipt.pickup_label"></p>
+                                    <span class="badge mt-1 bg-amber-100 text-amber-800" x-text="orderReceipt.status_label"></span>
+                                </div>
+                                <div class="text-right">
+                                    <p class="text-xs text-slate-500">Total al recoger</p>
+                                    <p class="text-lg font-extrabold text-slate-900" x-text="Fmt.money(orderReceipt.total_amount)"></p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="mt-5 space-y-2">
+                            <button type="button" class="btn-primary w-full py-3" @click="closeCart()">Listo</button>
+                            <button type="button" x-show="client" class="btn-light w-full py-2.5 text-xs" @click="closeCart(); openMyOrders()">
+                                Ver mis compras
+                            </button>
+                            <button type="button" x-show="!client" class="btn-light w-full py-2.5 text-xs" @click="closeCart(); openAuth('register')">
+                                Crear cuenta gratis para dar seguimiento a mis compras
+                            </button>
+                        </div>
+                    </div>
+                </template>
+            </div>
+        </div>
+    </div>
+
+    <!-- Botón flotante de carrito cuando hay artículos (solo escritorio; en móvil va integrado en el dock inferior) -->
+    <button type="button" x-show="showProducts && cartCount > 0 && !cartModal && !profileModal && !notifModal && !authModal && !legalModal && !installGuideModal && !activePhoto" x-transition
+            @click="openCart()"
+            class="hidden md:inline-flex fixed bottom-5 right-5 z-40 items-center gap-2.5 rounded-full bg-[#1E1E1E] px-4 py-3 text-xs sm:text-sm font-bold text-[#FAF8F5] shadow-2xl ring-1 ring-brand/60 hover:bg-brand hover:text-brand-contrast transition">
+        <span class="grid h-6 w-6 place-items-center rounded-full bg-brand text-xs font-extrabold text-brand-contrast" x-text="cartCount"></span>
+        <span>Ver carrito · <span x-text="Fmt.money(cartTotal)"></span></span>
+    </button>
+
+    <!-- ============================================================ MODAL: Notificaciones -->
+    <div x-show="notifModal" x-transition.opacity class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#121214]/65 p-0 sm:p-4 backdrop-blur-sm" @click.self="notifModal = false" @keydown.escape.window="notifModal = false">
+        <div class="max-h-[88vh] w-full sm:max-w-lg overflow-hidden rounded-t-3xl sm:rounded-3xl bg-white shadow-2xl flex flex-col">
+            <div class="shrink-0 flex items-start justify-between gap-4 border-b border-slate-100 px-5 sm:px-6 pt-5 pb-4">
+                <div>
+                    <h2 class="text-xl font-extrabold text-slate-900">Notificaciones</h2>
+                    <p class="text-xs text-slate-500">Avisos de confirmación y recordatorios 2 horas y 15 minutos antes de tu cita.</p>
+                </div>
+                <button type="button" @click="notifModal = false" class="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-slate-400 hover:bg-slate-100" aria-label="Cerrar">
+                    <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+
+            <div class="flex-1 overflow-y-auto px-5 sm:px-6 py-4 space-y-4">
+                <!-- Estado de notificaciones del dispositivo -->
+                <div class="space-y-2.5 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="min-w-0 flex-1">
+                            <p class="font-bold text-slate-900">Alertas en este dispositivo</p>
+                            <p class="text-slate-500" x-show="notifPermission === 'granted'">Activas: recibirás notificaciones de confirmación y recordatorios.</p>
+                            <p class="text-slate-500" x-show="notifPermission === 'denied'">Bloqueadas en el navegador. Habilítalas en los permisos del sitio.</p>
+                            <p class="text-slate-500" x-show="notifPermission === 'default'">Actívalas para recibir avisos aunque estés en otra pestaña.</p>
+                            <p class="text-slate-500" x-show="notifPermission === 'unsupported'">Los avisos en la web siguen activos aquí. Para alertas del sistema e instalar la app, usa HTTPS.</p>
+                        </div>
+                        <button type="button" x-show="notifPermission === 'default'" @click="enableDeviceNotifications()" class="btn-primary py-2 px-3 text-xs shrink-0">Activar</button>
+                        <span x-show="notifPermission === 'granted'" class="badge bg-emerald-100 text-emerald-800 shrink-0">Activadas</span>
+                    </div>
+                </div>
+
+                <!-- Lista de notificaciones -->
+                <div class="space-y-2.5 pb-2">
+                    <template x-for="n in notifications" :key="n.id">
+                        <div class="flex items-start gap-3 rounded-2xl border p-3.5 text-sm transition"
+                             :class="n.is_read ? 'border-slate-200 bg-white' : 'border-brand/30 bg-soft/40'">
+                            <span class="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-xl"
+                                  :class="n.kind === 'confirmed' ? 'bg-emerald-100 text-emerald-700' : (n.kind === 'cancelled' ? 'bg-rose-100 text-rose-700' : 'bg-sky-100 text-sky-700')">
+                                <svg x-show="n.kind === 'confirmed'" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7"/></svg>
+                                <svg x-show="n.kind === 'cancelled'" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
+                                <svg x-show="n.kind === 'reminder_2h' || n.kind === 'reminder_15m'" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"/></svg>
+                            </span>
+                            <div class="min-w-0 flex-1">
+                                <p class="font-bold text-slate-900 break-words" x-text="n.title"></p>
+                                <p class="mt-0.5 text-xs text-slate-600 break-words" x-text="n.body"></p>
+                                <p class="mt-1 text-[11px] text-slate-400" x-text="formatNotifTime(n.created_at)"></p>
+                            </div>
+                        </div>
+                    </template>
+
+                    <div x-show="!notifications.length" class="rounded-2xl bg-slate-50 p-8 text-center text-sm text-slate-500">
+                        <p class="font-semibold text-slate-700">No tienes notificaciones todavía</p>
+                        <p class="mt-1 text-xs">Cuando agendes o el encargado confirme tu cita, tus avisos aparecerán aquí.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================================ MODAL: Guía rápida para instalar PWA -->
+    <div x-show="installGuideModal" x-transition.opacity class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#121214]/65 p-0 sm:p-4 backdrop-blur-sm" @click.self="installGuideModal = false" @keydown.escape.window="installGuideModal = false">
+        <div class="max-h-[88vh] w-full sm:max-w-md overflow-hidden rounded-t-3xl sm:rounded-3xl bg-white shadow-2xl flex flex-col">
+            <div class="flex-1 overflow-y-auto p-6">
+            <div class="flex items-start justify-between gap-4">
+                <div>
+                    <h2 class="text-lg font-extrabold text-slate-900">Instalar <span x-text="config.name"></span></h2>
+                    <p class="text-xs text-slate-500">Úsala como app en celular, tablet o computadora.</p>
+                </div>
+                <button type="button" @click="installGuideModal = false" class="rounded-lg p-1 text-slate-400 hover:bg-slate-100">
+                    <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+            <div class="mt-4 space-y-3 text-sm text-slate-600">
+                <div x-show="!isSecureOrigin" class="rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-amber-900">
+                    <p class="font-bold">Conexión HTTP local detectada</p>
+                    <p class="mt-1 text-xs">Los navegadores solo permiten la descarga directa de la app en <strong>HTTPS</strong> (o <code>localhost</code>). Al activar SSL en Laragon o subirlo a producción con HTTPS, al pulsar <strong>Instalar</strong> se descargará automáticamente.</p>
+                </div>
+                <div class="rounded-2xl bg-slate-50 p-3.5">
+                    <p class="font-bold text-slate-900">En iPhone / iPad (Safari)</p>
+                    <p class="mt-1 text-xs">Toca el botón <strong>Compartir</strong> (cuadro con flecha hacia arriba) y selecciona <strong>Agregar a pantalla de inicio</strong>.</p>
+                </div>
+                <div class="rounded-2xl bg-slate-50 p-3.5">
+                    <p class="font-bold text-slate-900">En Android / PC (Chrome o Edge)</p>
+                    <p class="mt-1 text-xs">Abre el menú del navegador (<strong>⋮</strong>) o el icono de instalación en la barra de direcciones y elige <strong>Instalar aplicación</strong>.</p>
+                </div>
+            </div>
+            <button type="button" class="btn-primary mt-5 w-full" @click="installGuideModal = false">Entendido</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================================ MODAL: Iniciar sesión / Crear cuenta (Clientes) -->
+    <div x-show="authModal" x-transition.opacity class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#121214]/65 p-0 sm:p-4 backdrop-blur-sm" @click.self="authModal = false" @keydown.escape.window="authModal = false">
+        <div class="max-h-[90vh] w-full sm:max-w-md overflow-hidden rounded-t-3xl sm:rounded-3xl bg-white shadow-2xl flex flex-col">
+            <div class="flex-1 overflow-y-auto p-6">
+            <div class="flex items-start justify-between gap-4">
+                <div>
+                    <h2 class="text-xl font-extrabold text-slate-900"
+                        x-text="authTab === 'register' ? 'Crear cuenta de cliente' : (authTab === 'google_phone' ? 'Completa tu WhatsApp' : (authTab === 'forgot' ? 'Recuperar contraseña' : (authTab === 'reset' ? 'Restablecer contraseña' : 'Iniciar sesión')))"></h2>
+                    <p class="text-xs text-slate-500"
+                       x-text="(authTab === 'forgot' || authTab === 'reset') ? 'Recupera el acceso a tu cuenta MiStudio.' : 'Una sola cuenta MiStudio para todos los negocios que visitas.'"></p>
+                </div>
+                <button type="button" @click="authModal = false" class="rounded-lg p-1 text-slate-400 hover:bg-slate-100">
+                    <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+
+            <!-- Pestañas -->
+            <div x-show="authTab === 'login' || authTab === 'register'" class="mt-4 grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1 text-xs font-bold">
+                <button type="button" @click="authTab = 'login'; authErrors = {}" class="rounded-lg py-2 transition" :class="authTab === 'login' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'">Iniciar sesión</button>
+                <button type="button" @click="authTab = 'register'; authErrors = {}" class="rounded-lg py-2 transition" :class="authTab === 'register' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'">Crear cuenta</button>
+            </div>
+
+            <!-- Botón de Google (si está configurado GOOGLE_CLIENT_ID) -->
+            <div x-show="config.google_client_id && (authTab === 'login' || authTab === 'register')" class="mt-4 flex flex-col items-center">
+                <div x-ref="googleBtn"></div>
+                <div class="my-4 flex w-full items-center gap-3 text-xs text-slate-400">
+                    <span class="h-px flex-1 bg-slate-200"></span>
+                    <span>o con tu correo</span>
+                    <span class="h-px flex-1 bg-slate-200"></span>
+                </div>
+            </div>
+
+            <p x-show="authErrors.general" class="mt-4 rounded-xl bg-rose-50 p-3 text-xs font-medium text-rose-700" x-text="authErrors.general"></p>
+
+            <form class="mt-4 space-y-3.5" @submit.prevent="submitAuth()">
+                <template x-if="authTab === 'login'">
+                    <div class="space-y-3.5">
+                        <div>
+                            <label class="label">Correo o WhatsApp</label>
+                            <input type="text" class="input" x-model="authForm.identifier" placeholder="tu@correo.com o 10 dígitos" required>
+                            <p class="field-error" x-show="authErrors.identifier" x-text="authErrors.identifier"></p>
+                        </div>
+                        <div>
+                            <div class="flex items-center justify-between gap-2">
+                                <label class="label mb-0">Contraseña</label>
+                                <button type="button" @click="openForgotPassword()" class="text-[11px] font-semibold text-brand-ink hover:underline">
+                                    ¿Olvidaste tu contraseña?
+                                </button>
+                            </div>
+                            <div x-data="{ show: false }" class="relative mt-1">
+                                <input :type="show ? 'text' : 'password'" class="input pr-10" x-model="authForm.password" placeholder="••••••" required>
+                                <button type="button" @click="show = !show" tabindex="-1"
+                                        class="absolute right-2 top-1/2 -translate-y-1/2 grid h-8 w-8 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition"
+                                        :aria-label="show ? 'Ocultar contraseña' : 'Mostrar contraseña'"
+                                        :title="show ? 'Ocultar contraseña' : 'Mostrar contraseña'">
+                                    <svg x-show="!show" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 0 1 0-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178Z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/></svg>
+                                    <svg x-show="show" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3.98 8.223A10.477 10.477 0 0 0 1.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.451 10.451 0 0 1 12 4.5c4.756 0 8.773 3.162 10.065 7.498a10.522 10.522 0 0 1-4.293 5.774M6.228 6.228 3 3m3.228 3.228 3.65 3.65m7.894 7.894L21 21m-3.228-3.228-3.65-3.65m0 0a3 3 0 1 0-4.243-4.243m4.242 4.242L9.88 9.88"/></svg>
+                                </button>
+                            </div>
+                            <p class="field-error" x-show="authErrors.password" x-text="authErrors.password"></p>
+                        </div>
+                    </div>
+                </template>
+
+                <template x-if="authTab === 'forgot'">
+                    <div class="space-y-3.5">
+                        <p class="text-xs leading-relaxed text-slate-600">
+                            Ingresa el correo o número de WhatsApp de tu cuenta. Te enviaremos un código de 6 dígitos a tu correo registrado.
+                        </p>
+                        <div>
+                            <label class="label">Correo o WhatsApp</label>
+                            <input type="text" class="input" x-model="authForm.identifier" placeholder="tu@correo.com o 10 dígitos" required>
+                            <p class="field-error" x-show="authErrors.identifier" x-text="authErrors.identifier"></p>
+                        </div>
+                    </div>
+                </template>
+
+                <template x-if="authTab === 'reset'">
+                    <div class="space-y-3.5">
+                        <div x-show="resetHint" class="rounded-xl bg-soft/60 px-3 py-2.5 text-xs font-medium text-soft-contrast" x-text="resetHint"></div>
+                        <div x-show="devResetCode" class="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                            Modo pruebas local · Código: <strong class="font-mono text-sm tracking-widest" x-text="devResetCode"></strong>
+                        </div>
+                        <div>
+                            <label class="label">Código de 6 dígitos</label>
+                            <input type="text" class="input text-center font-mono text-lg font-extrabold tracking-[0.35em]" x-model="authForm.reset_code" maxlength="6" inputmode="numeric" autocomplete="one-time-code" placeholder="000000" required>
+                            <p class="field-error" x-show="authErrors.code" x-text="authErrors.code"></p>
+                        </div>
+                        <div>
+                            <label class="label">Nueva contraseña (mín. 6 caracteres)</label>
+                            <div x-data="{ show: false }" class="relative">
+                                <input :type="show ? 'text' : 'password'" class="input pr-10" x-model="authForm.new_password" placeholder="••••••" required minlength="6">
+                                <button type="button" @click="show = !show" tabindex="-1"
+                                        class="absolute right-2 top-1/2 -translate-y-1/2 grid h-8 w-8 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition"
+                                        :aria-label="show ? 'Ocultar contraseña' : 'Mostrar contraseña'">
+                                    <svg x-show="!show" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 0 1 0-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178Z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/></svg>
+                                    <svg x-show="show" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3.98 8.223A10.477 10.477 0 0 0 1.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.451 10.451 0 0 1 12 4.5c4.756 0 8.773 3.162 10.065 7.498a10.522 10.522 0 0 1-4.293 5.774M6.228 6.228 3 3m3.228 3.228 3.65 3.65m7.894 7.894L21 21m-3.228-3.228-3.65-3.65m0 0a3 3 0 1 0-4.243-4.243m4.242 4.242L9.88 9.88"/></svg>
+                                </button>
+                            </div>
+                            <p class="field-error" x-show="authErrors.new_password" x-text="authErrors.new_password"></p>
+                        </div>
+                        <div>
+                            <label class="label">Confirmar nueva contraseña</label>
+                            <div x-data="{ show: false }" class="relative">
+                                <input :type="show ? 'text' : 'password'" class="input pr-10" x-model="authForm.confirm_password" placeholder="Repite tu contraseña" required minlength="6">
+                                <button type="button" @click="show = !show" tabindex="-1"
+                                        class="absolute right-2 top-1/2 -translate-y-1/2 grid h-8 w-8 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition"
+                                        :aria-label="show ? 'Ocultar contraseña' : 'Mostrar contraseña'">
+                                    <svg x-show="!show" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 0 1 0-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178Z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/></svg>
+                                    <svg x-show="show" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3.98 8.223A10.477 10.477 0 0 0 1.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.451 10.451 0 0 1 12 4.5c4.756 0 8.773 3.162 10.065 7.498a10.522 10.522 0 0 1-4.293 5.774M6.228 6.228 3 3m3.228 3.228 3.65 3.65m7.894 7.894L21 21m-3.228-3.228-3.65-3.65m0 0a3 3 0 1 0-4.243-4.243m4.242 4.242L9.88 9.88"/></svg>
+                                </button>
+                            </div>
+                            <p class="field-error" x-show="authErrors.confirm_password" x-text="authErrors.confirm_password"></p>
+                        </div>
+                    </div>
+                </template>
+
+                <template x-if="authTab === 'register'">
+                    <div class="space-y-3.5">
+                        <div>
+                            <label class="label">Nombre completo</label>
+                            <input type="text" class="input" x-model="authForm.name" placeholder="¿Cómo te llamas?" required maxlength="120">
+                            <p class="field-error" x-show="authErrors.name" x-text="authErrors.name"></p>
+                        </div>
+                        <div>
+                            <label class="label">WhatsApp (10 dígitos)</label>
+                            <input type="tel" class="input" x-model="authForm.phone" placeholder="55 1234 5678" required>
+                            <p class="field-error" x-show="authErrors.phone" x-text="authErrors.phone"></p>
+                        </div>
+                        <div>
+                            <label class="label">Correo electrónico</label>
+                            <input type="email" class="input" x-model="authForm.email" placeholder="tu@correo.com" required>
+                            <p class="field-error" x-show="authErrors.email" x-text="authErrors.email"></p>
+                        </div>
+                        <div>
+                            <label class="label">Contraseña (mín. 6 caracteres)</label>
+                            <div x-data="{ show: false }" class="relative">
+                                <input :type="show ? 'text' : 'password'" class="input pr-10" x-model="authForm.password" placeholder="••••••" required minlength="6">
+                                <button type="button" @click="show = !show" tabindex="-1"
+                                        class="absolute right-2 top-1/2 -translate-y-1/2 grid h-8 w-8 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition"
+                                        :aria-label="show ? 'Ocultar contraseña' : 'Mostrar contraseña'">
+                                    <svg x-show="!show" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 0 1 0-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178Z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/></svg>
+                                    <svg x-show="show" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3.98 8.223A10.477 10.477 0 0 0 1.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.451 10.451 0 0 1 12 4.5c4.756 0 8.773 3.162 10.065 7.498a10.522 10.522 0 0 1-4.293 5.774M6.228 6.228 3 3m3.228 3.228 3.65 3.65m7.894 7.894L21 21m-3.228-3.228-3.65-3.65m0 0a3 3 0 1 0-4.243-4.243m4.242 4.242L9.88 9.88"/></svg>
+                                </button>
+                            </div>
+                            <p class="field-error" x-show="authErrors.password" x-text="authErrors.password"></p>
+                        </div>
+                    </div>
+                </template>
+
+                <template x-if="authTab === 'google_phone'">
+                    <div class="space-y-3.5">
+                        <p class="text-sm text-slate-600">¡Hola, <strong x-text="pendingGoogle?.name"></strong>! Solo necesitamos tu WhatsApp para enviarte confirmaciones y vincular tus citas.</p>
+                        <div>
+                            <label class="label">WhatsApp (10 dígitos)</label>
+                            <input type="tel" class="input" x-model="authForm.phone" placeholder="55 1234 5678" required>
+                            <p class="field-error" x-show="authErrors.phone" x-text="authErrors.phone"></p>
+                        </div>
+                    </div>
+                </template>
+
+                <button type="submit" class="btn-primary w-full py-3" :disabled="authSaving">
+                    <span x-text="authSaving ? 'Procesando…' : (authTab === 'register' ? 'Crear cuenta' : (authTab === 'google_phone' ? 'Finalizar registro' : (authTab === 'forgot' ? 'Enviar código' : (authTab === 'reset' ? 'Guardar nueva contraseña' : 'Entrar'))))"></span>
+                </button>
+            </form>
+
+            <div x-show="authTab === 'forgot' || authTab === 'reset'" class="mt-3 flex items-center justify-between gap-2 text-xs">
+                <button type="button" @click="authTab = 'login'; authErrors = {}" class="font-semibold text-slate-500 hover:text-slate-900">
+                    ← Volver a iniciar sesión
+                </button>
+                <button type="button" x-show="authTab === 'reset'" @click="authTab = 'forgot'; authErrors = {}" class="font-semibold text-brand-ink hover:underline">
+                    Solicitar otro código
+                </button>
+            </div>
+
+            <button type="button" x-show="authTab !== 'forgot' && authTab !== 'reset'" @click="authModal = false" class="mt-3 w-full py-2 text-center text-xs font-semibold text-slate-500 hover:text-slate-800">
+                Continuar como invitado (sin iniciar sesión)
+            </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================================ MODAL UNIFICADO: Mi Perfil · Mis citas · Mis compras -->
+    <div x-show="profileModal" x-transition.opacity class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#121214]/65 p-0 sm:p-4 backdrop-blur-sm" @click.self="profileModal = false" @keydown.escape.window="profileModal = false">
+        <div class="max-h-[92vh] w-full sm:max-w-xl overflow-hidden rounded-t-3xl sm:rounded-3xl bg-white shadow-2xl flex flex-col">
+            <!-- Cabecera del perfil -->
+            <div class="shrink-0 border-b border-slate-100 px-5 sm:px-6 pt-5 pb-4">
+                <div class="flex items-start justify-between gap-3">
+                    <div class="flex min-w-0 items-center gap-3">
+                        <div class="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-brand text-base font-extrabold text-brand-contrast shadow-sm" x-text="Fmt.initials(client?.name)"></div>
+                        <div class="min-w-0">
+                            <h2 class="truncate text-lg sm:text-xl font-extrabold text-slate-900" x-text="client?.name || 'Mi perfil'"></h2>
+                            <p class="truncate text-xs text-slate-500">
+                                <span x-text="Fmt.phone(client?.phone)"></span>
+                                <span x-show="client?.email"> · <span x-text="client?.email"></span></span>
+                            </p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <button type="button" @click="switchProfileTab(profileTab === 'profile' ? 'appointments' : 'profile')"
+                                class="grid h-9 w-9 place-items-center rounded-xl transition"
+                                :class="profileTab === 'profile' ? 'bg-brand text-brand-contrast shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-soft hover:text-soft-contrast'"
+                                :title="profileTab === 'profile' ? 'Volver a mis citas' : 'Editar mi perfil'"
+                                aria-label="Editar perfil">
+                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487 19.5 7.125M18.622 3.31a1.875 1.875 0 1 1 2.652 2.652L7.5 19.736l-4.5 1.264 1.264-4.5L18.622 3.31Z"/></svg>
+                        </button>
+                        <button type="button" @click="profileModal = false; openNotifications()"
+                                class="relative grid h-9 w-9 place-items-center rounded-xl bg-slate-100 text-slate-700 hover:bg-soft hover:text-soft-contrast transition"
+                                title="Notificaciones" aria-label="Notificaciones">
+                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0 1 18 14.158V11a6.002 6.002 0 0 0-4-5.659V5a2 2 0 1 0-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 1 1-6 0v-1m6 0H9"/></svg>
+                            <span x-show="unreadNotifications > 0"
+                                  class="absolute -right-1 -top-1 grid min-w-[16px] h-[16px] place-items-center rounded-full bg-rose-600 px-1 text-[9px] font-extrabold text-white"
+                                  x-text="unreadNotifications > 9 ? '9+' : unreadNotifications"></span>
+                        </button>
+                        <button type="button" @click="logoutClient()"
+                                class="grid h-9 w-9 place-items-center rounded-xl bg-slate-100 text-slate-600 hover:bg-rose-50 hover:text-rose-600 transition"
+                                title="Cerrar sesión" aria-label="Cerrar sesión">
+                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0-4-4m4 4H7m6 4v1a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h4a3 3 0 0 1 3 3v1"/></svg>
+                        </button>
+                        <button type="button" @click="profileModal = false" class="grid h-9 w-9 place-items-center rounded-xl text-slate-400 hover:bg-slate-100" aria-label="Cerrar">
+                            <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Selector rápido de estudios vinculados (cuando el cliente usa varios negocios MiStudio) -->
+                <div x-show="myStudios.length > 1" class="mt-3.5 border-t border-slate-100 pt-3">
+                    <div class="mb-2 flex items-center justify-between gap-2">
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Mis estudios</span>
+                        <span class="text-[11px] text-slate-400">Tu misma cuenta en todos</span>
+                    </div>
+                    <div class="no-scrollbar flex items-center gap-2 overflow-x-auto pb-0.5">
+                        <template x-for="s in myStudios" :key="s.tenant_id">
+                            <a :href="s.url"
+                               @click="if (s.is_current) $event.preventDefault()"
+                               class="inline-flex shrink-0 items-center gap-2 rounded-xl px-2.5 py-1.5 text-xs transition"
+                               :class="s.is_current ? 'bg-soft text-soft-contrast ring-1 ring-brand/50 font-bold cursor-default' : 'bg-slate-100 text-slate-700 hover:bg-soft/70 hover:text-soft-contrast font-semibold'">
+                                <span class="grid h-6 w-6 shrink-0 place-items-center overflow-hidden rounded-lg bg-white ring-1 ring-black/5">
+                                    <img x-show="s.logo_url" :src="s.logo_url" alt="" class="h-full w-full object-contain">
+                                    <span x-show="!s.logo_url" class="text-[10px] font-extrabold text-brand-ink" x-text="Fmt.initials(s.name)"></span>
+                                </span>
+                                <span class="max-w-[130px] truncate" x-text="s.name"></span>
+                                <span x-show="s.is_current" class="h-1.5 w-1.5 shrink-0 rounded-full bg-brand"></span>
+                                <svg x-show="!s.is_current" class="h-3.5 w-3.5 shrink-0 opacity-60" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="m9 5 7 7-7 7"/></svg>
+                            </a>
+                        </template>
+                    </div>
+                </div>
+
+                <!-- Pestañas: Mis citas · Mis compras (ocultas cuando está editando perfil) -->
+                <div x-show="profileTab !== 'profile' && showProducts" class="mt-4 grid grid-cols-2 gap-1 rounded-2xl bg-slate-100 p-1 text-xs font-bold">
+                    <button type="button" @click="switchProfileTab('appointments')"
+                            class="inline-flex items-center justify-center gap-1.5 rounded-xl py-2 px-2 transition"
+                            :class="profileTab === 'appointments' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'">
+                        <svg class="h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2Z"/></svg>
+                        <span>Mis citas</span>
+                        <span x-show="upcomingAppointmentsCount > 0" class="rounded-full bg-brand px-1.5 py-0.5 text-[10px] font-extrabold text-brand-contrast" x-text="upcomingAppointmentsCount"></span>
+                    </button>
+                    <button type="button" @click="switchProfileTab('orders')"
+                            class="inline-flex items-center justify-center gap-1.5 rounded-xl py-2 px-2 transition"
+                            :class="profileTab === 'orders' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'">
+                        <svg class="h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2m-6 7h6m-6 4h4"/></svg>
+                        <span>Mis compras</span>
+                        <span x-show="activeOrdersCount > 0" class="rounded-full bg-brand px-1.5 py-0.5 text-[10px] font-extrabold text-brand-contrast" x-text="activeOrdersCount"></span>
+                    </button>
+                </div>
+
+                <!-- Encabezado contextual al editar perfil -->
+                <div x-show="profileTab === 'profile'" class="mt-3 flex items-center justify-between">
+                    <span class="text-xs font-bold uppercase tracking-wider text-brand">Editar perfil</span>
+                    <button type="button" @click="switchProfileTab('appointments')" class="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-slate-900 transition">
+                        <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m15 19-7-7 7-7"/></svg>
+                        Volver
+                    </button>
+                </div>
+            </div>
+
+            <!-- Contenido desplazable según pestaña -->
+            <div class="overflow-y-auto p-5 sm:p-6">
+
+                <!-- TAB 1: EDITAR PERFIL -->
+                <div x-show="profileTab === 'profile'" class="space-y-4">
+                    <p x-show="profileErrors.general" class="rounded-xl bg-rose-50 p-3 text-xs font-medium text-rose-700" x-text="profileErrors.general"></p>
+
+                    <form class="space-y-3.5" @submit.prevent="saveProfile()">
+                        <div>
+                            <label class="label">Nombre completo</label>
+                            <input type="text" class="input" x-model="profileForm.name" maxlength="120" required>
+                            <p class="field-error" x-show="profileErrors.name" x-text="profileErrors.name"></p>
+                        </div>
+
+                        <div class="grid gap-3.5 sm:grid-cols-2">
+                            <div>
+                                <label class="label">WhatsApp (10 dígitos)</label>
+                                <input type="tel" class="input" x-model="profileForm.phone" inputmode="tel" required>
+                                <p class="field-error" x-show="profileErrors.phone" x-text="profileErrors.phone"></p>
+                            </div>
+                            <div>
+                                <label class="label">Correo electrónico</label>
+                                <input type="email" class="input" x-model="profileForm.email" placeholder="tu@correo.com">
+                                <p class="field-error" x-show="profileErrors.email" x-text="profileErrors.email"></p>
+                            </div>
+                        </div>
+
+                        <!-- Cambio de contraseña opcional -->
+                        <div class="rounded-2xl border border-slate-200 bg-slate-50 p-3.5">
+                            <button type="button" @click="profileShowPassword = !profileShowPassword"
+                                    class="flex w-full items-center justify-between text-xs font-bold text-slate-700 hover:text-slate-900">
+                                <span x-text="client?.has_password ? 'Cambiar contraseña (opcional)' : 'Crear contraseña para entrar con correo (opcional)'"></span>
+                                <svg class="h-4 w-4 text-slate-400 transition-transform duration-150" :class="profileShowPassword && 'rotate-180'" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m19 9-7 7-7-7"/></svg>
+                            </button>
+                            <div x-show="profileShowPassword" x-transition class="mt-3 grid gap-3 sm:grid-cols-2">
+                                <div x-show="client?.has_password">
+                                    <label class="label">Contraseña actual</label>
+                                    <div x-data="{ show: false }" class="relative">
+                                        <input :type="show ? 'text' : 'password'" class="input pr-10" x-model="profileForm.current_password" placeholder="••••••">
+                                        <button type="button" @click="show = !show" tabindex="-1"
+                                                class="absolute right-2 top-1/2 -translate-y-1/2 grid h-8 w-8 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition"
+                                                :aria-label="show ? 'Ocultar contraseña' : 'Mostrar contraseña'">
+                                            <svg x-show="!show" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 0 1 0-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178Z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/></svg>
+                                            <svg x-show="show" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3.98 8.223A10.477 10.477 0 0 0 1.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.451 10.451 0 0 1 12 4.5c4.756 0 8.773 3.162 10.065 7.498a10.522 10.522 0 0 1-4.293 5.774M6.228 6.228 3 3m3.228 3.228 3.65 3.65m7.894 7.894L21 21m-3.228-3.228-3.65-3.65m0 0a3 3 0 1 0-4.243-4.243m4.242 4.242L9.88 9.88"/></svg>
+                                        </button>
+                                    </div>
+                                    <p class="field-error" x-show="profileErrors.current_password" x-text="profileErrors.current_password"></p>
+                                </div>
+                                <div :class="!client?.has_password && 'sm:col-span-2'">
+                                    <label class="label">Nueva contraseña (mín. 6)</label>
+                                    <div x-data="{ show: false }" class="relative">
+                                        <input :type="show ? 'text' : 'password'" class="input pr-10" x-model="profileForm.new_password" placeholder="••••••" minlength="6">
+                                        <button type="button" @click="show = !show" tabindex="-1"
+                                                class="absolute right-2 top-1/2 -translate-y-1/2 grid h-8 w-8 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition"
+                                                :aria-label="show ? 'Ocultar contraseña' : 'Mostrar contraseña'">
+                                            <svg x-show="!show" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 0 1 0-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178Z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/></svg>
+                                            <svg x-show="show" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3.98 8.223A10.477 10.477 0 0 0 1.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.451 10.451 0 0 1 12 4.5c4.756 0 8.773 3.162 10.065 7.498a10.522 10.522 0 0 1-4.293 5.774M6.228 6.228 3 3m3.228 3.228 3.65 3.65m7.894 7.894L21 21m-3.228-3.228-3.65-3.65m0 0a3 3 0 1 0-4.243-4.243m4.242 4.242L9.88 9.88"/></svg>
+                                        </button>
+                                    </div>
+                                    <p class="field-error" x-show="profileErrors.new_password" x-text="profileErrors.new_password"></p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <button type="submit" class="btn-primary w-full py-3" :disabled="profileSaving">
+                            <span x-text="profileSaving ? 'Guardando cambios…' : 'Guardar cambios del perfil'"></span>
+                        </button>
+                    </form>
+
+                    <div class="border-t border-slate-100 pt-4">
+                        <button type="button" @click="logoutClient()"
+                                class="flex w-full items-center justify-center gap-2 rounded-2xl bg-rose-50 px-4 py-2.5 text-xs font-bold text-rose-700 hover:bg-rose-100 transition">
+                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0-4-4m4 4H7m6 4v1a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h4a3 3 0 0 1 3 3v1"/></svg>
+                            <span>Cerrar sesión</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- TAB 2: MIS CITAS -->
+                <div x-show="profileTab === 'appointments'" class="space-y-3">
+                    <div x-show="myAppointmentsLoading" class="space-y-3">
+                        <div class="h-20 animate-pulse rounded-2xl bg-slate-100"></div>
+                        <div class="h-20 animate-pulse rounded-2xl bg-slate-100"></div>
+                    </div>
+
+                    <template x-for="appt in myAppointments" :key="appt.id">
+                        <div class="rounded-2xl border border-slate-200 p-4 text-sm">
+                            <div class="flex items-start justify-between gap-2">
+                                <div>
+                                    <div class="flex items-center gap-2">
+                                        <span class="font-mono text-xs font-bold text-slate-500" x-text="appt.code"></span>
+                                        <span class="badge" :class="STATUS_BADGE[appt.status] || 'bg-slate-100 text-slate-600'" x-text="appt.status_label"></span>
+                                    </div>
+                                    <p class="mt-1 font-bold text-slate-900" x-text="appt.service_name"></p>
+                                    <p class="text-xs text-slate-500">
+                                        <span x-text="Fmt.dateLong(appt.date)"></span> · <strong x-text="appt.start_time + ' – ' + appt.end_time"></strong>
+                                        · <span x-text="appt.staff_name"></span>
+                                    </p>
+                                </div>
+                                <span class="font-extrabold text-slate-900" x-text="Fmt.money(appt.total_price)"></span>
+                            </div>
+                            <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2.5 text-xs">
+                                <a x-show="appt.can_cancel" :href="googleCalendarUrl(appt)" target="_blank" rel="noopener" class="btn-xs ring-slate-200 text-slate-600 hover:bg-slate-50">Agregar al calendario</a>
+                                <button type="button" x-show="appt.can_cancel" @click="cancelMyAppointment(appt)" class="btn-xs ml-auto ring-rose-200 text-rose-600 hover:bg-rose-50">Cancelar cita</button>
+                            </div>
+                        </div>
+                    </template>
+
+                    <div x-show="!myAppointmentsLoading && !myAppointments.length" class="rounded-2xl bg-slate-50 p-8 text-center text-sm text-slate-500">
+                        <p class="font-semibold text-slate-700">Aún no tienes citas registradas</p>
+                        <button type="button" class="btn-primary mt-4 text-xs" @click="profileModal = false; scrollToSection('agendar')">Agendar mi primera cita</button>
+                    </div>
+                </div>
+
+                <!-- TAB 3: MIS COMPRAS -->
+                <div x-show="profileTab === 'orders' && showProducts" class="space-y-3">
+                    <div class="flex items-center justify-between">
+                        <p class="text-xs text-slate-500">Tus pedidos para recoger en sucursal.</p>
+                        <button type="button" @click="loadMyOrders()"
+                                class="inline-flex items-center gap-1 rounded-xl bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-soft hover:text-soft-contrast transition">
+                            <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 0 0 4.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 0 1-15.357-2m15.357 2H15"/></svg>
+                            <span>Actualizar</span>
+                        </button>
+                    </div>
+
+                    <div x-show="myOrdersLoading" class="space-y-3">
+                        <div class="h-24 animate-pulse rounded-2xl bg-slate-100"></div>
+                        <div class="h-24 animate-pulse rounded-2xl bg-slate-100"></div>
+                    </div>
+
+                    <template x-for="order in myOrders" :key="order.id">
+                        <div class="rounded-2xl border border-slate-200 p-4 text-sm">
+                            <div class="flex items-start justify-between gap-3">
+                                <div>
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <span class="rounded-lg bg-soft px-2 py-0.5 font-mono text-xs font-extrabold text-soft-contrast" x-text="order.order_code"></span>
+                                        <span class="badge" :class="ORDER_STATUS_BADGE[order.status] || 'bg-slate-100 text-slate-600'" x-text="order.status_label"></span>
+                                    </div>
+                                    <p class="mt-1.5 text-xs text-slate-500">
+                                        <span x-text="formatNotifTime(order.created_at)"></span> · <span x-text="order.pickup_label"></span>
+                                    </p>
+                                </div>
+                                <div class="text-right shrink-0">
+                                    <p class="text-base font-extrabold text-slate-900" x-text="Fmt.money(order.total_amount)"></p>
+                                    <p class="text-[11px] font-semibold" :class="order.payment_status === 'paid' ? 'text-emerald-700' : 'text-slate-400'"
+                                       x-text="order.payment_status === 'paid' ? 'Pagado' : 'Pago al recoger'"></p>
+                                </div>
+                            </div>
+
+                            <!-- Aviso cuando ya está listo para recoger -->
+                            <div x-show="order.status === 'ready'" class="mt-3 flex items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">
+                                <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7"/></svg>
+                                <span>¡Tu pedido ya está listo! Presenta el folio <strong class="font-mono" x-text="order.order_code"></strong> en sucursal.</span>
+                            </div>
+
+                            <!-- Artículos -->
+                            <div class="mt-3 space-y-1.5 rounded-xl bg-slate-50 p-3 text-xs">
+                                <template x-for="item in order.items" :key="item.id">
+                                    <div class="flex items-center justify-between gap-3">
+                                        <span class="text-slate-700"><strong class="text-slate-900" x-text="item.quantity + ' ×'"></strong> <span x-text="item.product_name"></span></span>
+                                        <span class="font-semibold text-slate-900" x-text="Fmt.money(item.line_total)"></span>
+                                    </div>
+                                </template>
+                                <p x-show="order.notes" class="border-t border-slate-200/70 pt-1.5 italic text-slate-500">Nota: <span x-text="order.notes"></span></p>
+                            </div>
+
+                            <div x-show="order.can_cancel" class="mt-3 flex items-center justify-end border-t border-slate-100 pt-2.5 text-xs">
+                                <button type="button" @click="cancelMyOrder(order)" class="btn-xs ring-rose-200 text-rose-600 hover:bg-rose-50">Cancelar pedido</button>
+                            </div>
+                        </div>
+                    </template>
+
+                    <div x-show="!myOrdersLoading && !myOrders.length" class="rounded-2xl bg-slate-50 p-8 text-center text-sm text-slate-500">
+                        <p class="font-semibold text-slate-700">Aún no tienes compras registradas</p>
+                        <p class="mt-1 text-xs">Agrega productos al carrito y haz tu pedido para recoger en sucursal.</p>
+                        <button type="button" class="btn-primary mt-4 text-xs" @click="profileModal = false; scrollToSection('productos')">Explorar productos</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================================ Lightbox para imágenes -->
+    <div x-show="activePhoto" x-transition.opacity class="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm" @click.self="closePhoto()" @keydown.escape.window="closePhoto()">
+        <div class="relative max-h-[90vh] max-w-4xl overflow-hidden rounded-3xl bg-white shadow-2xl">
+            <button type="button" @click="closePhoto()" class="absolute right-3 top-3 z-10 grid h-10 w-10 place-items-center rounded-full bg-black/60 text-white hover:bg-black/80 transition" aria-label="Cerrar">
+                <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+            </button>
+            <div class="max-h-[75vh] overflow-hidden bg-black flex items-center justify-center">
+                <img :src="activePhoto?.image_url" :alt="activePhoto?.title || 'Imagen'" class="max-h-[75vh] w-auto object-contain">
+            </div>
+            <div class="p-4 sm:p-5 flex items-center justify-between gap-4">
+                <div>
+                    <h3 class="font-extrabold text-slate-900 text-base sm:text-lg" x-text="activePhoto?.title || 'Galería'"></h3>
+                    <p class="text-xs text-slate-500" x-text="config.name"></p>
+                </div>
+                <button type="button" class="btn-primary py-2 text-xs" @click="closePhoto(); scrollToSection('agendar');">Agendar cita</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================================ Pie de página (Negro Carbón · Menú + Legal + Nagual) -->
+    <footer id="portal-footer" class="mt-10 border-t border-[#C5A880]/20 bg-[#1E1E1E] py-6 text-[11px] text-[#9CA3AF]">
+        <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <!-- Menú integrado en el footer -->
+            <nav aria-label="Menú del pie de página" class="flex flex-wrap items-center justify-center gap-x-5 gap-y-2.5 pb-4 text-xs font-semibold text-[#D1D5DB]">
+                <button type="button" @click="scrollToSection('inicio')" class="hover:text-[#C5A880] transition">Inicio</button>
+                <button type="button" @click="scrollToSection('servicios')" class="hover:text-[#C5A880] transition">Servicios</button>
+                <button type="button" x-show="showProducts" @click="scrollToSection('productos')" class="hover:text-[#C5A880] transition">Productos</button>
+                <button type="button" @click="scrollToSection('agendar')" class="text-[#C5A880] hover:text-white transition">Agendar cita</button>
+                <button type="button" x-show="showProducts" @click="openCart()" class="hover:text-[#C5A880] transition">
+                    Carrito<span x-show="cartCount > 0" class="ml-1 rounded-full bg-brand px-1.5 py-0.5 text-[10px] font-extrabold text-brand-contrast" x-text="cartCount"></span>
+                </button>
+                <button type="button" @click="openChat()" class="hover:text-[#C5A880] transition">
+                    Chat<span x-show="client && chatUnread > 0" class="ml-1 rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white" x-text="chatUnread > 9 ? '9+' : chatUnread"></span>
+                </button>
+                <button type="button" x-show="client" @click="openProfile('appointments')" class="hover:text-[#C5A880] transition">Mi perfil</button>
+                <button type="button" x-show="!client" @click="openAuth('login')" class="hover:text-[#C5A880] transition">Iniciar sesión</button>
+            </nav>
+
+            <!-- Fila 1: Derechos + Enlaces legales -->
+            <div class="flex flex-col items-center justify-between gap-2 border-t border-white/10 py-3.5 text-center md:flex-row md:text-left">
+                <p>
+                    © <?= date('Y') ?> <strong class="font-semibold text-[#FAF8F5]">MiStudio</strong>. Todos los derechos reservados.
+                </p>
+                <div class="flex flex-wrap items-center justify-center gap-4 md:gap-5">
+                    <a href="mailto:contacto@mistudio.style" class="font-semibold text-[#C5A880] hover:text-white transition">
+                        contacto@mistudio.style
+                    </a>
+                    <button type="button" @click="legalModal = 'privacy'" class="text-[#9CA3AF] hover:text-[#C5A880] transition">
+                        Política de privacidad
+                    </button>
+                    <button type="button" @click="legalModal = 'terms'" class="text-[#9CA3AF] hover:text-[#C5A880] transition">
+                        Términos y condiciones
+                    </button>
+                </div>
+            </div>
+
+            <!-- Fila 2: Operación tecnológica + Firma Nagual Tech Studio -->
+            <div class="flex flex-col items-center justify-between gap-2.5 border-t border-white/10 pt-3.5 text-center md:flex-row md:text-left">
+                <p class="leading-relaxed">
+                    Operado tecnológicamente por
+                    <strong class="font-semibold text-[#FAF8F5]">DESARROLLO TECNOLÓGICO DE ANTEQUERA S.A.S. DE C.V.</strong>
+                    <span>(NAGUAL TECH STUDIO)</span>
+                </p>
+                <a href="https://nagualstudio.tech/" target="_blank" rel="noopener noreferrer"
+                   class="group inline-flex shrink-0 items-center justify-center gap-2 opacity-85 hover:opacity-100 transition">
+                    <span class="tracking-wide text-[#9CA3AF] group-hover:text-[#C5A880] transition">Desarrollado y respaldado por</span>
+                    <img src="<?= $e($basePath) ?>/assets/brand/nagual-footer.png"
+                         alt="Nagual Tech Studio"
+                         class="h-4 sm:h-[18px] w-auto shrink-0 object-contain">
+                </a>
+            </div>
+        </div>
+    </footer>
+
+    <!-- Botón flotante: Subir hasta arriba (aparece al llegar al footer, nunca encima de modales) -->
+    <button type="button"
+            x-show="footerInView && !loading && !fatalError && !chatModal && !cartModal && !mobileMenuOpen && !authModal && !profileModal && !notifModal && !installGuideModal && !legalModal && !activePhoto"
+            x-transition:enter="transition ease-out duration-200"
+            x-transition:enter-start="opacity-0 scale-75 translate-y-2"
+            x-transition:enter-end="opacity-100 scale-100 translate-y-0"
+            x-transition:leave="transition ease-in duration-150"
+            x-transition:leave-start="opacity-100 scale-100 translate-y-0"
+            x-transition:leave-end="opacity-0 scale-75 translate-y-2"
+            @click="scrollToTop()"
+            style="bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));"
+            class="fixed right-4 z-40 grid h-11 w-11 place-items-center rounded-full bg-brand text-brand-contrast shadow-2xl ring-2 ring-[#1E1E1E]/80 hover:bg-brand-hover active:scale-95 transition"
+            title="Subir al inicio" aria-label="Subir al inicio">
+        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6"><path stroke-linecap="round" stroke-linejoin="round" d="m5 15 7-7 7 7"/></svg>
+    </button>
+
+    <!-- ============================================================ MODAL: Avisos legales (Privacidad / Términos) -->
+    <div x-show="legalModal" x-transition.opacity class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#121214]/65 p-0 sm:p-4 backdrop-blur-sm" @click.self="legalModal = null" @keydown.escape.window="legalModal = null">
+        <div class="max-h-[88vh] w-full sm:max-w-lg overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-white p-6 shadow-2xl">
+            <div class="flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
+                <div>
+                    <h2 class="text-lg font-extrabold text-slate-900" x-text="legalModal === 'privacy' ? 'Política de privacidad' : 'Términos y condiciones'"></h2>
+                    <p class="text-xs text-slate-500">MiStudio · Operado por Desarrollo Tecnológico de Antequera S.A.S. de C.V.</p>
+                </div>
+                <button type="button" @click="legalModal = null" class="rounded-lg p-1 text-slate-400 hover:bg-slate-100" aria-label="Cerrar">
+                    <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+
+            <div x-show="legalModal === 'privacy'" class="mt-4 space-y-3 text-xs sm:text-sm leading-relaxed text-slate-600">
+                <p>Los datos proporcionados al agendar una cita o realizar un pedido (nombre, número de WhatsApp, correo electrónico opcional y notas) son utilizados exclusivamente para gestionar tus reservas, compras y recordatorios en <strong class="text-slate-800" x-text="config.name"></strong>.</p>
+                <p>La plataforma tecnológica <strong class="text-slate-800">MiStudio</strong> es operada por <strong class="text-slate-800">Desarrollo Tecnológico de Antequera S.A.S. de C.V. (Nagual Tech Studio)</strong>, aplicando medidas técnicas de resguardo y aislamiento de información por establecimiento.</p>
+                <p>No compartimos ni vendemos tus datos personales a terceros. Puedes solicitar la actualización o eliminación de tus datos directamente con el establecimiento.</p>
+            </div>
+
+            <div x-show="legalModal === 'terms'" class="mt-4 space-y-3 text-xs sm:text-sm leading-relaxed text-slate-600">
+                <p>Al reservar una cita o registrar un pedido a través de <strong class="text-slate-800">MiStudio</strong>, aceptas acudir puntualmente al horario confirmado o recoger tus productos en la sucursal de <strong class="text-slate-800" x-text="config.name"></strong> presentando tu folio.</p>
+                <p>Los precios, horarios, disponibilidad, políticas de cancelación y entrega de servicios o productos son responsabilidad exclusiva de cada negocio participante.</p>
+                <p><strong class="text-slate-800">Desarrollo Tecnológico de Antequera S.A.S. de C.V. (Nagual Tech Studio)</strong> provee y mantiene la infraestructura tecnológica de reservas y gestión.</p>
+            </div>
+
+            <button type="button" class="btn-primary mt-5 w-full py-2.5 text-xs" @click="legalModal = null">Entendido</button>
+        </div>
+    </div>
+
+    <!-- ============================================================ MÓVIL: Botón flotante de Chat sobre la barra de menú -->
+    <button type="button"
+            x-show="!footerInView && !loading && !fatalError && !chatModal && !cartModal && !mobileMenuOpen && !authModal && !profileModal && !notifModal && !installGuideModal && !legalModal && !activePhoto"
+            x-transition:enter="transition ease-out duration-200"
+            x-transition:enter-start="opacity-0 scale-75 translate-y-2"
+            x-transition:enter-end="opacity-100 scale-100 translate-y-0"
+            x-transition:leave="transition ease-in duration-150"
+            x-transition:leave-start="opacity-100 scale-100 translate-y-0"
+            x-transition:leave-end="opacity-0 scale-75 translate-y-2"
+            @click="openChat()"
+            :style="(installBannerOpen && !isStandalone) ? 'bottom: calc(10.75rem + env(safe-area-inset-bottom, 0px));' : 'bottom: calc(5.75rem + env(safe-area-inset-bottom, 0px));'"
+            class="fixed right-4 z-40 grid h-12 w-12 place-items-center rounded-full bg-[#1E1E1E] text-[#FAF8F5] shadow-2xl ring-2 ring-[#C5A880]/60 hover:bg-[#2A2A2D] active:scale-95 transition-all duration-300 md:hidden"
+            title="Chat con el estudio" aria-label="Chat con el estudio">
+        <svg class="h-5 w-5 text-[#C5A880]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 0 1-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8Z"/></svg>
+        <span x-show="client && chatUnread > 0"
+              class="absolute -right-1 -top-1 grid min-w-[18px] h-[18px] place-items-center rounded-full bg-rose-600 px-1 text-[10px] font-extrabold text-white shadow-sm ring-2 ring-[#1E1E1E]"
+              x-text="chatUnread > 9 ? '9+' : chatUnread"></span>
+    </button>
+
+    <!-- ============================================================ MODAL: Chat directo con el estudio -->
+    <div x-show="chatModal" x-transition.opacity
+         class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#121214]/65 p-0 sm:p-4 backdrop-blur-sm"
+         @click.self="closeChat()" @keydown.escape.window="closeChat()">
+        <div class="w-full sm:max-w-lg overflow-hidden rounded-t-3xl sm:rounded-3xl bg-white shadow-2xl flex flex-col"
+             :class="client ? 'h-[82vh] max-h-[640px]' : 'max-h-[88vh]'">
+            <!-- Cabecera fija -->
+            <div class="flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+                <div class="flex min-w-0 items-center gap-3">
+                    <img x-show="config.logo_url" :src="config.logo_url" alt="" class="h-10 w-10 shrink-0 rounded-2xl object-cover ring-1 ring-black/5">
+                    <div x-show="!config.logo_url" class="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-brand text-sm font-extrabold text-brand-contrast shadow-xs" x-text="Fmt.initials(config.name || 'MS')"></div>
+                    <div class="min-w-0">
+                        <h2 class="truncate text-base font-extrabold text-slate-900" x-text="config.name || 'Chat con el estudio'"></h2>
+                        <p class="flex items-center gap-1.5 text-xs text-slate-500">
+                            <span class="h-2 w-2 rounded-full bg-emerald-500"></span>
+                            <span>Chat directo con el estudio</span>
+                        </p>
+                    </div>
+                </div>
+                <div class="flex shrink-0 items-center gap-1.5">
+                    <button type="button" x-show="client" @click="startStudioCall()"
+                            :disabled="call.status !== 'idle'"
+                            class="grid h-9 w-9 place-items-center rounded-xl bg-soft text-brand hover:bg-brand hover:text-brand-contrast disabled:opacity-40 transition"
+                            title="Llamar al estudio en la app" aria-label="Llamar al estudio en la app">
+                        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 5a2 2 0 0 1 2-2h3.28a1 1 0 0 1 .948.684l1.498 4.493a1 1 0 0 1-.502 1.21l-2.257 1.13a11.042 11.042 0 0 0 5.516 5.516l1.13-2.257a1 1 0 0 1 1.21-.502l4.493 1.498a1 1 0 0 1 .684.949V19a2 2 0 0 1-2 2h-1C9.716 21 3 14.284 3 6V5Z"/></svg>
+                    </button>
+                    <button type="button" @click="closeChat()" class="grid h-9 w-9 place-items-center rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition" aria-label="Cerrar chat">
+                        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Vista invitado: invita a iniciar sesión -->
+            <div x-show="!client" class="overflow-y-auto p-6 text-center">
+                <div class="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-soft text-brand">
+                    <svg class="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 0 1-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8Z"/></svg>
+                </div>
+                <h3 class="mt-4 text-lg font-extrabold text-slate-900">Conversa con <span x-text="config.name || 'el estudio'"></span></h3>
+                <p class="mx-auto mt-1.5 max-w-sm text-xs sm:text-sm text-slate-500 leading-relaxed">
+                    Inicia sesión o crea tu cuenta gratis para enviarnos mensajes directos sobre tus citas, servicios o pedidos y conservar tu conversación.
+                </p>
+                <div class="mt-5">
+                    <button type="button" @click="openChatAfterAuth = true; closeChat(); openAuth('login')" class="btn-primary w-full py-3">
+                        Iniciar sesión / Crear cuenta
+                    </button>
+                </div>
+            </div>
+
+            <!-- Vista cliente autenticado: hilo scrollable + barra fija -->
+            <template x-if="client">
+                <div class="flex min-h-0 flex-1 flex-col">
+                    <div class="flex shrink-0 items-center justify-center gap-1.5 border-b border-slate-100 bg-soft/45 px-4 py-1.5 text-[11px] font-medium text-soft-contrast">
+                        <svg class="h-3.5 w-3.5 shrink-0 text-brand" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"/></svg>
+                        <span>Mensajes temporales · Se eliminan automáticamente después de <strong x-text="chatRetentionDays || config.chat_retention_days || 7"></strong> días.</span>
+                    </div>
+                    <div x-ref="portalChatList" class="flex-1 overflow-y-auto bg-slate-50/70 px-4 py-4 space-y-2.5">
+                        <div x-show="chatLoading && !chatMessages.length" class="space-y-3 py-4">
+                            <div class="h-10 w-2/3 animate-pulse rounded-2xl bg-slate-200/70"></div>
+                            <div class="ml-auto h-10 w-1/2 animate-pulse rounded-2xl bg-slate-200/70"></div>
+                        </div>
+
+                        <div x-show="!chatLoading && !chatMessages.length" class="flex h-full flex-col items-center justify-center px-6 text-center">
+                            <div class="grid h-12 w-12 place-items-center rounded-2xl bg-soft text-brand">
+                                <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 0 1-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8Z"/></svg>
+                            </div>
+                            <p class="mt-3 text-sm font-bold text-slate-900">¡Hola, <span x-text="client.name.split(' ')[0]"></span>!</p>
+                            <p class="mt-1 max-w-xs text-xs text-slate-500">Escríbenos cualquier duda sobre citas, horarios o productos. Te responderemos aquí mismo.</p>
+                        </div>
+
+                        <template x-for="m in chatMessages" :key="m.id">
+                            <div class="flex" :class="m.sender_type === 'client' ? 'justify-end' : 'justify-start'">
+                                <div class="max-w-[82%] rounded-2xl px-3.5 py-2.5 text-sm shadow-xs"
+                                     :class="m.sender_type === 'client' ? 'rounded-br-md bg-brand text-brand-contrast' : 'rounded-bl-md bg-white text-slate-800 ring-1 ring-slate-200'">
+                                    <p class="whitespace-pre-wrap break-words leading-relaxed" x-text="m.message"></p>
+                                    <p class="mt-1 text-right text-[10px]"
+                                       :class="m.sender_type === 'client' ? 'opacity-75' : 'text-slate-400'"
+                                       x-text="formatChatTime(m.created_at)"></p>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+
+                    <form class="flex shrink-0 items-center gap-2 border-t border-slate-100 bg-white px-4 py-3"
+                          style="padding-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));"
+                          @submit.prevent="sendChat()">
+                        <input type="text" class="input flex-1 py-2.5" x-model="chatDraft" maxlength="1500"
+                               placeholder="Escribe tu mensaje al estudio…" autocomplete="off" :disabled="chatSending">
+                        <button type="submit" class="btn-primary h-10 shrink-0 px-4" :disabled="chatSending || !chatDraft.trim()" aria-label="Enviar mensaje">
+                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 12 3.269 3.125A59.769 59.769 0 0 1 21.485 12 59.768 59.768 0 0 1 3.27 20.875L5.999 12Zm0 0h7.5"/></svg>
+                            <span class="hidden sm:inline" x-text="chatSending ? 'Enviando…' : 'Enviar'"></span>
+                        </button>
+                    </form>
+                </div>
+            </template>
+        </div>
+    </div>
+
+    <!-- ============================================================ MÓVIL: Barra flotante inferior (se oculta al tocar el footer o al abrir un modal) -->
+    <nav class="fixed inset-x-3 z-40 transition-all duration-300 ease-out md:hidden"
+         :class="(footerInView || chatModal || cartModal || mobileMenuOpen || authModal || profileModal || notifModal || installGuideModal || legalModal || activePhoto) ? 'translate-y-28 opacity-0 pointer-events-none' : 'translate-y-0 opacity-100'"
+         style="bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));" aria-label="Navegación móvil">
+        <div class="mobile-dock mx-auto flex max-w-md items-center justify-around gap-0.5 rounded-3xl px-1.5 py-2">
+            <!-- Inicio -->
+            <button type="button" @click="scrollToSection('inicio')"
+                    class="flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl py-1 transition"
+                    :class="activeSection === 'inicio' ? 'text-brand font-bold' : 'text-slate-500 hover:text-slate-900'">
+                <svg class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m3 12 2-2m0 0 7-7 7 7M5 10v10a1 1 0 0 0 1 1h3m10-11 2 2m-2-2v10a1 1 0 0 1-1 1h-3m-6 0a1 1 0 0 0 1-1v-4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v4a1 1 0 0 0 1 1m-6 0h6"/></svg>
+                <span class="truncate text-[10px] leading-none">Inicio</span>
+            </button>
+
+            <!-- Servicios -->
+            <button type="button" @click="scrollToSection('servicios')"
+                    class="flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl py-1 transition"
+                    :class="activeSection === 'servicios' ? 'text-brand font-bold' : 'text-slate-500 hover:text-slate-900'">
+                <svg class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h10"/></svg>
+                <span class="truncate text-[10px] leading-none">Servicios</span>
+            </button>
+
+            <!-- Productos (solo si está activo) -->
+            <button type="button" x-show="showProducts" @click="scrollToSection('productos')"
+                    class="flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl py-1 transition"
+                    :class="activeSection === 'productos' ? 'text-brand font-bold' : 'text-slate-500 hover:text-slate-900'">
+                <svg class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M16 11V7a4 4 0 0 0-8 0v4M5 9h14l1 12H4L5 9Z"/></svg>
+                <span class="truncate text-[10px] leading-none">Productos</span>
+            </button>
+
+            <!-- Agendar cita (CENTRO · Protagonista elevado con +) -->
+            <button type="button" @click="scrollToSection('agendar')"
+                    class="group flex shrink-0 flex-col items-center justify-center px-1 -mt-5 focus:outline-none"
+                    aria-label="Agendar cita">
+                <span class="mobile-dock-fab grid h-11 w-11 place-items-center rounded-full bg-brand text-brand-contrast transition-transform duration-150 group-active:scale-95 group-hover:bg-brand-hover">
+                    <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6"><path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14M5 12h14"/></svg>
+                </span>
+                <span class="mt-1 text-[10px] font-extrabold leading-none text-brand">Agendar</span>
+            </button>
+
+            <!-- Carrito (solo si Productos está activo) -->
+            <button type="button" x-show="showProducts" @click="openCart()"
+                    class="relative flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl py-1 transition"
+                    :class="cartModal ? 'text-brand font-bold' : 'text-slate-500 hover:text-slate-900'"
+                    aria-label="Carrito de compras">
+                <span class="relative">
+                    <svg class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13 5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm-8 2a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z"/></svg>
+                    <span x-show="cartCount > 0"
+                          class="absolute -right-2 -top-1.5 grid min-w-[16px] h-[16px] place-items-center rounded-full bg-brand px-1 text-[9px] font-extrabold text-brand-contrast shadow-sm"
+                          x-text="cartCount > 99 ? '99+' : cartCount"></span>
+                </span>
+                <span class="truncate text-[10px] leading-none">Carrito</span>
+            </button>
+
+            <!-- Perfil del usuario (al final) -->
+            <button type="button" @click="mobileMenuOpen = true"
+                    class="relative flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl py-1 transition"
+                    :class="(mobileMenuOpen || profileModal) ? 'text-brand font-bold' : 'text-slate-500 hover:text-slate-900'"
+                    aria-label="Abrir perfil">
+                <span class="relative">
+                    <span x-show="client" class="grid h-5 w-5 place-items-center rounded-full bg-brand text-[9px] font-extrabold text-brand-contrast" x-text="client ? Fmt.initials(client.name) : ''"></span>
+                    <svg x-show="!client" class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM12 14a7 7 0 0 0-7 7h14a7 7 0 0 0-7-7Z"/></svg>
+                    <span x-show="client && unreadNotifications > 0"
+                          class="absolute -right-2 -top-1.5 grid min-w-[16px] h-[16px] place-items-center rounded-full bg-rose-600 px-1 text-[9px] font-extrabold text-white shadow-sm ring-1 ring-white"
+                          x-text="unreadNotifications > 9 ? '9+' : unreadNotifications"></span>
+                </span>
+                <span class="truncate text-[10px] leading-none">Perfil</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- ============================================================ MÓVIL: Panel de Perfil (Bottom Sheet) -->
+    <div x-show="mobileMenuOpen" x-transition.opacity
+         class="fixed inset-0 z-50 flex items-end justify-center bg-[#121214]/65 backdrop-blur-sm md:hidden"
+         @click.self="mobileMenuOpen = false" @keydown.escape.window="mobileMenuOpen = false">
+        <div x-show="mobileMenuOpen"
+             x-transition:enter="transition ease-out duration-200"
+             x-transition:enter-start="translate-y-full"
+             x-transition:enter-end="translate-y-0"
+             x-transition:leave="transition ease-in duration-150"
+             x-transition:leave-start="translate-y-0"
+             x-transition:leave-end="translate-y-full"
+             class="max-h-[86vh] w-full overflow-y-auto rounded-t-3xl bg-white p-5 pb-7 shadow-2xl"
+             style="padding-bottom: calc(1.75rem + env(safe-area-inset-bottom, 0px));">
+            <div class="mx-auto mb-4 h-1 w-10 rounded-full bg-slate-200"></div>
+
+            <!-- Cabecera: Perfil del cliente + íconos rápidos (Editar · Notificaciones · Tema · Cerrar) -->
+            <div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-4">
+                <template x-if="client">
+                    <div class="flex min-w-0 flex-1 items-center gap-3">
+                        <div class="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-brand text-sm font-extrabold text-brand-contrast" x-text="Fmt.initials(client.name)"></div>
+                        <div class="min-w-0 flex-1">
+                            <p class="truncate text-base font-extrabold text-slate-900" x-text="client.name"></p>
+                            <p class="truncate text-xs text-slate-500" x-text="client.email || Fmt.phone(client.phone)"></p>
+                        </div>
+                    </div>
+                </template>
+                <template x-if="!client">
+                    <div class="min-w-0 flex-1">
+                        <p class="text-base font-extrabold text-slate-900">Mi perfil</p>
+                        <p class="text-xs text-slate-500">Inicia sesión para ver tus citas y compras.</p>
+                    </div>
+                </template>
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <!-- Editar perfil (solo ícono) -->
+                    <button type="button" x-show="client" @click="mobileMenuOpen = false; openProfile('profile')"
+                            class="grid h-9 w-9 place-items-center rounded-xl bg-slate-100 text-slate-700 hover:bg-soft hover:text-soft-contrast transition"
+                            title="Editar perfil" aria-label="Editar perfil">
+                        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487 19.5 7.125M18.622 3.31a1.875 1.875 0 1 1 2.652 2.652L7.5 19.736l-4.5 1.264 1.264-4.5L18.622 3.31Z"/></svg>
+                    </button>
+                    <!-- Notificaciones (solo ícono con contador) -->
+                    <button type="button" x-show="client" @click="mobileMenuOpen = false; openNotifications()"
+                            class="relative grid h-9 w-9 place-items-center rounded-xl bg-slate-100 text-slate-700 hover:bg-soft hover:text-soft-contrast transition"
+                            title="Notificaciones" aria-label="Notificaciones">
+                        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0 1 18 14.158V11a6.002 6.002 0 0 0-4-5.659V5a2 2 0 1 0-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 1 1-6 0v-1m6 0H9"/></svg>
+                        <span x-show="unreadNotifications > 0"
+                              class="absolute -right-1 -top-1 grid min-w-[16px] h-[16px] place-items-center rounded-full bg-rose-600 px-1 text-[9px] font-extrabold text-white shadow-sm"
+                              x-text="unreadNotifications > 9 ? '9+' : unreadNotifications"></span>
+                    </button>
+                    <!-- Tema claro / nocturno (solo ícono) -->
+                    <button type="button" @click="toggleTheme()"
+                            class="grid h-9 w-9 place-items-center rounded-xl bg-slate-100 text-slate-700 hover:bg-soft hover:text-soft-contrast transition"
+                            :title="darkMode ? 'Cambiar a modo claro' : 'Cambiar a modo nocturno'"
+                            :aria-label="darkMode ? 'Cambiar a modo claro' : 'Cambiar a modo nocturno'">
+                        <svg x-show="!darkMode" class="h-4 w-4 text-slate-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/></svg>
+                        <svg x-show="darkMode" class="h-4 w-4 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path stroke-linecap="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+                    </button>
+                    <!-- Cerrar -->
+                    <button type="button" @click="mobileMenuOpen = false" class="grid h-9 w-9 place-items-center rounded-xl text-slate-400 hover:bg-slate-100" aria-label="Cerrar">
+                        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Botón Iniciar sesión (si es invitado) -->
+            <div x-show="!client" class="mt-4">
+                <button type="button" @click="mobileMenuOpen = false; openAuth('login')" class="btn-primary w-full py-3">
+                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM12 14a7 7 0 0 0-7 7h14a7 7 0 0 0-7-7Z"/></svg>
+                    <span>Iniciar sesión / Crear cuenta</span>
+                </button>
+            </div>
+
+            <!-- Opciones de la cuenta (si tiene sesión): Mis citas · Mis compras -->
+            <div x-show="client" class="mt-4 space-y-2">
+                <button type="button" @click="mobileMenuOpen = false; openMyAppointments()"
+                        class="flex w-full items-center justify-between gap-3 rounded-2xl bg-slate-50 px-4 py-3 text-left text-sm font-semibold text-slate-800 hover:bg-soft/70 transition">
+                    <span class="flex items-center gap-3">
+                        <span class="grid h-9 w-9 place-items-center rounded-xl bg-soft text-soft-contrast">
+                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2Z"/></svg>
+                        </span>
+                        <span>Mis citas</span>
+                    </span>
+                    <span x-show="upcomingAppointmentsCount > 0"
+                          class="rounded-full bg-brand px-2 py-0.5 text-xs font-extrabold text-brand-contrast"
+                          x-text="upcomingAppointmentsCount"></span>
+                </button>
+
+                <button type="button" x-show="showProducts" @click="mobileMenuOpen = false; openMyOrders()"
+                        class="flex w-full items-center justify-between gap-3 rounded-2xl bg-slate-50 px-4 py-3 text-left text-sm font-semibold text-slate-800 hover:bg-soft/70 transition">
+                    <span class="flex items-center gap-3">
+                        <span class="grid h-9 w-9 place-items-center rounded-xl bg-soft text-soft-contrast">
+                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2m-6 7h6m-6 4h4"/></svg>
+                        </span>
+                        <span>Mis compras</span>
+                    </span>
+                    <span x-show="activeOrdersCount > 0"
+                          class="rounded-full bg-brand px-2 py-0.5 text-xs font-extrabold text-brand-contrast"
+                          x-text="activeOrdersCount"></span>
+                </button>
+
+                <!-- Mis estudios (cambio rápido de negocio conservando la misma sesión) -->
+                <div x-show="myStudios.length > 1" class="pt-2">
+                    <div class="mb-2 flex items-center justify-between px-1">
+                        <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Mis estudios</p>
+                        <span class="text-[11px] text-slate-400">Misma sesión</span>
+                    </div>
+                    <div class="space-y-1.5">
+                        <template x-for="s in myStudios" :key="'mob-' + s.tenant_id">
+                            <a :href="s.url"
+                               @click="if (s.is_current) { $event.preventDefault(); mobileMenuOpen = false; }"
+                               class="flex items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5 text-sm transition"
+                               :class="s.is_current ? 'bg-soft/80 text-soft-contrast ring-1 ring-brand/40 font-bold' : 'bg-slate-50 text-slate-800 hover:bg-soft/60 font-semibold'">
+                                <span class="flex min-w-0 items-center gap-3">
+                                    <span class="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-xl bg-white ring-1 ring-black/5">
+                                        <img x-show="s.logo_url" :src="s.logo_url" alt="" class="h-full w-full object-contain">
+                                        <span x-show="!s.logo_url" class="text-xs font-extrabold text-brand-ink" x-text="Fmt.initials(s.name)"></span>
+                                    </span>
+                                    <span class="min-w-0">
+                                        <span class="block truncate" x-text="s.name"></span>
+                                        <span class="block text-[11px] font-normal text-slate-500"
+                                              x-text="s.appointments_count > 0 ? (s.appointments_count + (s.appointments_count === 1 ? ' cita' : ' citas')) : 'Estudio vinculado'"></span>
+                                    </span>
+                                </span>
+                                <span x-show="s.is_current" class="shrink-0 rounded-full bg-brand px-2 py-0.5 text-[10px] font-extrabold text-brand-contrast">Actual</span>
+                                <svg x-show="!s.is_current" class="h-4 w-4 shrink-0 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m9 5 7 7-7 7"/></svg>
+                            </a>
+                        </template>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Cerrar sesión -->
+            <div x-show="client" class="mt-4 border-t border-slate-100 pt-4">
+                <button type="button" @click="mobileMenuOpen = false; logoutClient()"
+                        class="flex w-full items-center justify-center gap-2 rounded-2xl bg-rose-50 px-4 py-3 text-sm font-bold text-rose-700 hover:bg-rose-100 transition">
+                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0-4-4m4 4H7m6 4v1a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h4a3 3 0 0 1 3 3v1"/></svg>
+                    <span>Cerrar sesión</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================================ Banner flotante: Instalar App (PWA) -->
+    <div x-show="installBannerOpen && !footerInView && !loading && !fatalError && !isStandalone && !chatModal && !cartModal && !mobileMenuOpen && !authModal && !profileModal && !notifModal && !installGuideModal && !legalModal && !activePhoto"
+         x-transition:enter="transition ease-out duration-300"
+         x-transition:enter-start="opacity-0 translate-y-4"
+         x-transition:enter-end="opacity-100 translate-y-0"
+         x-transition:leave="transition ease-in duration-200"
+         x-transition:leave-start="opacity-100 translate-y-0"
+         x-transition:leave-end="opacity-0 translate-y-4"
+         class="fixed inset-x-3 bottom-[5.75rem] md:bottom-5 z-40 mx-auto max-w-md pointer-events-none"
+         style="margin-bottom: env(safe-area-inset-bottom, 0px);">
+        <div class="pointer-events-auto flex items-center gap-3 rounded-[26px] bg-[#1E1E1E]/95 px-3.5 py-3 text-[#FAF8F5] shadow-2xl ring-1 ring-[#C5A880]/30 backdrop-blur-md">
+            <div class="h-11 w-11 shrink-0 overflow-hidden rounded-2xl shadow-sm"
+                 :class="config.logo_url ? 'bg-white p-1' : 'bg-[#121214]'">
+                <img x-show="config.logo_url" :src="config.logo_url" alt="" class="h-full w-full rounded-xl object-contain">
+                <img x-show="!config.logo_url" src="<?= $e($basePath) ?>/assets/brand/app-icon.png" alt="MiStudio" class="h-full w-full object-cover">
+            </div>
+            <div class="min-w-0 flex-1">
+                <p class="truncate text-sm font-extrabold leading-tight text-white">
+                    Instala la App de <span x-text="config.name || 'MiStudio'"></span>
+                </p>
+                <p class="mt-0.5 text-[11px] leading-snug text-[#D1D5DB]">
+                    Acceso rápido desde tu pantalla de inicio.
+                </p>
+            </div>
+            <button type="button" @click="promptInstallPwa()"
+                    class="shrink-0 rounded-full bg-brand px-4 py-2 text-xs font-extrabold text-brand-contrast shadow-sm hover:bg-brand-hover active:scale-95 transition">
+                Instalar
+            </button>
+            <button type="button" @click="dismissInstallBanner()"
+                    class="grid h-7 w-7 shrink-0 place-items-center rounded-full text-[#9CA3AF] hover:bg-white/10 hover:text-white transition"
+                    aria-label="Cerrar aviso">
+                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
+            </button>
+        </div>
+    </div>
+
+    <!-- ============================================================ Mini ventana flotante de llamada en la app -->
+    <div x-show="call.status !== 'idle'" x-transition
+         class="fixed inset-x-3 top-4 z-[70] sm:left-auto sm:right-5 sm:w-[340px]"
+         style="top: calc(1rem + env(safe-area-inset-top, 0px));">
+        <!-- Vista minimizada -->
+        <button type="button" x-show="call.status === 'active' && call.minimized" @click="setCallMinimized(false)"
+                class="ml-auto flex items-center gap-2.5 rounded-full bg-[#1E1E1E]/95 px-4 py-2.5 text-xs font-bold text-[#FAF8F5] shadow-2xl ring-1 ring-[#C5A880]/50 backdrop-blur-md">
+            <span class="h-2.5 w-2.5 animate-pulse rounded-full bg-emerald-400"></span>
+            <span class="max-w-[150px] truncate" x-text="call.peerName || config.name"></span>
+            <span class="font-mono text-[#C5A880]" x-text="callDurationText"></span>
+        </button>
+
+        <!-- Vista mini ventana completa -->
+        <div x-show="!(call.status === 'active' && call.minimized)"
+             class="overflow-hidden rounded-3xl bg-[#1E1E1E]/95 p-4 text-[#FAF8F5] shadow-2xl ring-1 ring-[#C5A880]/45 backdrop-blur-md">
+            <div class="flex items-center gap-3">
+                <div class="relative grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-2xl bg-brand text-base font-extrabold text-brand-contrast shadow-md">
+                    <img x-show="config.logo_url" :src="config.logo_url" alt="" class="h-full w-full object-cover">
+                    <span x-show="!config.logo_url" x-text="Fmt.initials(call.peerName || config.name || 'MS')"></span>
+                    <span x-show="call.status === 'incoming' || call.status === 'calling'"
+                          class="absolute -inset-1 animate-ping rounded-2xl bg-[#C5A880]/30 pointer-events-none"></span>
+                </div>
+                <div class="min-w-0 flex-1">
+                    <p class="truncate text-sm font-extrabold text-white" x-text="call.peerName || config.name || 'Estudio'"></p>
+                    <p class="mt-0.5 flex items-center gap-1.5 text-xs text-[#D1D5DB]">
+                        <span class="h-2 w-2 rounded-full"
+                              :class="call.status === 'active' ? 'bg-emerald-400' : 'bg-[#C5A880] animate-pulse'"></span>
+                        <span x-show="call.status === 'incoming'">Llamada entrante del estudio…</span>
+                        <span x-show="call.status === 'calling'">Llamando al estudio…</span>
+                        <span x-show="call.status === 'connecting'">Conectando audio…</span>
+                        <span x-show="call.status === 'active'" class="font-mono font-semibold text-[#C5A880]" x-text="'En llamada · ' + callDurationText"></span>
+                    </p>
+                </div>
+                <button type="button" x-show="call.status === 'active'" @click="setCallMinimized(true)"
+                        class="grid h-8 w-8 shrink-0 place-items-center rounded-xl text-[#9CA3AF] hover:bg-white/10 hover:text-white transition"
+                        title="Minimizar" aria-label="Minimizar llamada">
+                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" d="M5 12h14"/></svg>
+                </button>
+            </div>
+
+            <!-- Controles: Llamada entrante -->
+            <div x-show="call.status === 'incoming'" class="mt-4 grid grid-cols-2 gap-2.5">
+                <button type="button" @click="rejectCall()"
+                        class="inline-flex items-center justify-center gap-2 rounded-2xl bg-[#C86D6D] px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#B45A5A] active:scale-95 transition">
+                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M16 8l2-2m0 0 2-2m-2 2-2-2m2 2 2 2M5 3a2 2 0 0 0-2 2v1c0 8.284 6.716 15 15 15h1a2 2 0 0 0 2-2v-3.28a1 1 0 0 0-.684-.948l-4.493-1.498a1 1 0 0 0-1.21.502l-1.13 2.257a11.042 11.042 0 0 1-5.516-5.517l2.257-1.128a1 1 0 0 0 .502-1.21L9.228 3.683A1 1 0 0 0 8.279 3H5Z"/></svg>
+                    Rechazar
+                </button>
+                <button type="button" @click="answerCall()"
+                        class="inline-flex items-center justify-center gap-2 rounded-2xl bg-[#6B8E78] px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#5A7B66] active:scale-95 transition">
+                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 5a2 2 0 0 1 2-2h3.28a1 1 0 0 1 .948.684l1.498 4.493a1 1 0 0 1-.502 1.21l-2.257 1.13a11.042 11.042 0 0 0 5.516 5.516l1.13-2.257a1 1 0 0 1 1.21-.502l4.493 1.498a1 1 0 0 1 .684.949V19a2 2 0 0 1-2 2h-1C9.716 21 3 14.284 3 6V5Z"/></svg>
+                    Contestar
+                </button>
+            </div>
+
+            <!-- Controles: Llamando / Activa -->
+            <div x-show="call.status !== 'incoming'" class="mt-4 flex items-center gap-2.5">
+                <button type="button" @click="toggleCallMute()"
+                        class="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl px-3.5 py-2.5 text-xs font-bold transition"
+                        :class="call.muted ? 'bg-[#C5A880] text-[#1E1E1E]' : 'bg-white/10 text-[#FAF8F5] hover:bg-white/15'">
+                    <svg x-show="!call.muted" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18.75a6 6 0 0 0 6-6v-1.5m-6 7.5a6 6 0 0 1-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 0 1-3-3V4.5a3 3 0 1 1 6 0v8.25a3 3 0 0 1-3 3Z"/></svg>
+                    <svg x-show="call.muted" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18.75a6 6 0 0 0 6-6v-1.5m-6 7.5a6 6 0 0 1-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M3 3l18 18"/></svg>
+                    <span x-text="call.muted ? 'Silenciado' : 'Silenciar'"></span>
+                </button>
+                <button type="button" @click="hangupCall()"
+                        class="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl bg-[#C86D6D] px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#B45A5A] active:scale-95 transition">
+                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M16 8l2-2m0 0 2-2m-2 2-2-2m2 2 2 2M5 3a2 2 0 0 0-2 2v1c0 8.284 6.716 15 15 15h1a2 2 0 0 0 2-2v-3.28a1 1 0 0 0-.684-.948l-4.493-1.498a1 1 0 0 0-1.21.502l-1.13 2.257a11.042 11.042 0 0 1-5.516-5.517l2.257-1.128a1 1 0 0 0 .502-1.21L9.228 3.683A1 1 0 0 0 8.279 3H5Z"/></svg>
+                    Colgar
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast -->
+    <div x-show="toast" x-transition class="fixed inset-x-4 bottom-24 md:bottom-4 z-50 mx-auto max-w-md rounded-2xl bg-slate-900 px-4 py-3 text-sm text-white shadow-xl" x-text="toast"></div>
+</div>
+
+<script src="<?= $e($basePath) ?>/assets/js/portal.js?v=41"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
+</body>
+</html>

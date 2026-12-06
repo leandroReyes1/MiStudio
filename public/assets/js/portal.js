@@ -1,0 +1,1670 @@
+/**
+ * Portal público One-Page:
+ *   - Navegación: Inicio · Servicios · [Productos] · Agendar cita
+ *   - Panel derecho de Promociones / Anuncios (si está habilitado)
+ *   - Flujo de reserva de 4 pasos + Comprobante con Google Calendar / .ics
+ *   - Cuentas opcionales de clientes (Invitado / Sesión con correo o Google) + "Mis citas"
+ */
+function portal() {
+    'use strict';
+
+    const MAX_DAYS_SHOWN = 30;
+    const WEEK_DAYS = [
+        { value: 1, label: 'Lunes' }, { value: 2, label: 'Martes' }, { value: 3, label: 'Miércoles' },
+        { value: 4, label: 'Jueves' }, { value: 5, label: 'Viernes' }, { value: 6, label: 'Sábado' },
+        { value: 0, label: 'Domingo' },
+    ];
+
+    const STATUS_BADGE = {
+        pending:     'bg-amber-100 text-amber-800',
+        confirmed:   'bg-emerald-100 text-emerald-800',
+        in_progress: 'bg-brand/25 text-brand',
+        completed:   'bg-soft text-soft-contrast',
+        cancelled:   'bg-rose-100 text-rose-800',
+        no_show:     'bg-rose-100 text-rose-800',
+    };
+
+    const ORDER_STATUS_BADGE = {
+        pending:   'bg-amber-100 text-amber-800',
+        ready:     'bg-emerald-100 text-emerald-800',
+        delivered: 'bg-soft text-soft-contrast',
+        cancelled: 'bg-rose-100 text-rose-800',
+    };
+
+    return {
+        WEEK_DAYS,
+        STATUS_BADGE,
+        ORDER_STATUS_BADGE,
+
+        loading: true,
+        fatalError: null,
+        toast: null,
+        darkMode: Theme.isDark(),
+        mobileMenuOpen: false,
+        activeSection: 'inicio',
+        footerInView: false,
+
+        config: {},
+        categories: [],
+        activeCategory: 'ALL',
+        bookingCategory: null,
+        staff: [],
+        gallery: [],
+        carouselIndex: 0,
+        _carouselTimer: null,
+        _carouselPaused: false,
+        _carouselTouchX: null,
+        products: [],
+        promotions: [],
+        activePhoto: null,
+
+        // Cuenta de cliente (null = modo invitado)
+        client: null,
+        myAppointments: [],
+        myAppointmentsLoading: false,
+        myOrders: [],
+        myOrdersLoading: false,
+        myStudios: [],
+        authModal: false,
+        authTab: 'login', // 'login' | 'register' | 'google_phone' | 'forgot' | 'reset'
+        authSaving: false,
+        authErrors: {},
+        authForm: { identifier: '', password: '', name: '', phone: '', email: '', reset_code: '', new_password: '', confirm_password: '' },
+        resetHint: null,
+        devResetCode: null,
+        pendingGoogle: null,
+        profileModal: false,
+        profileTab: 'appointments', // 'appointments' | 'orders' | 'profile'
+        profileForm: { name: '', phone: '', email: '', current_password: '', new_password: '' },
+        profileErrors: {},
+        profileSaving: false,
+        profileShowPassword: false,
+
+        step: 1,
+        today: Fmt.today(),
+        days: [],
+        selection: { service: null, staff: null, staffChosen: false, date: null, slot: null },
+
+        slots: [],
+        slotsLoading: false,
+        slotsError: null,
+
+        form: { name: '', phone: '', email: '', notes: '' },
+        errors: {},
+        submitting: false,
+        receipt: null,
+        mpBrickError: null,
+        _apptBrick: null,
+        _orderBrick: null,
+
+        // Carrito de productos y pedidos (recoger en sucursal o pago en línea MP)
+        cart: [],
+        cartModal: false,
+        orderForm: { name: '', phone: '', email: '', notes: '', payment_method: 'pay_at_branch' },
+        orderErrors: {},
+        orderSubmitting: false,
+        orderReceipt: null,
+
+        // PWA + Notificaciones (confirmación y recordatorios 2h / 30m)
+        notifications: [],
+        unreadNotifications: 0,
+        notifModal: false,
+        // Chat directo con el estudio
+        chatModal: false,
+        chatMessages: [],
+        chatLoading: false,
+        chatDraft: '',
+        chatSending: false,
+        chatUnread: 0,
+        chatRetentionDays: 7,
+        openChatAfterAuth: false,
+        _chatTimer: null,
+        // Llamadas de voz WebRTC en la app
+        call: { status: 'idle', callId: null, clientId: null, peerName: '', peerSubtitle: '', muted: false, durationSec: 0, minimized: false },
+        _callMgr: null,
+        installGuideModal: false,
+        installBannerOpen: false,
+        legalModal: null, // null | 'privacy' | 'terms'
+        notifPermission: 'default',
+        isSecureOrigin: window.isSecureContext,
+        isStandalone: false,
+        isIosDevice: false,
+        canInstallPwa: false,
+        deferredInstallPrompt: null,
+        swRegistration: null,
+        _pollTimer: null,
+
+        async init() {
+            this.initPwa();
+            try {
+                const [config, services, staff, gallery, me] = await Promise.all([
+                    Api.get('/api/public/config'),
+                    Api.get('/api/public/services'),
+                    Api.get('/api/public/staff'),
+                    Api.get('/api/public/gallery'),
+                    Api.get('/api/public/me').catch(() => ({ data: { client: null } })),
+                ]);
+                this.config = config.data;
+                this.chatRetentionDays = Number(config.data?.chat_retention_days || 7);
+                this.categories = services.data;
+                this.staff = staff.data;
+                this.gallery = gallery.data || [];
+                this.setClient(me.data?.client || null);
+
+                // Carga productos y promociones solo si el negocio los habilitó en Configuración.
+                const extras = [];
+                if (this.config.enable_products) {
+                    extras.push(Api.get('/api/public/products').then((r) => {
+                        this.products = r.data || [];
+                        this.loadCart();
+                    }).catch(() => {}));
+                }
+                if (this.config.enable_promotions) {
+                    extras.push(Api.get('/api/public/promotions').then((r) => { this.promotions = r.data || []; }).catch(() => {}));
+                }
+                if (extras.length) await Promise.all(extras);
+
+                document.title = `Reserva tu cita · ${this.config.name}`;
+                this.buildDays();
+                this.startCarouselAutoplay();
+                this.startNotificationPolling();
+                this.initCallManager();
+                this.initScrollSpy();
+            } catch (error) {
+                this.fatalError = error.message;
+            } finally {
+                this.loading = false;
+            }
+        },
+
+        syncBodyScroll() {
+            const locked = Boolean(
+                this.cartModal || this.notifModal || this.chatModal ||
+                this.installGuideModal || this.authModal || this.profileModal ||
+                this.mobileMenuOpen || this.activePhoto || this.legalModal
+            );
+            document.documentElement.classList.toggle('modal-scroll-lock', locked);
+            document.body.classList.toggle('modal-scroll-lock', locked);
+        },
+
+        // -------------------------------------------------------------- Computados
+
+        get staffLabel() { return this.config.staff_label || 'Especialista'; },
+        get staffLabelPlural() { return Fmt.plural(this.staffLabel); },
+        get stepLabels() { return ['Servicio', this.staffLabel, 'Horario', 'Confirmar']; },
+        get socialLinks() { return Socials.from(this.config, false); },
+        get showProducts() { return !!this.config.enable_products; },
+        get showPromotionsRail() { return !!this.config.enable_promotions && this.promotions.length > 0; },
+
+        get sortedCategories() {
+            return [...this.categories]
+                .sort((a, b) => String(a.category || '').localeCompare(String(b.category || ''), 'es'))
+                .map((g) => ({
+                    ...g,
+                    services: [...(g.services || [])].sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'es')),
+                }));
+        },
+
+        get filteredCategories() {
+            return this.activeCategory === 'ALL'
+                ? this.sortedCategories
+                : this.sortedCategories.filter((g) => g.category === this.activeCategory);
+        },
+
+        get flatFilteredServices() {
+            return this.filteredCategories.flatMap((g) =>
+                g.services.map((s) => ({ ...s, category: g.category }))
+            );
+        },
+
+        get bookingCategoryServices() {
+            if (!this.bookingCategory) return [];
+            const group = this.sortedCategories.find((g) => g.category === this.bookingCategory);
+            return group ? group.services : [];
+        },
+
+        get todaySchedule() {
+            const dow = new Date(`${this.today}T00:00:00`).getDay();
+            return (this.config.business_schedules || []).find((s) => s.day_of_week === dow) || null;
+        },
+
+        get closure() {
+            return this.config.closure?.is_closed ? this.config.closure : null;
+        },
+
+        get closureReopenText() {
+            const c = this.closure;
+            if (!c || !c.date || !c.time) return '';
+            const tomorrow = Fmt.addDays(this.today, 1);
+            if (c.date === this.today) return `hoy a las ${c.time}`;
+            if (c.date === tomorrow) return `mañana a las ${c.time}`;
+            return `el ${Fmt.dateLong(c.date)} a las ${c.time}`;
+        },
+
+        get isSelectedDateClosed() {
+            return !!(this.closure && this.selection.date && this.selection.date < this.closure.date);
+        },
+
+        get upcomingAppointmentsCount() {
+            return this.myAppointments.filter((a) => a.can_cancel).length;
+        },
+
+        get activeOrdersCount() {
+            return this.myOrders.filter((o) => o.status === 'pending' || o.status === 'ready').length;
+        },
+
+        get profileActivityCount() {
+            return this.upcomingAppointmentsCount + (this.showProducts ? this.activeOrdersCount : 0);
+        },
+
+        get cartCount() {
+            return this.cart.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
+        },
+
+        get cartTotal() {
+            return this.cart.reduce((sum, item) => sum + Number(item.price || 0) * Number(item.quantity || 0), 0);
+        },
+
+        buildDays() {
+            const total = Math.min(this.config.booking?.max_days_ahead ?? MAX_DAYS_SHOWN, MAX_DAYS_SHOWN);
+            this.days = Array.from({ length: total + 1 }, (_, i) => Fmt.addDays(this.today, i));
+        },
+
+        // -------------------------------------------------------------- Navegación One-Page
+        scrollToSection(id) {
+            this.mobileMenuOpen = false;
+            this.activeSection = id;
+            const el = document.getElementById(id);
+            if (!el) return;
+            const y = el.getBoundingClientRect().top + window.scrollY - 96;
+            window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
+        },
+
+        scrollToTop() {
+            this.mobileMenuOpen = false;
+            this.activeSection = 'inicio';
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        },
+
+        initScrollSpy() {
+            const update = () => {
+                const ids = this.showProducts ? ['inicio', 'servicios', 'productos', 'agendar'] : ['inicio', 'servicios', 'agendar'];
+                let current = 'inicio';
+                const marker = window.scrollY + 180;
+                for (const id of ids) {
+                    const el = document.getElementById(id);
+                    if (el && el.offsetTop <= marker) current = id;
+                }
+                this.activeSection = current;
+
+                const footer = document.getElementById('portal-footer');
+                if (footer) {
+                    const rect = footer.getBoundingClientRect();
+                    // Oculta la barra flotante en cuanto toca el footer; vuelve a salir cuando el footer sale de pantalla.
+                    if (!this.footerInView && rect.top <= window.innerHeight - 64) {
+                        this.footerInView = true;
+                    } else if (this.footerInView && rect.top >= window.innerHeight) {
+                        this.footerInView = false;
+                    }
+                }
+            };
+            window.addEventListener('scroll', update, { passive: true });
+            window.addEventListener('resize', update, { passive: true });
+            this.$nextTick(update);
+        },
+
+        bookServiceFromCatalog(service) {
+            if (service?.category) this.bookingCategory = service.category;
+            this.chooseService(service);
+            this.$nextTick(() => this.scrollToSection('agendar'));
+        },
+
+        bookStaffFromCatalog(member) {
+            this.selection.staff = member;
+            this.selection.staffChosen = true;
+            this.selection.slot = null;
+            if (this.selection.service) {
+                this.step = 3;
+                this.selectDate(this.defaultBookingDate());
+            } else {
+                this.step = 1;
+            }
+            this.$nextTick(() => this.scrollToSection('agendar'));
+        },
+
+        scheduleForDay(dow) {
+            return (this.config.business_schedules || []).find((s) => s.day_of_week === dow) || null;
+        },
+
+        get googleMapEmbedUrl() {
+            const url = (this.config.maps_url || '').trim();
+            const address = (this.config.address || '').trim();
+
+            if (url) {
+                if (/google\.[^/]+\/maps\/embed/i.test(url)) return url;
+                const dMatch = url.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/);
+                if (dMatch) {
+                    return `https://maps.google.com/maps?q=${dMatch[1]},${dMatch[2]}&z=16&hl=es&output=embed`;
+                }
+                const atMatch = url.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
+                if (atMatch) {
+                    return `https://maps.google.com/maps?q=${atMatch[1]},${atMatch[2]}&z=16&hl=es&output=embed`;
+                }
+            }
+
+            if (address) {
+                return `https://maps.google.com/maps?q=${encodeURIComponent(address)}&z=16&hl=es&output=embed`;
+            }
+
+            return null;
+        },
+
+        get googleMapDirectionsUrl() {
+            if (this.config.maps_url) return this.config.maps_url;
+            if (this.config.address) return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(this.config.address)}`;
+            return '#';
+        },
+
+        videoEmbed(url) {
+            if (!url) return null;
+            const raw = String(url).trim();
+
+            // YouTube (videos normales, youtu.be y Shorts)
+            const yt = raw.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/);
+            if (yt) {
+                const id = yt[1];
+                return {
+                    src: `https://www.youtube.com/embed/${id}?autoplay=1&mute=1&loop=1&playlist=${id}&playsinline=1&rel=0&modestbranding=1`,
+                    vertical: /youtube\.com\/shorts\//i.test(raw),
+                };
+            }
+
+            // TikTok (videos de PC, móvil y player/embed)
+            const tt = raw.match(/tiktok\.com\/(?:@[^/?#]+\/video\/|v\/|embed\/v2\/|player\/v1\/)(\d{10,25})/i);
+            if (tt) {
+                return {
+                    src: `https://www.tiktok.com/player/v1/${tt[1]}?autoplay=1&loop=1&controls=1&rel=0&music_info=0&description=0`,
+                    vertical: true,
+                };
+            }
+
+            // Facebook Reels / Videos / fb.watch
+            if (/(?:facebook\.com\/(?:reel\/|watch\/?\?v=|[^/?#]+\/videos\/|share\/[rv]\/)|fb\.watch\/)/i.test(raw)) {
+                return {
+                    src: `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(raw)}&show_text=false&autoplay=true&mute=true&t=0`,
+                    vertical: /\/reel\/|\/share\/r\//i.test(raw),
+                };
+            }
+
+            // Instagram Reels / Posts (Meta no permite autoplay en su embed oficial)
+            const ig = raw.match(/instagram\.com\/(?:reel|p)\/([A-Za-z0-9_-]+)/i);
+            if (ig) {
+                return {
+                    src: `https://www.instagram.com/reel/${ig[1]}/embed/`,
+                    vertical: true,
+                };
+            }
+
+            return null;
+        },
+
+        // -------------------------------------------------------------- Carrito de productos y pedidos
+        loadCart() {
+            try {
+                const raw = localStorage.getItem(this._storageKey('citas_cart'));
+                const parsed = raw ? JSON.parse(raw) : [];
+                if (!Array.isArray(parsed)) { this.cart = []; return; }
+                const byId = new Map(this.products.map((p) => [Number(p.id), p]));
+                this.cart = parsed
+                    .map((row) => {
+                        const prod = byId.get(Number(row.product_id));
+                        if (!prod) return null;
+                        const qty = Math.max(1, Math.min(99, parseInt(row.quantity, 10) || 1));
+                        return { product_id: prod.id, name: prod.name, price: prod.price, image_url: prod.image_url, quantity: qty };
+                    })
+                    .filter(Boolean);
+            } catch (_) {
+                this.cart = [];
+            }
+        },
+
+        persistCart() {
+            try {
+                const minimal = this.cart.map((c) => ({ product_id: c.product_id, quantity: c.quantity }));
+                localStorage.setItem(this._storageKey('citas_cart'), JSON.stringify(minimal));
+            } catch (_) {}
+        },
+
+        cartQty(productId) {
+            const found = this.cart.find((c) => Number(c.product_id) === Number(productId));
+            return found ? found.quantity : 0;
+        },
+
+        addToCart(product) {
+            const existing = this.cart.find((c) => Number(c.product_id) === Number(product.id));
+            if (existing) {
+                existing.quantity = Math.min(99, existing.quantity + 1);
+            } else {
+                this.cart.push({
+                    product_id: product.id,
+                    name: product.name,
+                    price: product.price,
+                    image_url: product.image_url,
+                    quantity: 1,
+                });
+            }
+            this.persistCart();
+            this.notify(`"${product.name}" agregado al carrito.`);
+        },
+
+        updateCartQty(productId, delta) {
+            const idx = this.cart.findIndex((c) => Number(c.product_id) === Number(productId));
+            if (idx === -1) return;
+            const next = this.cart[idx].quantity + delta;
+            if (next <= 0) {
+                this.cart.splice(idx, 1);
+            } else {
+                this.cart[idx].quantity = Math.min(99, next);
+            }
+            this.persistCart();
+        },
+
+        removeFromCart(productId) {
+            this.cart = this.cart.filter((c) => Number(c.product_id) !== Number(productId));
+            this.persistCart();
+        },
+
+        openCart() {
+            this.orderErrors = {};
+            this.orderReceipt = null;
+            if (!this.orderForm.name) this.orderForm.name = this.client?.name || this.form.name || '';
+            if (!this.orderForm.phone) this.orderForm.phone = this.client?.phone ? Fmt.phone(this.client.phone) : (this.form.phone || '');
+            this.cartModal = true;
+        },
+
+        closeCart() {
+            this.cartModal = false;
+            this.orderErrors = {};
+        },
+
+        async submitOrder() {
+            this.orderErrors = {};
+            if (!this.cart.length) {
+                this.orderErrors.items = 'Tu carrito está vacío.';
+                return;
+            }
+            if ((this.orderForm.name || '').trim().length < 2) {
+                this.orderErrors.client_name = 'Escribe tu nombre completo.';
+            }
+            if ((this.orderForm.phone || '').replace(/\D/g, '').length < 10) {
+                this.orderErrors.client_phone = 'Escribe un WhatsApp de 10 dígitos.';
+            }
+            if (Object.keys(this.orderErrors).length) return;
+
+            this.orderSubmitting = true;
+            try {
+                const { data } = await Api.post('/api/public/orders', {
+                    client_name: this.orderForm.name.trim(),
+                    client_phone: this.orderForm.phone,
+                    client_email: (this.orderForm.email || this.client?.email || '').trim() || undefined,
+                    payment_method: this.config.mp_enabled ? (this.orderForm.payment_method || 'pay_at_branch') : 'pay_at_branch',
+                    notes: this.orderForm.notes,
+                    items: this.cart.map((c) => ({ product_id: c.product_id, quantity: c.quantity })),
+                });
+                this.orderReceipt = data;
+                this.cart = [];
+                this.persistCart();
+                this.orderForm.notes = '';
+                if (this.client) this.loadMyOrders();
+                if (data.payment_method === 'mercado_pago' && data.payment_status !== 'paid' && this.config.mp_enabled) {
+                    this.$nextTick(() => this.mountStudioBrick('order', data.id, Number(data.total_amount), data.client?.email || this.orderForm.email || this.client?.email || ''));
+                    this.notify(`Pedido ${data.code} creado. Completa tu pago con Mercado Pago.`);
+                } else {
+                    this.notify(`¡Pedido ${data.code} registrado para recoger en sucursal!`);
+                }
+            } catch (error) {
+                if (error.status === 422) {
+                    this.orderErrors = error.details || {};
+                } else {
+                    this.orderErrors = { general: error.message };
+                }
+            } finally {
+                this.orderSubmitting = false;
+            }
+        },
+
+        productWhatsappUrl(product) {
+            if (!this.config.whatsapp_number) return '#';
+            return Fmt.wa(this.config.whatsapp_number, `Hola, me interesa el producto "${product.name}" (${Fmt.money(product.price)}). ¿Está disponible?`);
+        },
+
+        // -------------------------------------------------------------- Carrusel 3D desde el centro / Lightbox / Tema
+        startCarouselAutoplay() {
+            if (this._carouselTimer) clearInterval(this._carouselTimer);
+            if (!this.gallery || this.gallery.length <= 1) return;
+            this._carouselTimer = setInterval(() => {
+                if (!this._carouselPaused && !document.hidden && !this.activePhoto) {
+                    this.carouselNext();
+                }
+            }, 3400);
+        },
+
+        pauseCarousel() { this._carouselPaused = true; },
+        resumeCarousel() { this._carouselPaused = false; },
+
+        carouselPrev() {
+            const len = this.gallery.length;
+            if (len <= 1) return;
+            this.carouselIndex = (this.carouselIndex - 1 + len) % len;
+        },
+
+        carouselNext() {
+            const len = this.gallery.length;
+            if (len <= 1) return;
+            this.carouselIndex = (this.carouselIndex + 1) % len;
+        },
+
+        galleryOffset(idx) {
+            const len = this.gallery.length;
+            if (len <= 1) return 0;
+            let diff = (idx - this.carouselIndex) % len;
+            if (diff > len / 2) diff -= len;
+            if (diff < -len / 2) diff += len;
+            return diff;
+        },
+
+        gallerySlideStyle(idx) {
+            const diff = this.galleryOffset(idx);
+            const abs = Math.abs(diff);
+            if (abs === 0) {
+                return 'transform: translateX(0%) scale(1) rotateY(0deg); opacity: 1; z-index: 30;';
+            }
+            if (abs === 1) {
+                const sign = diff > 0 ? 1 : -1;
+                return `transform: translateX(${sign * 62}%) scale(0.82) rotateY(${sign * -18}deg); opacity: 0.85; z-index: 20;`;
+            }
+            if (abs === 2) {
+                const sign = diff > 0 ? 1 : -1;
+                return `transform: translateX(${sign * 105}%) scale(0.66) rotateY(${sign * -28}deg); opacity: 0.42; z-index: 10;`;
+            }
+            const sign = diff > 0 ? 1 : -1;
+            return `transform: translateX(${sign * 130}%) scale(0.5) rotateY(${sign * -35}deg); opacity: 0; z-index: 1; pointer-events: none;`;
+        },
+
+        onGallerySlideClick(idx, item) {
+            if (this.galleryOffset(idx) === 0) {
+                this.openPhoto(item);
+            } else {
+                this.carouselIndex = idx;
+            }
+        },
+
+        onCarouselTouchStart(event) {
+            this._carouselTouchX = event.touches?.[0]?.clientX ?? null;
+            this.pauseCarousel();
+        },
+
+        onCarouselTouchEnd(event) {
+            const endX = event.changedTouches?.[0]?.clientX ?? null;
+            if (this._carouselTouchX !== null && endX !== null) {
+                const delta = endX - this._carouselTouchX;
+                if (delta > 40) this.carouselPrev();
+                else if (delta < -40) this.carouselNext();
+            }
+            this._carouselTouchX = null;
+            this.resumeCarousel();
+        },
+
+        openPhoto(photo) { this.activePhoto = photo; },
+        closePhoto() { this.activePhoto = null; },
+        toggleTheme() { this.darkMode = Theme.toggle() === 'dark'; },
+
+        // -------------------------------------------------------------- Stepper y Pasos de Reserva
+        canGoTo(target) {
+            if (target === 1) return true;
+            if (target === 2) return !!this.selection.service;
+            if (target === 3) return !!this.selection.service && this.selection.staffChosen;
+            if (target === 4) return !!this.selection.slot;
+            return false;
+        },
+
+        goTo(target) {
+            if (!this.canGoTo(target)) return;
+            this.step = target;
+            this.$nextTick(() => {
+                const stepper = document.getElementById('stepper');
+                const targetY = stepper ? Math.max(0, stepper.getBoundingClientRect().top + window.scrollY - 100) : 0;
+                if (stepper && window.scrollY > targetY) {
+                    window.scrollTo({ top: targetY, behavior: 'smooth' });
+                }
+            });
+        },
+
+        defaultBookingDate() {
+            if (this.closure && this.closure.date > this.today && this.days.includes(this.closure.date)) {
+                return this.closure.date;
+            }
+            return this.today;
+        },
+
+        chooseService(service) {
+            if (this.selection.service?.id !== service.id) this.selection.slot = null;
+            this.selection.service = service;
+            if (this.selection.staffChosen) {
+                this.goTo(3);
+                this.selectDate(this.selection.date || this.defaultBookingDate());
+            } else {
+                this.goTo(2);
+            }
+        },
+
+        chooseStaff(member) {
+            this.selection.staff = member;
+            this.selection.staffChosen = true;
+            this.selection.slot = null;
+            this.goTo(3);
+            this.selectDate(this.selection.date || this.defaultBookingDate());
+        },
+
+        jumpToReopenDate() {
+            const target = this.closure?.date;
+            if (!target || !this.days.includes(target)) return;
+            this.selectDate(target);
+            this.$nextTick(() => {
+                const idx = this.days.indexOf(target);
+                this.$refs.days?.children?.[idx]?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+            });
+        },
+
+        async selectDate(day) {
+            this.selection.date = day;
+            this.selection.slot = null;
+            await this.loadSlots();
+        },
+
+        nextDay() {
+            const index = this.days.indexOf(this.selection.date);
+            if (index > -1 && index < this.days.length - 1) {
+                this.selectDate(this.days[index + 1]);
+                this.$nextTick(() => {
+                    this.$refs.days?.children?.[index + 1]?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+                });
+            }
+        },
+
+        async loadSlots() {
+            this.slotsLoading = true;
+            this.slotsError = null;
+            this.slots = [];
+            const requested = `${this.selection.date}|${this.selection.service.id}|${this.selection.staff?.id ?? ''}`;
+            this._lastRequest = requested;
+
+            try {
+                const response = await Api.get('/api/public/availability', {
+                    date: this.selection.date,
+                    service_id: this.selection.service.id,
+                    staff_id: this.selection.staff?.id,
+                });
+                if (this._lastRequest === requested) this.slots = response.data.slots;
+            } catch (error) {
+                if (this._lastRequest === requested) this.slotsError = error.message;
+            } finally {
+                if (this._lastRequest === requested) this.slotsLoading = false;
+            }
+        },
+
+        chooseSlot(slot) {
+            this.selection.slot = slot;
+            this.goTo(4);
+        },
+
+        async submit() {
+            this.errors = {};
+            if (this.form.name.trim().length < 2) this.errors.client_name = 'Escribe tu nombre.';
+            if (this.form.phone.replace(/\D/g, '').length < 10) this.errors.client_phone = 'Escribe un WhatsApp de 10 dígitos.';
+            if (Object.keys(this.errors).length) return;
+
+            this.submitting = true;
+            try {
+                const response = await Api.post('/api/public/appointments', {
+                    service_id: this.selection.service.id,
+                    staff_id: this.selection.staff?.id ?? null,
+                    date: this.selection.date,
+                    start_time: this.selection.slot.start,
+                    client_name: this.form.name,
+                    client_phone: this.form.phone,
+                    client_email: (this.form.email || this.client?.email || '').trim() || undefined,
+                    client_notes: this.form.notes,
+                });
+                this.receipt = response.data;
+                if (response.data?.tracking_token) {
+                    this.saveTrackingToken(response.data.tracking_token);
+                }
+                this.step = 5;
+                if (this.client) this.loadMyAppointments();
+                this.pollNotifications({ silentInitial: false });
+                if (this.receipt?.requires_payment && this.config.mp_enabled) {
+                    this.$nextTick(() => this.mountStudioBrick('appointment', this.receipt.id, Number(this.receipt.deposit_amount), this.receipt.client?.email || this.form.email || this.client?.email || ''));
+                }
+                this.$nextTick(() => this.scrollToSection('agendar'));
+            } catch (error) {
+                if (error.status === 422) {
+                    this.errors = error.details;
+                    const scheduleError = error.details.date || error.details.start_time;
+                    if (scheduleError) {
+                        this.notify(scheduleError);
+                        this.selection.slot = null;
+                        this.goTo(3);
+                        this.loadSlots();
+                    }
+                } else if (error.status === 409) {
+                    this.notify(error.message);
+                    this.selection.slot = null;
+                    this.goTo(3);
+                    this.loadSlots();
+                } else {
+                    this.notify(error.message);
+                }
+            } finally {
+                this.submitting = false;
+            }
+        },
+
+        // -------------------------------------------------------------- Google Calendar + archivo .ics
+        googleCalendarUrl(appt) {
+            if (!appt) return '#';
+            const date = appt.date;
+            const start = (appt.start_time || '09:00').replace(':', '');
+            const end = (appt.end_time || '10:00').replace(':', '');
+            const dClean = date.replace(/-/g, '');
+            const serviceName = appt.service?.name || appt.service_name || 'Cita';
+            const staffName = appt.staff?.name || appt.staff_name || '';
+            const title = `${serviceName} · ${this.config.name || 'Cita'}`;
+            const details = [
+                appt.code ? `Folio: ${appt.code}` : '',
+                staffName ? `${this.staffLabel}: ${staffName}` : '',
+                appt.total_price !== undefined ? `Total: ${Fmt.money(appt.total_price)}` : '',
+                this.config.whatsapp_number ? `WhatsApp: ${Fmt.phone(this.config.whatsapp_number)}` : '',
+            ].filter(Boolean).join('\n');
+
+            const params = new URLSearchParams({
+                action: 'TEMPLATE',
+                text: title,
+                dates: `${dClean}T${start}00/${dClean}T${end}00`,
+                ctz: this.config.booking?.timezone || 'America/Mexico_City',
+                details,
+                location: this.config.address || '',
+            });
+            return `https://calendar.google.com/calendar/render?${params.toString()}`;
+        },
+
+        downloadIcs(appt) {
+            if (!appt) return;
+            const dClean = appt.date.replace(/-/g, '');
+            const start = (appt.start_time || '09:00').replace(':', '');
+            const end = (appt.end_time || '10:00').replace(':', '');
+            const serviceName = appt.service?.name || appt.service_name || 'Cita';
+            const staffName = appt.staff?.name || appt.staff_name || '';
+            const tz = this.config.booking?.timezone || 'America/Mexico_City';
+            const escape = (s) => String(s || '').replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;');
+
+            const lines = [
+                'BEGIN:VCALENDAR',
+                'VERSION:2.0',
+                'PRODID:-//Citas SaaS//Reserva//ES',
+                'BEGIN:VEVENT',
+                `UID:${appt.code || Date.now()}@${this.config.slug || 'citas'}`,
+                `DTSTART;TZID=${tz}:${dClean}T${start}00`,
+                `DTEND;TZID=${tz}:${dClean}T${end}00`,
+                `SUMMARY:${escape(serviceName + ' · ' + (this.config.name || ''))}`,
+                `LOCATION:${escape(this.config.address || '')}`,
+                `DESCRIPTION:${escape(`Folio: ${appt.code || ''} | ${this.staffLabel}: ${staffName}`)}`,
+                'BEGIN:VALARM',
+                'TRIGGER:-PT120M',
+                'ACTION:DISPLAY',
+                'DESCRIPTION:Recordatorio: tu cita es en 2 horas',
+                'END:VALARM',
+                'BEGIN:VALARM',
+                'TRIGGER:-PT15M',
+                'ACTION:DISPLAY',
+                'DESCRIPTION:Recordatorio: tu cita comienza en 15 minutos',
+                'END:VALARM',
+                'END:VEVENT',
+                'END:VCALENDAR',
+            ].join('\r\n');
+
+            const blob = new Blob([lines], { type: 'text/calendar;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `cita-${appt.code || appt.date}.ics`;
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+        },
+
+        reset() {
+            this.selection = { service: null, staff: null, staffChosen: false, date: null, slot: null };
+            this.bookingCategory = null;
+            this.form.notes = '';
+            this.receipt = null;
+            this.errors = {};
+            this.slots = [];
+            this.step = 1;
+            this.scrollToSection('agendar');
+        },
+
+        // -------------------------------------------------------------- Cuenta de Cliente + Mi Perfil, Mis Citas y Mis Compras
+        setClient(client) {
+            this.client = client;
+            if (client) {
+                this.form.name = client.name || this.form.name;
+                this.form.phone = client.phone ? Fmt.phone(client.phone) : this.form.phone;
+                this.form.email = client.email || this.form.email;
+                this.orderForm.email = client.email || this.orderForm.email;
+                this.syncProfileForm(client);
+                this.loadMyAppointments();
+                this.loadMyStudios();
+                if (this.config.enable_products) this.loadMyOrders();
+                this.pollNotifications({ silentInitial: true });
+                this.pollChatUnread();
+                this._callMgr?.startPolling();
+                if (this.openChatAfterAuth) {
+                    this.openChatAfterAuth = false;
+                    this.$nextTick(() => this.openChat());
+                }
+            } else {
+                this.myAppointments = [];
+                this.myOrders = [];
+                this.myStudios = [];
+                this.profileModal = false;
+                this.notifications = [];
+                this.unreadNotifications = 0;
+                this.notifModal = false;
+                this.stopChatPoll();
+                this._callMgr?.stopPolling();
+                this.chatMessages = [];
+                this.chatUnread = 0;
+                this.chatModal = false;
+            }
+        },
+
+        syncProfileForm(client = this.client) {
+            if (!client) return;
+            this.profileForm = {
+                name: client.name || '',
+                phone: client.phone ? Fmt.phone(client.phone) : '',
+                email: client.email || '',
+                current_password: '',
+                new_password: '',
+            };
+            this.profileErrors = {};
+            this.profileShowPassword = false;
+        },
+
+        openAuth(tab = 'login') {
+            this.authTab = tab;
+            this.authErrors = {};
+            this.pendingGoogle = null;
+            this.resetHint = null;
+            this.devResetCode = null;
+            if (tab === 'register' && this.form.name && !this.authForm.name) {
+                this.authForm.name = this.form.name;
+                this.authForm.phone = this.form.phone;
+            }
+            this.authModal = true;
+            this.$nextTick(() => this.renderGoogleButton());
+        },
+
+        openForgotPassword() {
+            this.authTab = 'forgot';
+            this.authErrors = {};
+            this.resetHint = null;
+            this.devResetCode = null;
+            this.authForm.reset_code = '';
+            this.authForm.new_password = '';
+            this.authForm.confirm_password = '';
+        },
+
+        renderGoogleButton() {
+            const clientId = this.config.google_client_id;
+            const target = this.$refs.googleBtn;
+            if (!clientId || !target) return;
+
+            const initGsi = () => {
+                if (!window.google?.accounts?.id) return;
+                target.innerHTML = '';
+                window.google.accounts.id.initialize({
+                    client_id: clientId,
+                    callback: (res) => this.handleGoogleCredential(res.credential),
+                });
+                window.google.accounts.id.renderButton(target, {
+                    theme: this.darkMode ? 'filled_black' : 'outline',
+                    size: 'large',
+                    width: 320,
+                    text: 'continue_with',
+                    locale: 'es',
+                });
+            };
+
+            if (window.google?.accounts?.id) {
+                initGsi();
+            } else if (!document.getElementById('gsi-script')) {
+                const s = document.createElement('script');
+                s.id = 'gsi-script';
+                s.src = 'https://accounts.google.com/gsi/client';
+                s.async = true;
+                s.onload = initGsi;
+                document.head.appendChild(s);
+            }
+        },
+
+        async handleGoogleCredential(credential, phone = null) {
+            this.authSaving = true;
+            this.authErrors = {};
+            try {
+                const { data } = await Api.post('/api/public/auth/google', { credential, phone });
+                if (data.needs_phone) {
+                    this.pendingGoogle = { credential, name: data.name, email: data.email };
+                    this.authForm.phone = this.form.phone || '';
+                    this.authTab = 'google_phone';
+                    return;
+                }
+                this.setClient(data.client);
+                this.authModal = false;
+                this.notify(`¡Hola, ${data.client.name}! Sesión iniciada.`);
+            } catch (error) {
+                this.authErrors = error.details || { identifier: error.message };
+                this.notify(error.message);
+            } finally {
+                this.authSaving = false;
+            }
+        },
+
+        async submitAuth() {
+            this.authSaving = true;
+            this.authErrors = {};
+            try {
+                if (this.authTab === 'google_phone' && this.pendingGoogle) {
+                    await this.handleGoogleCredential(this.pendingGoogle.credential, this.authForm.phone);
+                    return;
+                }
+                if (this.authTab === 'forgot') {
+                    const { data } = await Api.post('/api/public/auth/forgot-password', {
+                        identifier: this.authForm.identifier,
+                    });
+                    this.resetHint = data.masked_email
+                        ? `Enviamos un código de 6 dígitos a ${data.masked_email}.`
+                        : (data.message || 'Si tu cuenta existe, te enviamos un código a tu correo.');
+                    this.devResetCode = data.dev_reset_code || null;
+                    this.authTab = 'reset';
+                    return;
+                }
+                if (this.authTab === 'reset') {
+                    if (this.authForm.new_password !== this.authForm.confirm_password) {
+                        this.authErrors = { confirm_password: 'Las contraseñas no coinciden.' };
+                        return;
+                    }
+                    const { data } = await Api.post('/api/public/auth/reset-password', {
+                        identifier: this.authForm.identifier,
+                        code: this.authForm.reset_code,
+                        new_password: this.authForm.new_password,
+                        confirm_password: this.authForm.confirm_password,
+                    });
+                    this.setClient(data.client);
+                    this.authModal = false;
+                    this.authForm.reset_code = '';
+                    this.authForm.new_password = '';
+                    this.authForm.confirm_password = '';
+                    this.devResetCode = null;
+                    this.notify(`¡Contraseña actualizada! Bienvenido(a), ${data.client.name}.`);
+                    return;
+                }
+                if (this.authTab === 'login') {
+                    const { data } = await Api.post('/api/public/auth/login', {
+                        identifier: this.authForm.identifier,
+                        password: this.authForm.password,
+                    });
+                    this.setClient(data.client);
+                    this.authModal = false;
+                    this.authForm.password = '';
+                    this.notify(`¡Hola de nuevo, ${data.client.name}!`);
+                } else {
+                    const { data } = await Api.post('/api/public/auth/register', {
+                        name: this.authForm.name,
+                        phone: this.authForm.phone,
+                        email: this.authForm.email,
+                        password: this.authForm.password,
+                    });
+                    this.setClient(data.client);
+                    this.authModal = false;
+                    this.authForm.password = '';
+                    this.notify(`Cuenta creada. ¡Bienvenido(a), ${data.client.name}!`);
+                }
+            } catch (error) {
+                if (error.status === 422) {
+                    this.authErrors = error.details || {};
+                } else {
+                    this.authErrors = { general: error.message };
+                }
+            } finally {
+                this.authSaving = false;
+            }
+        },
+
+        async logoutClient() {
+            try {
+                await Api.post('/api/public/auth/logout', {});
+            } catch (_) {}
+            try {
+                window.google?.accounts?.id?.disableAutoSelect?.();
+            } catch (_) {}
+            this.setClient(null);
+            this.myAppointments = [];
+            this.myOrders = [];
+            this.myStudios = [];
+            this.profileModal = false;
+            this.notify('Sesión cerrada. Sigues navegando en modo invitado.');
+        },
+
+        async openProfile(tab = 'appointments') {
+            if (!this.client) {
+                this.openAuth('login');
+                return;
+            }
+            if (tab === 'orders' && !this.showProducts) tab = 'appointments';
+            this.profileTab = tab;
+            this.syncProfileForm();
+            this.profileModal = true;
+            if (!this.myStudios.length) this.loadMyStudios();
+            if (tab === 'appointments') await this.loadMyAppointments();
+            if (tab === 'orders' && this.showProducts) await this.loadMyOrders();
+        },
+
+        async switchProfileTab(tab) {
+            this.profileTab = tab;
+            if (tab === 'appointments') await this.loadMyAppointments();
+            if (tab === 'orders' && this.showProducts) await this.loadMyOrders();
+        },
+
+        async saveProfile() {
+            this.profileErrors = {};
+            if ((this.profileForm.name || '').trim().length < 2) {
+                this.profileErrors.name = 'Escribe tu nombre completo.';
+            }
+            if ((this.profileForm.phone || '').replace(/\D/g, '').length < 10) {
+                this.profileErrors.phone = 'Escribe un WhatsApp de 10 dígitos.';
+            }
+            if (this.profileShowPassword && this.profileForm.new_password && this.profileForm.new_password.length < 6) {
+                this.profileErrors.new_password = 'La nueva contraseña debe tener al menos 6 caracteres.';
+            }
+            if (Object.keys(this.profileErrors).length) return;
+
+            this.profileSaving = true;
+            try {
+                const payload = {
+                    name: this.profileForm.name.trim(),
+                    phone: this.profileForm.phone,
+                    email: (this.profileForm.email || '').trim(),
+                };
+                if (this.profileShowPassword && this.profileForm.new_password) {
+                    payload.current_password = this.profileForm.current_password;
+                    payload.new_password = this.profileForm.new_password;
+                }
+                const { data } = await Api.put('/api/public/me', payload);
+                this.client = data.client;
+                this.form.name = data.client.name || this.form.name;
+                this.form.phone = data.client.phone ? Fmt.phone(data.client.phone) : this.form.phone;
+                this.orderForm.name = data.client.name || this.orderForm.name;
+                this.orderForm.phone = data.client.phone ? Fmt.phone(data.client.phone) : this.orderForm.phone;
+                this.syncProfileForm(data.client);
+                this.notify('¡Tu perfil se actualizó correctamente!');
+            } catch (error) {
+                if (error.status === 422) {
+                    this.profileErrors = error.details || {};
+                } else {
+                    this.profileErrors = { general: error.message };
+                }
+            } finally {
+                this.profileSaving = false;
+            }
+        },
+
+        async openMyAppointments() {
+            await this.openProfile('appointments');
+        },
+
+        async loadMyAppointments() {
+            if (!this.client) return;
+            this.myAppointmentsLoading = true;
+            try {
+                this.myAppointments = (await Api.get('/api/public/me/appointments')).data || [];
+            } catch (_) {
+                this.myAppointments = [];
+            } finally {
+                this.myAppointmentsLoading = false;
+            }
+        },
+
+        async cancelMyAppointment(appt) {
+            if (!confirm(`¿Seguro que deseas cancelar tu cita ${appt.code} (${appt.service_name})?`)) return;
+            try {
+                await Api.patch(`/api/public/me/appointments/${appt.id}/cancel`, {});
+                await this.loadMyAppointments();
+                this.notify('Cita cancelada correctamente.');
+            } catch (error) {
+                this.notify(error.message);
+            }
+        },
+
+        async loadMyStudios() {
+            if (!this.client) return;
+            try {
+                this.myStudios = (await Api.get('/api/public/me/studios')).data || [];
+            } catch (_) {
+                this.myStudios = [];
+            }
+        },
+
+        async openMyOrders() {
+            await this.openProfile('orders');
+        },
+
+        async loadMyOrders() {
+            if (!this.client) return;
+            this.myOrdersLoading = true;
+            try {
+                this.myOrders = (await Api.get('/api/public/me/orders')).data || [];
+            } catch (_) {
+                this.myOrders = [];
+            } finally {
+                this.myOrdersLoading = false;
+            }
+        },
+
+        async cancelMyOrder(order) {
+            if (!confirm(`¿Seguro que deseas cancelar tu pedido ${order.order_code}?`)) return;
+            try {
+                await Api.patch(`/api/public/me/orders/${order.id}/cancel`, {});
+                await this.loadMyOrders();
+                this.notify(`Pedido ${order.order_code} cancelado.`);
+            } catch (error) {
+                this.notify(error.message);
+            }
+        },
+
+        // -------------------------------------------------------------- PWA y Notificaciones en tiempo real
+        initPwa() {
+            this.isStandalone = window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true;
+            this.isIosDevice = /iphone|ipad|ipod/i.test(navigator.userAgent || '');
+
+            if (!window.isSecureContext || !('Notification' in window)) {
+                this.notifPermission = 'unsupported';
+            } else {
+                this.notifPermission = Notification.permission;
+            }
+
+            if (window.__pwaDeferredPrompt) {
+                this.deferredInstallPrompt = window.__pwaDeferredPrompt;
+                this.canInstallPwa = true;
+            }
+
+            window.addEventListener('pwa-install-ready', () => {
+                if (window.__pwaDeferredPrompt) {
+                    this.deferredInstallPrompt = window.__pwaDeferredPrompt;
+                    this.canInstallPwa = true;
+                }
+            });
+
+            window.addEventListener('beforeinstallprompt', (event) => {
+                event.preventDefault();
+                window.__pwaDeferredPrompt = event;
+                this.deferredInstallPrompt = event;
+                this.canInstallPwa = true;
+            });
+
+            window.addEventListener('appinstalled', () => {
+                this.isStandalone = true;
+                this.canInstallPwa = false;
+                this.installBannerOpen = false;
+                window.__pwaDeferredPrompt = null;
+                this.deferredInstallPrompt = null;
+                this.notify('¡App instalada! Ya puedes abrirla desde tu pantalla de inicio.');
+            });
+
+            if (!this.isStandalone) {
+                setTimeout(() => {
+                    if (!this.isStandalone) {
+                        this.installBannerOpen = true;
+                    }
+                }, 900);
+            }
+
+            if ('serviceWorker' in navigator && window.isSecureContext) {
+                const swUrl = (window.APP.basePath || '') + '/sw.js?v=2';
+                navigator.serviceWorker.register(swUrl, { scope: (window.APP.basePath || '') + '/' }).then((reg) => {
+                    this.swRegistration = reg;
+                }).catch(() => {});
+            }
+        },
+
+        dismissInstallBanner() {
+            this.installBannerOpen = false;
+        },
+
+        async promptInstallPwa() {
+            const promptEvent = this.deferredInstallPrompt || window.__pwaDeferredPrompt;
+            if (promptEvent) {
+                await promptEvent.prompt();
+                try {
+                    const choice = await promptEvent.userChoice;
+                    if (choice?.outcome === 'accepted') {
+                        this.canInstallPwa = false;
+                        this.installBannerOpen = false;
+                        this.notify('Instalando aplicación…');
+                    }
+                } catch (_) {}
+                window.__pwaDeferredPrompt = null;
+                this.deferredInstallPrompt = null;
+                return;
+            }
+            this.installBannerOpen = false;
+            this.installGuideModal = true;
+        },
+
+        async enableDeviceNotifications() {
+            if (!window.isSecureContext || !('Notification' in window)) {
+                this.notifPermission = 'unsupported';
+                this.notify('Los avisos están activos dentro de la página. En producción (HTTPS) también llegarán como notificación del sistema.');
+                return;
+            }
+            try {
+                const result = await Notification.requestPermission();
+                this.notifPermission = result;
+                if (result === 'granted') {
+                    this.notify('¡Notificaciones activadas! Te avisaremos cuando se confirme tu cita, 2 h y 15 min antes.');
+                    this.dispatchDeviceNotification({
+                        id: 'welcome',
+                        title: this.config.name || 'Notificaciones activadas',
+                        body: 'Te avisaremos cuando tu cita quede confirmada, 2 horas antes y 15 minutos antes.',
+                    });
+                } else if (result === 'denied') {
+                    this.notify('Permiso denegado. Puedes activarlo después en la configuración del navegador.');
+                }
+            } catch (_) {
+                this.notify('No se pudo solicitar el permiso de notificaciones.');
+            }
+        },
+
+        _storageKey(prefix) {
+            return `${prefix}_${window.APP?.tenantSlug || 'default'}`;
+        },
+
+        getTrackingTokens() {
+            try {
+                const raw = localStorage.getItem(this._storageKey('citas_track_tokens'));
+                const parsed = raw ? JSON.parse(raw) : [];
+                return Array.isArray(parsed) ? parsed.filter((t) => typeof t === 'string' && t.length > 10) : [];
+            } catch (_) {
+                return [];
+            }
+        },
+
+        saveTrackingToken(token) {
+            if (!token) return;
+            const list = this.getTrackingTokens().filter((t) => t !== token);
+            list.unshift(token);
+            try {
+                localStorage.setItem(this._storageKey('citas_track_tokens'), JSON.stringify(list.slice(0, 15)));
+            } catch (_) {}
+        },
+
+        getAlertedNotifIds() {
+            try {
+                const raw = localStorage.getItem(this._storageKey('citas_alerted_notifs'));
+                const parsed = raw ? JSON.parse(raw) : [];
+                return Array.isArray(parsed) ? parsed : [];
+            } catch (_) {
+                return [];
+            }
+        },
+
+        markAlertedNotifIds(ids) {
+            if (!ids.length) return;
+            const merged = [...new Set([...this.getAlertedNotifIds(), ...ids])].slice(-100);
+            try {
+                localStorage.setItem(this._storageKey('citas_alerted_notifs'), JSON.stringify(merged));
+            } catch (_) {}
+        },
+
+        startNotificationPolling() {
+            if (this._pollTimer) clearInterval(this._pollTimer);
+            this.pollNotifications({ silentInitial: true });
+            this._pollTimer = setInterval(() => {
+                if (!document.hidden) this.pollNotifications({ silentInitial: false });
+            }, 25000);
+            document.addEventListener('visibilitychange', () => {
+                if (!document.hidden) this.pollNotifications({ silentInitial: false });
+            });
+        },
+
+        async pollNotifications({ silentInitial = false } = {}) {
+            const tokens = this.getTrackingTokens();
+            // Sin sesión iniciada, solo sincronizamos silenciosamente el estado del comprobante si está abierto
+            if (!this.client && (!this.receipt || !tokens.length)) return;
+
+            try {
+                const { data } = await Api.post('/api/public/notifications/poll', { tracking_tokens: tokens });
+                const list = data?.notifications || [];
+                const tracked = data?.tracked_appointments || [];
+
+                // Actualiza en vivo el comprobante (ej. de Pendiente -> Confirmada / En proceso / Completada)
+                if (this.receipt && tracked.length) {
+                    const match = tracked.find((t) => Number(t.id) === Number(this.receipt.id));
+                    if (match && match.status !== this.receipt.status) {
+                        this.receipt = { ...this.receipt, status: match.status, status_label: match.status_label };
+                        if (this.client) this.loadMyAppointments();
+                    }
+                }
+
+                // Las notificaciones solo pertenecen al perfil del usuario con sesión iniciada
+                if (!this.client) return;
+
+                this.notifications = list;
+                this.unreadNotifications = data?.unread_count || 0;
+                if (!this.chatModal) this.pollChatUnread();
+
+                // Dispara alertas nativas y toast solo para notificaciones nuevas sin leer
+                const alerted = new Set(this.getAlertedNotifIds());
+                const fresh = list.filter((n) => !n.is_read && !alerted.has(n.id));
+                if (fresh.length) {
+                    this.markAlertedNotifIds(fresh.map((n) => n.id));
+                    if (!silentInitial) {
+                        fresh.forEach((n) => this.dispatchDeviceNotification(n));
+                        this.notify(`${fresh[0].title} · ${fresh[0].body}`);
+                    }
+                }
+            } catch (_) {
+                // Silencioso en polling de fondo
+            }
+        },
+
+        dispatchDeviceNotification(item) {
+            if (this.notifPermission !== 'granted') return;
+            const icon = this.config.logo_url || ((window.APP.basePath || '') + '/assets/icon-192.png');
+            const url = window.location.href;
+            const payload = {
+                type: 'SHOW_NOTIFICATION',
+                title: item.title,
+                body: item.body,
+                icon,
+                badge: icon,
+                tag: `citas-${item.id}`,
+                url,
+            };
+
+            if (navigator.serviceWorker?.controller) {
+                navigator.serviceWorker.controller.postMessage(payload);
+                return;
+            }
+            if (this.swRegistration?.showNotification) {
+                this.swRegistration.showNotification(item.title, {
+                    body: item.body,
+                    icon,
+                    badge: icon,
+                    tag: payload.tag,
+                    data: { url },
+                }).catch(() => {});
+                return;
+            }
+            try {
+                new Notification(item.title, { body: item.body, icon, tag: payload.tag });
+            } catch (_) {}
+        },
+
+        async openNotifications() {
+            if (!this.client) return;
+            this.notifModal = true;
+            await this.pollNotifications({ silentInitial: true });
+            const unreadIds = this.notifications.filter((n) => !n.is_read).map((n) => n.id);
+            if (!unreadIds.length) return;
+            try {
+                await Api.post('/api/public/notifications/read', {
+                    tracking_tokens: this.getTrackingTokens(),
+                    ids: unreadIds,
+                });
+                this.notifications = this.notifications.map((n) => ({ ...n, is_read: true }));
+                this.unreadNotifications = 0;
+            } catch (_) {}
+        },
+
+        formatNotifTime(mysqlDateTime) {
+            if (!mysqlDateTime) return '';
+            const iso = String(mysqlDateTime).replace(' ', 'T');
+            const d = new Date(iso);
+            if (Number.isNaN(d.getTime())) return mysqlDateTime;
+            return d.toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+        },
+
+        // -------------------------------------------------------------- Chat directo con el estudio
+        stopChatPoll() {
+            if (this._chatTimer) {
+                clearInterval(this._chatTimer);
+                this._chatTimer = null;
+            }
+        },
+
+        scrollChatToBottom() {
+            this.$nextTick(() => {
+                const el = this.$refs.portalChatList;
+                if (el) el.scrollTop = el.scrollHeight;
+            });
+        },
+
+        async pollChatUnread() {
+            if (!this.client) {
+                this.chatUnread = 0;
+                return;
+            }
+            try {
+                const { data } = await Api.get('/api/public/me/chat', { mark_read: 0 });
+                this.chatUnread = Number(data?.unread_count || 0);
+                if (data?.retention_days) this.chatRetentionDays = Number(data.retention_days);
+            } catch (_) {
+                // Silencioso en polling
+            }
+        },
+
+        async openChat() {
+            this.mobileMenuOpen = false;
+            this.chatModal = true;
+            if (!this.client) return;
+
+            this.stopChatPoll();
+            this.chatLoading = !this.chatMessages.length;
+            try {
+                const { data } = await Api.get('/api/public/me/chat');
+                this.chatMessages = data?.messages || [];
+                this.chatUnread = Number(data?.unread_count || 0);
+                if (data?.retention_days) this.chatRetentionDays = Number(data.retention_days);
+                this.scrollChatToBottom();
+            } catch (error) {
+                this.notify(error.message);
+            } finally {
+                this.chatLoading = false;
+            }
+
+            this._chatTimer = setInterval(() => {
+                if (!document.hidden && this.chatModal && this.client) {
+                    this.refreshChat();
+                }
+            }, 5000);
+        },
+
+        closeChat() {
+            this.stopChatPoll();
+            this.chatModal = false;
+        },
+
+        async refreshChat() {
+            if (!this.client) return;
+            try {
+                const prevLastId = this.chatMessages.length ? this.chatMessages[this.chatMessages.length - 1].id : 0;
+                const { data } = await Api.get('/api/public/me/chat');
+                const msgs = data?.messages || [];
+                this.chatMessages = msgs;
+                this.chatUnread = Number(data?.unread_count || 0);
+                if (data?.retention_days) this.chatRetentionDays = Number(data.retention_days);
+                const newLastId = msgs.length ? msgs[msgs.length - 1].id : 0;
+                if (newLastId !== prevLastId) {
+                    this.scrollChatToBottom();
+                }
+            } catch (_) {
+                // Silencioso en refresco
+            }
+        },
+
+        async sendChat() {
+            const text = (this.chatDraft || '').trim();
+            if (!this.client || !text || this.chatSending) return;
+
+            this.chatSending = true;
+            try {
+                const { data } = await Api.post('/api/public/me/chat', { message: text });
+                if (data?.message) {
+                    this.chatMessages = [...this.chatMessages, data.message];
+                }
+                this.chatDraft = '';
+                this.chatUnread = 0;
+                this.scrollChatToBottom();
+            } catch (error) {
+                this.notify(error.details?.message || error.message);
+            } finally {
+                this.chatSending = false;
+            }
+        },
+
+        formatChatTime(ts) {
+            if (!ts) return '';
+            const d = new Date(String(ts).replace(' ', 'T'));
+            if (Number.isNaN(d.getTime())) return String(ts).slice(11, 16);
+            const now = new Date();
+            const hhmm = d.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', hour12: false });
+            const sameDay = d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+            if (sameDay) return hhmm;
+            const yest = new Date(now);
+            yest.setDate(now.getDate() - 1);
+            const isYest = d.getFullYear() === yest.getFullYear() && d.getMonth() === yest.getMonth() && d.getDate() === yest.getDate();
+            if (isYest) return `Ayer ${hhmm}`;
+            return d.toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }) + ` ${hhmm}`;
+        },
+
+        // -------------------------------------------------------------- Llamadas de voz WebRTC en la app
+        get callDurationText() {
+            return window.CallManager ? CallManager.formatDuration(this.call.durationSec) : '00:00';
+        },
+
+        initCallManager() {
+            if (!window.CallManager || this._callMgr) return;
+            this._callMgr = CallManager.create({
+                role: 'client',
+                isEnabled: () => !!this.client,
+                getStudioName: () => this.config.name || 'Estudio',
+                getIcon: () => this.config.logo_url || ((window.APP?.basePath || '') + '/assets/brand/app-icon-192.png'),
+                onState: (next) => { this.call = next; },
+                onNotify: (msg) => this.notify(msg),
+            });
+            if (this.client) this._callMgr.startPolling();
+        },
+
+        startStudioCall() {
+            if (!this.client) {
+                this.openChatAfterAuth = true;
+                this.closeChat();
+                this.openAuth('login');
+                return;
+            }
+            if (!this._callMgr) this.initCallManager();
+            this._callMgr?.startCall({
+                peerName: this.config.name || 'Estudio',
+                peerSubtitle: 'Llamada directa en la app',
+            });
+        },
+
+        answerCall() { this._callMgr?.answerCall(); },
+        rejectCall() { this._callMgr?.rejectCall(); },
+        hangupCall() { this._callMgr?.hangup('ended'); },
+        toggleCallMute() { this._callMgr?.toggleMute(); },
+        setCallMinimized(val) { this._callMgr?.setMinimized(val); },
+
+        async mountStudioBrick(kind, refId, amount, email) {
+            const pk = this.config.mp_public_key;
+            if (!pk) return;
+            if (typeof window.MercadoPago !== 'function') {
+                setTimeout(() => this.mountStudioBrick(kind, refId, amount, email), 400);
+                return;
+            }
+            const containerId = kind === 'appointment' ? 'mp-appt-brick' : 'mp-order-brick';
+            const el = document.getElementById(containerId);
+            if (!el) return;
+            el.innerHTML = '';
+            this.mpBrickError = null;
+
+            try {
+                const mp = new window.MercadoPago(pk, { locale: 'es-MX' });
+                const builder = mp.bricks();
+                await builder.create('cardPayment', containerId, {
+                    initialization: { amount: Number(amount), payer: { email: email || '' } },
+                    customization: { visual: { style: { theme: 'default' } } },
+                    callbacks: {
+                        onReady: () => {},
+                        onSubmit: (cardFormData) => new Promise((resolve, reject) => {
+                            const endpoint = kind === 'appointment'
+                                ? `/api/public/appointments/${refId}/pay`
+                                : `/api/public/orders/${refId}/pay`;
+                            Api.post(endpoint, {
+                                token: cardFormData.token,
+                                payment_method_id: cardFormData.payment_method_id,
+                                issuer_id: cardFormData.issuer_id ? String(cardFormData.issuer_id) : undefined,
+                                installments: Number(cardFormData.installments || 1),
+                                payer_email: cardFormData.payer?.email || email || 'cliente@mistudio.com',
+                            }).then(({ data }) => {
+                                resolve();
+                                if (kind === 'appointment' && data.appointment) {
+                                    this.receipt = {
+                                        ...this.receipt,
+                                        status: data.appointment.status,
+                                        status_label: data.appointment.status === 'confirmed' ? 'Confirmada' : this.receipt.status_label,
+                                        payment_status: data.appointment.payment_status,
+                                        requires_payment: data.appointment.payment_status !== 'paid',
+                                    };
+                                    this.notify(data.status === 'approved' ? '¡Anticipo aprobado! Tu cita quedó confirmada.' : 'Pago en proceso de validación.');
+                                } else if (kind === 'order' && data.order) {
+                                    this.orderReceipt = {
+                                        ...this.orderReceipt,
+                                        payment_status: data.order.payment_status,
+                                    };
+                                    if (this.client) this.loadMyOrders();
+                                    this.notify(data.status === 'approved' ? '¡Pago aprobado! Tu pedido quedó liquidado.' : 'Pago en proceso de validación.');
+                                }
+                            }).catch((err) => {
+                                this.mpBrickError = err.message;
+                                reject(err);
+                            });
+                        }),
+                        onError: (err) => {
+                            this.mpBrickError = err?.message || 'Revisa los datos de tu tarjeta.';
+                        },
+                    },
+                });
+            } catch (error) {
+                this.mpBrickError = error?.message || 'No se pudo cargar Mercado Pago.';
+            }
+        },
+
+        notify(message) {
+            this.toast = message;
+            clearTimeout(this._toastTimer);
+            this._toastTimer = setTimeout(() => { this.toast = null; }, 4500);
+        },
+    };
+}

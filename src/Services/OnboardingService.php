@@ -1,0 +1,1049 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+use App\Exceptions\AppException;
+use App\Exceptions\ConflictException;
+use App\Exceptions\NotFoundException;
+use App\Exceptions\ValidationException;
+use App\Repositories\OnboardingRepository;
+use App\Repositories\PaymentRepository;
+use App\Repositories\SubscriptionPlanRepository;
+use App\Repositories\TenantRepository;
+use App\Support\BookingPolicy;
+use App\Support\Transaction;
+use App\Support\Validator;
+use DateTimeImmutable;
+
+/**
+ * Onboarding B2B de Estéticas/Estudios en MiStudio conectado con ID (https://id.leanjr.tech):
+ *   1. Formulario público: guarda registro local en `pending_payment` (NO crea usuario en ID antes del pago).
+ *   2. Pasarela Mercado Pago: Tarjeta recurrente (/preapproval) o Transferencia SPEI (/v1/payments) con external_reference `sub:{id}`.
+ *   3. Post-pago / Webhook validado: aprovisiona usuario en ID (`POST /api/v1/users/provision` con Idempotency-Key),
+ *      guarda `external_owner_id` (authUserId), activa la estética y muestra enlace al login/panel.
+ *   4. SuperAdmin: provisión de cortesía/prueba (`is_trial_or_comped`) y suspensión/reactivación sincronizada con ID.
+ */
+final class OnboardingService
+{
+    public function __construct(
+        private readonly OnboardingRepository $registrations,
+        private readonly SubscriptionPlanRepository $plans,
+        private readonly TenantRepository $tenants,
+        private readonly PaymentRepository $payments,
+        private readonly IdAuthClient $idAuth,
+        private readonly MercadoPagoClient $mp,
+        private readonly MailerService $mailer,
+        private readonly Transaction $transaction,
+        private readonly BookingPolicy $policy,
+        private readonly string $appUrl,
+        private readonly string $basePath,
+        private readonly bool $isDev,
+    ) {
+    }
+
+    /** @return array<string, mixed> */
+    public function publicConfig(): array
+    {
+        $plans = $this->plans->allActive();
+        $defaultPlan = $plans[0] ?? null;
+
+        return [
+            'mp_public_key'          => $this->mp->publicKey(),
+            'subscription_price'     => $defaultPlan !== null ? (float) $defaultPlan['transaction_amount'] : $this->mp->subscriptionPrice(),
+            'subscription_plan_name' => 'MiStudio Plus',
+            'default_plan_slug'      => $defaultPlan !== null ? (string) $defaultPlan['slug'] : SubscriptionPlanRepository::DEFAULT_PLAN_SLUG,
+            'plans'                  => array_map(static fn (array $p): array => [
+                'slug'                 => $p['slug'],
+                'name'                 => $p['name'],
+                'billing_label'        => $p['billing_label'],
+                'frequency'            => (int) $p['frequency'],
+                'frequency_type'       => $p['frequency_type'],
+                'transaction_amount'   => (float) $p['transaction_amount'],
+                'currency_id'          => $p['currency_id'],
+                'mercado_pago_plan_id' => $p['mercado_pago_plan_id'],
+                'init_point'           => $p['init_point'],
+            ], $plans),
+            'currency'               => $this->policy->currency,
+            'is_sandbox'             => $this->mp->isSandbox(),
+            'is_dev'                 => $this->isDev,
+            'auth_api_configured'    => $this->idAuth->isConfigured(),
+            'base_public_prefix'     => rtrim($this->appUrl, '/') . $this->basePath . '/s/',
+        ];
+    }
+
+    /**
+     * Paso 1: Valida formulario público y guarda registro local pendiente de pago.
+     * Regla clave: NO crea el usuario en ID antes de confirmar el pago en Mercado Pago.
+     *
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     */
+    public function startRegistration(array $input): array
+    {
+        $v = new Validator($input);
+        $businessName = $v->string('business_name', required: true, min: 2, max: 120);
+        $ownerName = $v->string('owner_name', required: true, min: 2, max: 120);
+        $ownerEmail = $v->email('owner_email', required: true);
+        $rawRecovery = $input['owner_recovery_email'] ?? $input['recovery_email'] ?? $input['recoveryEmail'] ?? null;
+        $ownerRecoveryEmail = null;
+        if (is_string($rawRecovery) && trim($rawRecovery) !== '') {
+            $trimmedRec = strtolower(trim($rawRecovery));
+            if (filter_var($trimmedRec, FILTER_VALIDATE_EMAIL) === false || strlen($trimmedRec) > 160) {
+                $v->addError('owner_recovery_email', 'Ingresa un correo de recuperación válido.');
+            } elseif ($ownerEmail !== null && strtolower($ownerEmail) === $trimmedRec) {
+                $v->addError('owner_recovery_email', 'El correo de recuperación debe ser distinto al correo principal.');
+            } else {
+                $ownerRecoveryEmail = $trimmedRec;
+            }
+        }
+        $ownerPhone = $v->phone('owner_phone', required: true, countryCode: $this->policy->countryCode);
+
+        $isDoubleEmailFlow = array_key_exists('owner_email_confirm', $input) || !array_key_exists('password', $input);
+
+        if (array_key_exists('owner_email_confirm', $input)) {
+            $emailConfirm = $v->email('owner_email_confirm', required: true);
+            if ($ownerEmail !== null && $emailConfirm !== null && strtolower($ownerEmail) !== strtolower($emailConfirm)) {
+                $v->addError('owner_email_confirm', 'Los correos electrónicos no coinciden. Revísalo para recibir tus credenciales.');
+            }
+        }
+
+        if (array_key_exists('accept_terms', $input) && !filter_var($input['accept_terms'], FILTER_VALIDATE_BOOLEAN)) {
+            $v->addError('accept_terms', 'Debes aceptar los términos y la política de privacidad.');
+        }
+
+        $password = null;
+        if (array_key_exists('password', $input) || array_key_exists('password_confirm', $input)) {
+            $password = $v->string('password', required: true, min: 6, max: 100);
+            $passwordConfirm = $v->string('password_confirm', required: true, min: 6, max: 100);
+            if ($password !== null && $passwordConfirm !== null && $password !== $passwordConfirm) {
+                $v->addError('password_confirm', 'Las contraseñas no coinciden.');
+            }
+        }
+
+        $otpChannel = $v->in('otp_channel', ['email', 'sms', 'whatsapp']) ?? 'email';
+        $requestedPlanSlug = is_string($input['plan_slug'] ?? null) ? strtolower(trim((string) $input['plan_slug'])) : '';
+        $plan = $requestedPlanSlug !== ''
+            ? $this->plans->findBySlug($requestedPlanSlug)
+            : $this->plans->findDefault();
+        if ($requestedPlanSlug !== '' && $plan === null) {
+            $v->addError('plan_slug', 'La modalidad de suscripción seleccionada no es válida.');
+        }
+        $v->validate();
+
+        $planSlug = $plan !== null ? (string) $plan['slug'] : SubscriptionPlanRepository::DEFAULT_PLAN_SLUG;
+        $planAmount = $plan !== null ? (float) $plan['transaction_amount'] : $this->mp->subscriptionPrice();
+        $planName = $plan !== null ? (string) $plan['name'] : 'MiStudio Plus - Mensual';
+
+        $slug = $this->generateUniqueSlug((string) $businessName);
+        $email = strtolower((string) $ownerEmail);
+        $acceptedTermsAt = !empty($input['accept_terms']) ? (new DateTimeImmutable('now'))->format('Y-m-d H:i:s') : null;
+
+        // Flujo oficial MiStudio <-> ID: guarda directo en `pending_payment` sin pedir contraseña ni crear usuario en ID todavía.
+        if ($isDoubleEmailFlow) {
+            $regId = $this->registrations->create([
+                'business_name'        => $businessName,
+                'slug'                 => $slug,
+                'plan_slug'            => $planSlug,
+                'owner_name'           => $ownerName,
+                'owner_email'          => $email,
+                'owner_recovery_email' => $ownerRecoveryEmail,
+                'owner_phone'          => $ownerPhone,
+                'accepted_terms_at'    => $acceptedTermsAt,
+                'password_hash'        => null,
+                'otp_code_hash'        => null,
+                'otp_channel'          => 'email',
+                'otp_expires_at'       => null,
+                'amount'               => $planAmount,
+                'status'               => 'pending_payment',
+            ]);
+
+            return [
+                'registration_id' => $regId,
+                'slug'            => $slug,
+                'plan_slug'       => $planSlug,
+                'plan_name'       => $planName,
+                'frequency'       => (int) ($plan['frequency'] ?? 1),
+                'frequency_type'  => (string) ($plan['frequency_type'] ?? 'months'),
+                'business_name'   => $businessName,
+                'owner_name'      => $ownerName,
+                'owner_email'     => $email,
+                'amount'          => $planAmount,
+                'status'          => 'pending_payment',
+                'urls'            => $this->studioUrls($slug),
+            ];
+        }
+
+        // Compatibilidad con clientes legados que usan OTP previo
+        $otpCode = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+        $expiresAt = (new DateTimeImmutable('+15 minutes'))->format('Y-m-d H:i:s');
+
+        $regId = $this->registrations->create([
+            'business_name'        => $businessName,
+            'slug'                 => $slug,
+            'plan_slug'            => $planSlug,
+            'owner_name'           => $ownerName,
+            'owner_email'          => $email,
+            'owner_recovery_email' => $ownerRecoveryEmail,
+            'owner_phone'          => $ownerPhone,
+            'accepted_terms_at'    => $acceptedTermsAt,
+            'password_hash'        => $password !== null ? password_hash($password, PASSWORD_DEFAULT) : null,
+            'otp_code_hash'        => password_hash($otpCode, PASSWORD_DEFAULT),
+            'otp_channel'          => $otpChannel,
+            'otp_expires_at'       => $expiresAt,
+            'amount'               => $planAmount,
+            'status'               => 'otp_pending',
+        ]);
+
+        $this->mailer->sendOtp($email, (string) $ownerName, $otpCode);
+
+        $response = [
+            'registration_id' => $regId,
+            'slug'            => $slug,
+            'plan_slug'       => $planSlug,
+            'plan_name'       => $planName,
+            'business_name'   => $businessName,
+            'owner_email'     => $email,
+            'otp_channel'     => $otpChannel,
+            'amount'          => $planAmount,
+            'status'          => 'otp_pending',
+            'urls'            => $this->studioUrls($slug),
+        ];
+
+        if ($this->isDev) {
+            $response['dev_otp_code'] = $otpCode;
+        }
+
+        return $response;
+    }
+
+    /**
+     * Verificación OTP (solo para flujo legado si status === 'otp_pending').
+     *
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     */
+    public function verifyOtp(int $regId, array $input): array
+    {
+        $reg = $this->registrations->find($regId) ?? throw new NotFoundException('Registro no encontrado.');
+        if (in_array($reg['status'], ['paid', 'pending_payment', 'otp_verified'], true)) {
+            return $this->status($regId);
+        }
+
+        $v = new Validator($input);
+        $code = $v->string('code', required: true, min: 4, max: 10);
+        $v->validate();
+
+        $expiresAt = new DateTimeImmutable((string) $reg['otp_expires_at']);
+        if ($expiresAt < new DateTimeImmutable('now')) {
+            throw new ValidationException(['code' => 'El código expiró. Solicita uno nuevo.']);
+        }
+
+        if (empty($reg['otp_code_hash']) || !password_verify((string) $code, (string) $reg['otp_code_hash'])) {
+            throw new ValidationException(['code' => 'Código incorrecto. Verifica e intenta de nuevo.']);
+        }
+
+        $this->registrations->markOtpVerified($regId);
+
+        return $this->status($regId);
+    }
+
+    /** @return array<string, mixed> */
+    public function resendOtp(int $regId): array
+    {
+        $reg = $this->registrations->find($regId) ?? throw new NotFoundException('Registro no encontrado.');
+        if ($reg['status'] !== 'otp_pending') {
+            throw new ConflictException('Este registro ya está listo para pago.', 'ALREADY_VERIFIED');
+        }
+
+        $otpCode = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+        $expiresAt = (new DateTimeImmutable('+15 minutes'))->format('Y-m-d H:i:s');
+        $this->registrations->updateOtp($regId, password_hash($otpCode, PASSWORD_DEFAULT), $expiresAt);
+        $this->mailer->sendOtp((string) $reg['owner_email'], (string) $reg['owner_name'], $otpCode);
+
+        $res = ['ok' => true, 'message' => 'Código reenviado correctamente.'];
+        if ($this->isDev) {
+            $res['dev_otp_code'] = $otpCode;
+        }
+
+        return $res;
+    }
+
+    /**
+     * Permite cambiar la modalidad de MiStudio Plus (1m / 3m / 12m) antes de completar el pago.
+     *
+     * @param array<string, mixed> $input { "plan_slug": string }
+     * @return array<string, mixed>
+     */
+    public function selectPlan(int $regId, array $input): array
+    {
+        $this->requirePayableRegistration($regId);
+        $slug = is_string($input['plan_slug'] ?? null) ? strtolower(trim((string) $input['plan_slug'])) : '';
+        $plan = $slug !== '' ? $this->plans->findBySlug($slug) : null;
+        if ($plan === null) {
+            throw new ValidationException(['plan_slug' => 'Selecciona una modalidad válida de MiStudio Plus (1 mes, 3 meses o 1 año).']);
+        }
+
+        $this->registrations->updatePlan($regId, (string) $plan['slug'], (float) $plan['transaction_amount']);
+
+        return $this->status($regId);
+    }
+
+    /**
+     * Paso 2A: Suscripción con tarjeta.
+     *  - Producción (APP_USR-): suscripción recurrente con POST /preapproval.
+     *  - Sandbox (TEST-): cobro inicial con POST /v1/payments (las apps legacy con credenciales TEST-
+     *    responden 404 "Resource not found" al crear /preapproval con card_token_id desde Bricks).
+     *
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     */
+    public function payWithCardSubscription(int $regId, array $input): array
+    {
+        $reg = $this->requirePayableRegistration($regId);
+        if (is_string($input['plan_slug'] ?? null) && trim((string) $input['plan_slug']) !== '') {
+            $this->selectPlan($regId, ['plan_slug' => $input['plan_slug']]);
+            $reg = $this->requirePayableRegistration($regId);
+        }
+
+        $plan = $this->resolvePlanForRegistration($reg);
+
+        if ($this->mp->isTestCredentials()) {
+            return $this->payInitialChargeSandbox($regId, $reg, $plan, $input);
+        }
+
+        $v = new Validator($input);
+        $cardToken = $v->string('card_token_id', required: true, min: 8, max: 160);
+        $payerEmail = $this->safePayerEmail((string) ($v->email('payer_email') ?? $reg['owner_email']), $regId);
+        $v->validate();
+
+        $urls = $this->studioUrls((string) $reg['slug']);
+        $backUrl = str_starts_with($urls['login_url'], 'https://')
+            ? $urls['login_url']
+            : 'https://mistudio.style/s/' . $reg['slug'] . '/login';
+
+        $preapprovalPayload = [
+            'reason'             => (string) $plan['name'] . ' · ' . $reg['business_name'],
+            'external_reference' => "sub:{$regId}",
+            'payer_email'        => $payerEmail,
+            'card_token_id'      => $cardToken,
+            'auto_recurring'     => [
+                'frequency'          => (int) $plan['frequency'],
+                'frequency_type'     => (string) $plan['frequency_type'],
+                'transaction_amount' => (float) $plan['transaction_amount'],
+                'currency_id'        => (string) $plan['currency_id'],
+            ],
+            'back_url'           => $backUrl,
+            'status'             => 'authorized',
+        ];
+        if (!empty($plan['mercado_pago_plan_id'])) {
+            $preapprovalPayload['preapproval_plan_id'] = (string) $plan['mercado_pago_plan_id'];
+        }
+
+        $mpRes = $this->createPreapprovalWithPlanRecovery(
+            $preapprovalPayload,
+            $plan,
+            $backUrl,
+            "onb-sub-{$regId}-" . substr(sha1((string) $cardToken), 0, 12),
+        );
+
+        $mpStatus = strtolower((string) ($mpRes['status'] ?? 'pending'));
+        $preapprovalId = (string) ($mpRes['id'] ?? '');
+
+        $this->payments->record([
+            'tenant_id'         => $reg['tenant_id'],
+            'kind'              => 'subscription',
+            'reference_id'      => $regId,
+            'mp_preapproval_id' => $preapprovalId !== '' ? $preapprovalId : null,
+            'payment_method'    => 'card_subscription',
+            'amount'            => (float) $plan['transaction_amount'],
+            'currency'          => (string) $plan['currency_id'],
+            'status'            => $mpStatus,
+            'raw_payload'       => (string) json_encode($mpRes, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+        ]);
+
+        if (in_array($mpStatus, ['authorized', 'approved'], true)) {
+            return $this->activateRegistration($regId, null, $preapprovalId !== '' ? $preapprovalId : null);
+        }
+
+        $this->registrations->setPaymentPending($regId, [
+            'payment_method'    => 'card_subscription',
+            'mp_preapproval_id' => $preapprovalId !== '' ? $preapprovalId : null,
+        ]);
+
+        return $this->status($regId);
+    }
+
+    /**
+     * Sandbox (TEST-): cobra el primer periodo del plan con POST /v1/payments usando el token de Bricks
+     * y activa la suscripción en MiStudio al recibir status "approved". La vigencia se calcula igual
+     * (+1, +3 o +12 meses) en activateRegistration().
+     *
+     * @param array<string, mixed> $reg
+     * @param array<string, mixed> $plan
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     */
+    private function payInitialChargeSandbox(int $regId, array $reg, array $plan, array $input): array
+    {
+        $v = new Validator($input);
+        $cardToken = $v->string('card_token_id', required: true, min: 8, max: 160);
+        $paymentMethodId = $v->string('payment_method_id', required: true, min: 2, max: 50);
+        $issuerId = $v->string('issuer_id', max: 40);
+        $payerEmail = $this->safePayerEmail((string) ($v->email('payer_email') ?? $reg['owner_email']), $regId);
+        $v->validate();
+
+        $amount = (float) $plan['transaction_amount'];
+        $payload = [
+            'transaction_amount' => $amount,
+            'token'              => $cardToken,
+            'description'        => (string) $plan['name'] . ' · ' . $reg['business_name'],
+            'installments'       => 1,
+            'payment_method_id'  => $paymentMethodId,
+            'external_reference' => "sub:{$regId}",
+            'payer'              => ['email' => $payerEmail],
+            'metadata'           => [
+                'plan_slug'      => (string) $plan['slug'],
+                'frequency'      => (int) $plan['frequency'],
+                'frequency_type' => (string) $plan['frequency_type'],
+                'sandbox_flow'   => 'v1_payments',
+            ],
+        ];
+        if ($issuerId !== null && $issuerId !== '') {
+            $payload['issuer_id'] = $issuerId;
+        }
+        if ($this->mp->webhookUrl() !== '' && str_starts_with($this->mp->webhookUrl(), 'https://')) {
+            $payload['notification_url'] = $this->mp->webhookUrl();
+        }
+
+        $mpRes = $this->mp->createPayment(
+            $payload,
+            null,
+            "onb-pay-{$regId}-" . substr(sha1($cardToken), 0, 12),
+        );
+
+        $mpId = (string) ($mpRes['id'] ?? '');
+        $mpStatus = strtolower((string) ($mpRes['status'] ?? 'pending'));
+        $statusDetail = (string) ($mpRes['status_detail'] ?? '');
+
+        $this->payments->record([
+            'tenant_id'      => $reg['tenant_id'],
+            'kind'           => 'subscription',
+            'reference_id'   => $regId,
+            'mp_payment_id'  => $mpId !== '' ? $mpId : null,
+            'payment_method' => 'card_sandbox_payment',
+            'amount'         => $amount,
+            'currency'       => (string) $plan['currency_id'],
+            'status'         => $mpStatus,
+            'raw_payload'    => (string) json_encode($mpRes, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+        ]);
+
+        error_log(sprintf(
+            '[MercadoPago Sandbox] POST /v1/payments sub:%d plan=%s amount=%.2f payer=%s => id=%s status=%s detail=%s',
+            $regId,
+            (string) $plan['slug'],
+            $amount,
+            $payerEmail,
+            $mpId,
+            $mpStatus,
+            $statusDetail,
+        ));
+
+        if ($mpStatus === 'approved') {
+            return $this->activateRegistration(
+                $regId,
+                $mpId !== '' ? $mpId : null,
+                null,
+                isset($mpRes['transaction_amount']) ? (float) $mpRes['transaction_amount'] : $amount,
+                isset($mpRes['currency_id']) ? (string) $mpRes['currency_id'] : (string) $plan['currency_id'],
+            );
+        }
+
+        if ($mpStatus === 'rejected' || $mpStatus === 'cancelled') {
+            throw new AppException(
+                'Mercado Pago rechazó el pago' . ($statusDetail !== '' ? " ({$statusDetail})" : '') . '. Revisa los datos de la tarjeta o usa otra.',
+                422,
+                'PAYMENT_REJECTED',
+                ['mp_status' => $mpStatus, 'status_detail' => $statusDetail, 'payment_id' => $mpId],
+            );
+        }
+
+        // pending / in_process: queda en validación y se activa por webhook (external_reference sub:{id})
+        $this->registrations->setPaymentPending($regId, [
+            'payment_method' => 'card_subscription',
+            'mp_payment_id'  => $mpId !== '' ? $mpId : null,
+        ]);
+
+        return $this->status($regId);
+    }
+
+    /**
+     * payer.email seguro para Mercado Pago: usa MP_TEST_PAYER_EMAIL si existe y nunca envía
+     * el mismo correo de la cuenta colectora (MP lo rechaza). El correo real del dueño
+     * permanece intacto en la base de datos de MiStudio.
+     */
+    private function safePayerEmail(string $candidate, int $regId): string
+    {
+        $email = $this->mp->resolvePayerEmail($candidate);
+        $collector = $this->mp->collectorEmail();
+
+        if ($collector !== '' && strcasecmp($email, $collector) === 0) {
+            // Con credenciales TEST- de una cuenta real, MP rechaza dominios @testuser.com ("Payer email forbidden")
+            $replacement = "comprador.sandbox.{$regId}@mistudio.style";
+            error_log(sprintf(
+                '[MercadoPago] payer.email "%s" coincide con la cuenta colectora; se envía "%s" a Mercado Pago (registro %d).',
+                $email,
+                $replacement,
+                $regId,
+            ));
+
+            return $replacement;
+        }
+
+        return $email;
+    }
+
+    /**
+     * Paso 2B: Pago de suscripción mediante Transferencia SPEI / CLABE (Mercado Pago /v1/payments).
+     *
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     */
+    public function payWithSpei(int $regId, array $input = []): array
+    {
+        $reg = $this->requirePayableRegistration($regId);
+        if (is_string($input['plan_slug'] ?? null) && trim((string) $input['plan_slug']) !== '') {
+            $this->selectPlan($regId, ['plan_slug' => $input['plan_slug']]);
+            $reg = $this->requirePayableRegistration($regId);
+        }
+
+        $plan = $this->resolvePlanForRegistration($reg);
+        $payerEmail = $this->mp->resolvePayerEmail((string) ((new Validator($input))->email('payer_email') ?? $reg['owner_email']));
+
+        $payload = [
+            'transaction_amount' => (float) $plan['transaction_amount'],
+            'description'        => (string) $plan['name'] . ' · ' . $reg['business_name'],
+            'payment_method_id'  => 'clabe',
+            'external_reference' => "sub:{$regId}",
+            'payer'              => [
+                'email'      => $payerEmail,
+                'first_name' => (string) $reg['owner_name'],
+            ],
+        ];
+        if ($this->mp->webhookUrl() !== '' && str_starts_with($this->mp->webhookUrl(), 'https://')) {
+            $payload['notification_url'] = $this->mp->webhookUrl();
+        }
+
+        $mpRes = $this->mp->createPayment($payload, null, "onb-spei-{$regId}-{$plan['slug']}-" . date('YmdHi'));
+        $mpId = (string) ($mpRes['id'] ?? '');
+        $mpStatus = strtolower((string) ($mpRes['status'] ?? 'pending'));
+        $txData = is_array($mpRes['point_of_interaction']['transaction_data'] ?? null)
+            ? $mpRes['point_of_interaction']['transaction_data']
+            : [];
+        $txDetails = is_array($mpRes['transaction_details'] ?? null) ? $mpRes['transaction_details'] : [];
+
+        $clabe = (string) ($txData['bank_info']['collector']['account_id'] ?? $txData['ticket_url'] ?? $txDetails['payment_method_reference_id'] ?? '');
+        $bank = (string) ($txData['bank_info']['collector']['long_name'] ?? 'STP / Mercado Pago');
+        $reference = (string) ($txDetails['payment_method_reference_id'] ?? $mpId);
+        $ticketUrl = (string) ($txDetails['external_resource_url'] ?? $txData['ticket_url'] ?? '');
+
+        $this->payments->record([
+            'tenant_id'      => $reg['tenant_id'],
+            'kind'           => 'subscription',
+            'reference_id'   => $regId,
+            'mp_payment_id'  => $mpId !== '' ? $mpId : null,
+            'payment_method' => 'spei',
+            'amount'         => (float) $plan['transaction_amount'],
+            'currency'       => (string) $plan['currency_id'],
+            'status'         => $mpStatus,
+            'raw_payload'    => (string) json_encode($mpRes, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+        ]);
+
+        if ($mpStatus === 'approved') {
+            return $this->activateRegistration($regId, $mpId !== '' ? $mpId : null, null);
+        }
+
+        $this->registrations->setPaymentPending($regId, [
+            'payment_method'  => 'spei',
+            'mp_payment_id'   => $mpId !== '' ? $mpId : null,
+            'spei_clabe'      => $clabe !== '' ? $clabe : null,
+            'spei_bank'       => $bank,
+            'spei_reference'  => $reference !== '' ? $reference : null,
+            'spei_ticket_url' => $ticketUrl !== '' ? $ticketUrl : null,
+        ]);
+
+        return $this->status($regId);
+    }
+
+    /**
+     * Paso 3: Tras validar pago aprobado en Mercado Pago:
+     *  - Si ID está configurado, llama `POST /api/v1/users/provision` con `Idempotency-Key` (ID crea la cuenta,
+     *    genera contraseña temporal con recommendPasswordChange=true y envía el correo oficial de bienvenida).
+     *  - Si ID falla (ej. 502 EMAIL_DELIVERY_FAILED), NO deja negocio huérfano para permitir reintento limpio del webhook.
+     *  - Guarda `authUserId` en `tenants.external_owner_id` y activa el negocio.
+     *
+     * @return array<string, mixed>
+     */
+    public function activateRegistration(
+        int $regId,
+        ?string $mpPaymentId = null,
+        ?string $mpPreapprovalId = null,
+        ?float $paidAmount = null,
+        ?string $paidCurrency = null,
+    ): array {
+        $reg = $this->registrations->find($regId) ?? throw new NotFoundException('Registro no encontrado.');
+        $plan = $this->resolvePlanForRegistration($reg);
+        $urls = $this->studioUrls((string) $reg['slug']);
+
+        // Validación defensiva de monto y moneda cuando el pago viene de la API de Mercado Pago
+        if ($paidAmount !== null && $paidAmount + 0.01 < (float) $reg['amount']) {
+            throw new AppException('El monto pagado no coincide con el plan contratado.', 422, 'AMOUNT_MISMATCH');
+        }
+        if ($paidCurrency !== null && $paidCurrency !== '' && strtoupper($paidCurrency) !== strtoupper((string) $plan['currency_id'])) {
+            throw new AppException('La moneda del pago no coincide con la configurada.', 422, 'CURRENCY_MISMATCH');
+        }
+
+        // Calcula vigencia exacta (+1 mes, +3 meses o +12 meses según la modalidad contratada)
+        $expiresAt = $this->computeExpirationDate($plan);
+
+        // Si ya estaba pagado pero el negocio fue suspendido anteriormente, reactivarlo en MiStudio y en ID
+        if ($reg['status'] === 'paid' && $reg['tenant_id'] !== null) {
+            $tenant = $this->tenants->findById((int) $reg['tenant_id']);
+            if ($tenant !== null && !in_array($tenant['subscription_status'], ['active', 'courtesy'], true)) {
+                $this->setTenantSubscriptionStatus((int) $tenant['id'], 'active', $expiresAt, (string) $plan['slug']);
+            }
+
+            return $this->status($regId);
+        }
+
+        $authUserId = $reg['external_user_id'] !== null ? (string) $reg['external_user_id'] : null;
+        $sentViaId = false;
+
+        // Aprovisionamiento oficial en ID (con Idempotency-Key obligatorio para reintentos de Mercado Pago)
+        if ($this->idAuth->isConfigured()) {
+            $eventId = $mpPaymentId ?? $mpPreapprovalId ?? "reg-{$regId}";
+            $provPayload = [
+                'email'              => (string) $reg['owner_email'],
+                'name'               => (string) $reg['owner_name'],
+                'role'               => 'admin',
+                'sendEmail'          => true,
+                'loginUrl'           => $urls['login_url'],
+                'passwordChangeMode' => 'recommended',
+            ];
+            if (!empty($reg['owner_recovery_email'])) {
+                $provPayload['recoveryEmail'] = (string) $reg['owner_recovery_email'];
+            }
+            $prov = $this->idAuth->provisionUser($provPayload, "mp-payment-{$eventId}");
+
+            if (!$prov['ok']) {
+                $errMsg = (string) ($prov['data']['error'] ?? $prov['data']['message'] ?? 'Error aprovisionando cuenta en ID.');
+                $errCode = (string) ($prov['data']['code'] ?? 'ID_PROVISION_FAILED');
+                throw new AppException($errMsg, $prov['status'] >= 400 ? $prov['status'] : 502, $errCode);
+            }
+
+            $authUserId = isset($prov['data']['user']['id']) ? (string) $prov['data']['user']['id'] : $authUserId;
+            $sentViaId = !empty($prov['data']['emailSent']);
+        }
+
+        $this->transaction->run(function () use ($reg, $regId, $plan, $expiresAt, $mpPaymentId, $mpPreapprovalId, $authUserId): int {
+            $existing = $this->tenants->findBySlug((string) $reg['slug']);
+            if ($existing !== null) {
+                $tid = (int) $existing['id'];
+                $this->tenants->updateSubscriptionStatus($tid, 'active', $expiresAt, $expiresAt, (string) $plan['slug']);
+                if ($authUserId !== null && $authUserId !== '') {
+                    $this->tenants->setExternalOwnerId($tid, $authUserId);
+                }
+            } else {
+                $tid = $this->tenants->createTenant([
+                    'name'                    => $reg['business_name'],
+                    'slug'                    => $reg['slug'],
+                    'owner_name'              => $reg['owner_name'],
+                    'owner_email'             => $reg['owner_email'],
+                    'owner_phone'             => $reg['owner_phone'],
+                    'external_owner_id'       => $authUserId,
+                    'subscription_status'     => 'active',
+                    'subscription_plan'       => (string) $plan['slug'],
+                    'subscription_renews_at'  => $expiresAt,
+                    'subscription_expires_at' => $expiresAt,
+                    'is_courtesy'             => 0,
+                    'has_seen_welcome'        => 0,
+                    'tagline'                 => 'Reserva tu cita en segundos',
+                    'staff_label'             => 'Especialista',
+                    'whatsapp_number'         => $reg['owner_phone'],
+                ]);
+            }
+
+            $this->registrations->markPaid($regId, $tid, $mpPaymentId, $mpPreapprovalId);
+
+            return $tid;
+        });
+
+        // Envía siempre el correo oficial de bienvenida y confirmación de MiStudio vía SMTP (contacto@mistudio.style),
+        // independientemente de si ID también envió el correo de credenciales/contraseña temporal.
+        $this->mailer->sendWelcomeStudio(
+            (string) $reg['owner_email'],
+            (string) $reg['owner_name'],
+            (string) $reg['business_name'],
+            $urls['admin_url'],
+            $urls['public_url'],
+        );
+
+        return $this->status($regId);
+    }
+
+    /**
+     * Suspende la estética asociada a una suscripción cuando falla renovación, se cancela o hay contracargo,
+     * revocando todas las sesiones activas en ID al instante.
+     */
+    public function suspendByRegistration(int $regId): bool
+    {
+        $reg = $this->registrations->find($regId);
+        if ($reg === null || $reg['tenant_id'] === null) {
+            return false;
+        }
+
+        $this->setTenantSubscriptionStatus((int) $reg['tenant_id'], 'suspended');
+
+        return true;
+    }
+
+    /**
+     * SuperAdmin: activa o suspende una estética y sincroniza `isActive` con ID (revocando sesiones al suspender).
+     *
+     * @return array<string, mixed>
+     */
+    public function updateSubscriptionStatusBySuperAdmin(int $tenantId, array $input, ?string $serviceKey): array
+    {
+        $this->requireSuperAdminKey($serviceKey);
+
+        $v = new Validator($input);
+        $status = $v->in('status', ['active', 'courtesy', 'suspended', 'past_due', 'cancelled'], required: true);
+        $expiresAt = $v->string('expires_at', max: 30);
+        $v->validate();
+
+        return $this->setTenantSubscriptionStatus($tenantId, (string) $status, $expiresAt);
+    }
+
+    /** @return array<string, mixed> */
+    public function setTenantSubscriptionStatus(int $tenantId, string $status, ?string $renewsAt = null, ?string $planSlug = null): array
+    {
+        $tenant = $this->tenants->findById($tenantId) ?? throw new NotFoundException('Negocio no encontrado.');
+        $this->tenants->updateSubscriptionStatus($tenantId, $status, $renewsAt, $renewsAt, $planSlug);
+
+        $isActive = in_array($status, ['active', 'courtesy'], true);
+        $idSynced = false;
+
+        if ($this->idAuth->isConfigured() && !empty($tenant['external_owner_id'])) {
+            $res = $this->idAuth->setUserStatus((string) $tenant['external_owner_id'], $isActive);
+            if (!$res['ok']) {
+                throw new AppException(
+                    (string) ($res['data']['error'] ?? 'No se pudo sincronizar el estado del usuario en ID.'),
+                    $res['status'] >= 400 ? $res['status'] : 502,
+                    'ID_STATUS_SYNC_FAILED',
+                );
+            }
+            $idSynced = true;
+        }
+
+        return [
+            'tenant_id'           => $tenantId,
+            'slug'                => $tenant['slug'],
+            'subscription_status' => $status,
+            'id_active'           => $isActive,
+            'id_synced'           => $idSynced,
+        ];
+    }
+
+    /**
+     * SuperAdmin: Provisión de cuenta cortesía / prueba (`is_trial_or_comped: true`) sin pasar por Mercado Pago.
+     * Llama exactamente al mismo `ID POST /api/v1/users/provision` con `idempotencyKey: "comped-{tenantId}"`.
+     *
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     */
+    public function provisionCourtesy(array $input, ?string $serviceKey): array
+    {
+        $this->requireSuperAdminKey($serviceKey);
+
+        $v = new Validator($input);
+        $businessName = $v->string('business_name', required: true, min: 2, max: 120);
+        $ownerName = $v->string('owner_name', required: true, min: 2, max: 120);
+        $ownerEmail = $v->email('owner_email', required: true);
+        $ownerPhone = $v->phone('owner_phone', countryCode: $this->policy->countryCode);
+        $externalUserId = $v->string('external_user_id', max: 120);
+        $expiresAt = $v->string('expires_at', max: 30);
+        $v->validate();
+
+        $slug = $this->generateUniqueSlug((string) $businessName);
+        $email = strtolower((string) $ownerEmail);
+        $urls = $this->studioUrls($slug);
+
+        $tenantId = $this->tenants->createTenant([
+            'name'                   => $businessName,
+            'slug'                   => $slug,
+            'owner_name'             => $ownerName,
+            'owner_email'            => $email,
+            'owner_phone'            => $ownerPhone,
+            'external_owner_id'      => $externalUserId,
+            'subscription_status'    => 'courtesy',
+            'subscription_plan'      => 'courtesy',
+            'subscription_renews_at' => $expiresAt,
+            'is_courtesy'            => 1,
+            'has_seen_welcome'       => 0,
+            'tagline'                => 'Reserva tu cita en segundos',
+            'staff_label'            => 'Especialista',
+            'whatsapp_number'        => $ownerPhone,
+        ]);
+
+        $sentViaId = false;
+        if ($this->idAuth->isConfigured() && ($externalUserId === null || $externalUserId === '')) {
+            $provPayload = [
+                'email'              => $email,
+                'name'               => (string) $ownerName,
+                'role'               => 'admin',
+                'sendEmail'          => true,
+                'loginUrl'           => $urls['login_url'],
+                'passwordChangeMode' => 'recommended',
+            ];
+            $rawRec = $input['recovery_email'] ?? $input['recoveryEmail'] ?? $input['owner_recovery_email'] ?? null;
+            if (is_string($rawRec) && filter_var(trim($rawRec), FILTER_VALIDATE_EMAIL) !== false) {
+                $provPayload['recoveryEmail'] = strtolower(trim($rawRec));
+            }
+            $prov = $this->idAuth->provisionUser($provPayload, "comped-{$tenantId}");
+
+            if (!$prov['ok']) {
+                $this->tenants->updateSubscriptionStatus($tenantId, 'suspended');
+                throw new AppException(
+                    (string) ($prov['data']['error'] ?? 'No se pudo aprovisionar la cuenta de cortesía en ID.'),
+                    $prov['status'] >= 400 ? $prov['status'] : 502,
+                    (string) ($prov['data']['code'] ?? 'ID_PROVISION_FAILED'),
+                );
+            }
+
+            if (!empty($prov['data']['user']['id'])) {
+                $externalUserId = (string) $prov['data']['user']['id'];
+                $this->tenants->setExternalOwnerId($tenantId, $externalUserId);
+            }
+            $sentViaId = !empty($prov['data']['emailSent']);
+        }
+
+        $this->mailer->sendWelcomeStudio($email, (string) $ownerName, (string) $businessName, $urls['admin_url'], $urls['public_url']);
+
+        return [
+            'status'             => 'courtesy_active',
+            'is_courtesy'        => true,
+            'is_trial_or_comped' => true,
+            'expires_at'         => $expiresAt,
+            'tenant_id'          => $tenantId,
+            'auth_user_id'       => $externalUserId,
+            'email_sent_via_id'  => $sentViaId,
+            'slug'               => $slug,
+            'login_url'          => $urls['login_url'],
+            'admin_url'          => $urls['admin_url'],
+            'public_url'         => $urls['public_url'],
+            'message'            => $sentViaId
+                ? 'Cuenta de cortesía activada y credenciales enviadas al correo desde MiStudio.'
+                : 'Cuenta de cortesía activada sin muro de pago. Ya puedes ingresar directo a tu Panel Administrativo.',
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function status(int $regId): array
+    {
+        $reg = $this->registrations->find($regId) ?? throw new NotFoundException('Registro no encontrado.');
+        $plan = $this->resolvePlanForRegistration($reg);
+        $urls = $this->studioUrls((string) $reg['slug']);
+        $idActive = $this->idAuth->isConfigured();
+        $tenant = $reg['tenant_id'] !== null ? $this->tenants->findById((int) $reg['tenant_id']) : null;
+
+        return [
+            'registration_id'         => $reg['id'],
+            'business_name'           => $reg['business_name'],
+            'slug'                    => $reg['slug'],
+            'plan_slug'               => (string) $plan['slug'],
+            'plan_name'               => (string) $plan['name'],
+            'billing_label'           => (string) $plan['billing_label'],
+            'frequency'               => (int) $plan['frequency'],
+            'frequency_type'          => (string) $plan['frequency_type'],
+            'mercado_pago_plan_id'    => $plan['mercado_pago_plan_id'] ?? null,
+            'init_point'              => $plan['init_point'] ?? null,
+            'owner_name'              => $reg['owner_name'],
+            'owner_email'             => $reg['owner_email'],
+            'status'                  => $reg['status'],
+            'amount'                  => $reg['amount'],
+            'payment_method'          => $reg['payment_method'],
+            'tenant_id'               => $reg['tenant_id'],
+            'subscription_expires_at' => $tenant['subscription_expires_at'] ?? $tenant['subscription_renews_at'] ?? null,
+            'spei'                    => $reg['payment_method'] === 'spei' ? [
+                'clabe'      => $reg['spei_clabe'],
+                'bank'       => $reg['spei_bank'],
+                'reference'  => $reg['spei_reference'],
+                'ticket_url' => $reg['spei_ticket_url'],
+            ] : null,
+            'welcome_email_sent'      => $reg['welcome_email_sent_at'] !== null,
+            'auth_via_id'             => $idActive,
+            'login_url'               => $urls['login_url'],
+            'admin_url'               => $urls['admin_url'],
+            'entry_url'               => $idActive ? $urls['login_url'] : $urls['admin_url'],
+            'public_url'              => $urls['public_url'],
+            'redirect_message'        => $reg['status'] === 'paid'
+                ? ($idActive
+                    ? '¡Tu pago fue validado! Enviamos a tu correo tu contraseña temporal de acceso seguro desde MiStudio. Inicia sesión para entrar a tu Panel Administrativo.'
+                    : '¡Tu pago fue validado! Ya eres miembro oficial de MiStudio. También enviamos el enlace a tu correo. Ingresa ahora a tu Panel Administrativo.')
+                : null,
+        ];
+    }
+
+    /**
+     * Crea la suscripción en Mercado Pago. Si falla y el `preapproval_plan_id` guardado ya no existe para el
+     * MP_ACCESS_TOKEN activo (p. ej. tras cambiar de aplicación/credenciales), lo registra en logs,
+     * regenera el plan con POST /preapproval_plan, lo guarda en BD y reintenta UNA sola vez.
+     *
+     * @param array<string, mixed> $payload
+     * @param array<string, mixed> $plan
+     * @return array<string, mixed>
+     */
+    private function createPreapprovalWithPlanRecovery(array $payload, array $plan, string $backUrl, string $idempotencyKey): array
+    {
+        try {
+            return $this->mp->createPreapproval($payload, $idempotencyKey);
+        } catch (AppException $e) {
+            $planId = (string) ($payload['preapproval_plan_id'] ?? '');
+            if ($e->errorCode() !== 'MP_API_ERROR' || $planId === '' || $this->mpPlanExists($planId)) {
+                throw $e;
+            }
+
+            error_log(sprintf(
+                '[MercadoPago] preapproval_plan_id "%s" (%s) no existe para el MP_ACCESS_TOKEN activo. Regenerando plan y reintentando.',
+                $planId,
+                (string) $plan['slug'],
+            ));
+
+            $created = $this->mp->createPreapprovalPlan([
+                'reason'         => (string) $plan['name'],
+                'auto_recurring' => [
+                    'frequency'          => (int) $plan['frequency'],
+                    'frequency_type'     => (string) $plan['frequency_type'],
+                    'transaction_amount' => (float) $plan['transaction_amount'],
+                    'currency_id'        => (string) $plan['currency_id'],
+                ],
+                'back_url'       => $backUrl,
+            ], 'mistudio-plan-' . $plan['slug'] . '-' . date('YmdHis'));
+
+            $newPlanId = (string) ($created['id'] ?? '');
+            if ($newPlanId === '') {
+                error_log('[MercadoPago] No se pudo regenerar el plan ' . $plan['slug'] . '. Respuesta: ' . json_encode($created));
+                throw $e;
+            }
+
+            $this->plans->saveMercadoPagoPlan((int) $plan['id'], $newPlanId, isset($created['init_point']) ? (string) $created['init_point'] : null);
+            error_log(sprintf('[MercadoPago] Plan %s regenerado: %s -> %s', (string) $plan['slug'], $planId, $newPlanId));
+
+            $payload['preapproval_plan_id'] = $newPlanId;
+
+            return $this->mp->createPreapproval($payload, $idempotencyKey . '-r');
+        }
+    }
+
+    private function mpPlanExists(string $planId): bool
+    {
+        try {
+            $res = $this->mp->getPreapprovalPlan($planId);
+
+            return !empty($res['id']);
+        } catch (AppException $e) {
+            $mpStatus = (int) ($e->details()['mp_status'] ?? 0);
+            $msg = strtolower($e->getMessage());
+
+            // Solo se considera inexistente ante 404 / "not found"; otros errores no disparan regeneración.
+            return !($mpStatus === 404 || str_contains($msg, 'not found') || str_contains($msg, 'not_found'));
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $reg
+     * @return array<string, mixed>
+     */
+    private function resolvePlanForRegistration(array $reg): array
+    {
+        $slug = (string) ($reg['plan_slug'] ?? SubscriptionPlanRepository::DEFAULT_PLAN_SLUG);
+        $plan = $this->plans->findBySlug($slug) ?? $this->plans->findDefault();
+        if ($plan !== null) {
+            return $plan;
+        }
+
+        return [
+            'slug'                 => SubscriptionPlanRepository::DEFAULT_PLAN_SLUG,
+            'name'                 => 'MiStudio Plus - Mensual',
+            'billing_label'        => '1 Mes',
+            'frequency'            => 1,
+            'frequency_type'       => 'months',
+            'transaction_amount'   => (float) ($reg['amount'] ?? $this->mp->subscriptionPrice()),
+            'currency_id'          => $this->policy->currency,
+            'mercado_pago_plan_id' => null,
+            'init_point'           => null,
+        ];
+    }
+
+    /** @param array<string, mixed> $plan */
+    private function computeExpirationDate(array $plan): string
+    {
+        $freq = max(1, (int) ($plan['frequency'] ?? 1));
+        $unit = ((string) ($plan['frequency_type'] ?? 'months')) === 'days' ? 'days' : 'months';
+
+        return (new DateTimeImmutable("+{$freq} {$unit}"))->format('Y-m-d H:i:s');
+    }
+
+    /** @return array<string, mixed> */
+    private function requirePayableRegistration(int $regId): array
+    {
+        $reg = $this->registrations->find($regId) ?? throw new NotFoundException('Registro no encontrado.');
+        if ($reg['status'] === 'otp_pending') {
+            throw new ConflictException('Primero verifica tu código OTP antes de continuar al pago.', 'OTP_REQUIRED');
+        }
+        if ($reg['status'] === 'paid') {
+            throw new ConflictException('Esta suscripción ya fue pagada y activada.', 'ALREADY_PAID');
+        }
+
+        return $reg;
+    }
+
+    private function requireSuperAdminKey(?string $serviceKey): void
+    {
+        if (!$this->isDev && !$this->idAuth->verifyServiceKey($serviceKey)) {
+            throw new AppException('Clave de servicio inválida.', 401, 'INVALID_SERVICE_KEY');
+        }
+        if ($serviceKey !== null && $serviceKey !== '' && !$this->idAuth->verifyServiceKey($serviceKey)) {
+            throw new AppException('Clave de servicio inválida.', 401, 'INVALID_SERVICE_KEY');
+        }
+    }
+
+    private function generateUniqueSlug(string $name): string
+    {
+        $clean = iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $name) ?: $name;
+        $base = strtolower(trim((string) preg_replace('/[^a-z0-9]+/i', '-', $clean), '-'));
+        $base = substr($base !== '' ? $base : 'estudio', 0, 50);
+
+        $candidate = $base;
+        $i = 2;
+        while ($this->tenants->findBySlug($candidate) !== null) {
+            $candidate = substr($base, 0, 46) . '-' . $i;
+            $i++;
+        }
+
+        return $candidate;
+    }
+
+    /** @return array{public_url: string, admin_url: string, login_url: string} */
+    private function studioUrls(string $slug): array
+    {
+        $prefix = rtrim($this->appUrl, '/') . $this->basePath;
+
+        return [
+            'public_url' => "{$prefix}/s/{$slug}",
+            'admin_url'  => "{$prefix}/s/{$slug}/admin",
+            'login_url'  => "{$prefix}/s/{$slug}/login",
+        ];
+    }
+}

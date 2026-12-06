@@ -1,0 +1,338 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+use App\Exceptions\NotFoundException;
+use App\Exceptions\ValidationException;
+use App\Repositories\StaffRepository;
+use App\Repositories\TenantRepository;
+use App\Repositories\TenantScheduleRepository;
+use App\Support\BookingPolicy;
+use App\Support\ScheduleValidator;
+use App\Support\Transaction;
+use App\Support\Validator;
+use DateTimeImmutable;
+
+/** Identidad visual, horarios generales y cierre temporal de cada negocio. */
+final class TenantSettingsService
+{
+    /** Opciones válidas de vigencia (en días) para los mensajes temporales del chat. */
+    public const CHAT_RETENTION_OPTIONS = [3, 7, 15, 30];
+
+    /** Redes sociales: campo => URL de perfil a partir del @usuario. */
+    public const SOCIAL_PROFILES = [
+        'instagram_url' => 'https://instagram.com/%s',
+        'facebook_url'  => 'https://facebook.com/%s',
+        'tiktok_url'    => 'https://www.tiktok.com/@%s',
+        'x_url'         => 'https://x.com/%s',
+        'threads_url'   => 'https://www.threads.net/@%s',
+    ];
+
+    public function __construct(
+        private readonly TenantRepository $tenants,
+        private readonly TenantScheduleRepository $schedules,
+        private readonly StaffRepository $staff,
+        private readonly Transaction $transaction,
+        private readonly BookingPolicy $policy,
+    ) {
+    }
+
+    /**
+     * Lo que el portal público necesita para pintarse (sin datos internos).
+     *
+     * @param array<string, mixed> $tenant fila resuelta por el middleware
+     * @return array<string, mixed>
+     */
+    public function publicConfig(array $tenant): array
+    {
+        return [
+            'name'               => $tenant['name'],
+            'slug'               => $tenant['slug'],
+            'tagline'            => $tenant['tagline'],
+            'staff_label'        => $tenant['staff_label'],
+            'address'            => $tenant['address'],
+            'maps_url'           => $tenant['maps_url'],
+            'primary_color'      => $tenant['primary_color'],
+            'secondary_color'    => $tenant['secondary_color'],
+            'theme_mode'         => ($tenant['theme_mode'] ?? 'light') === 'dark' ? 'dark' : 'light',
+            'enable_products'           => (bool) ($tenant['enable_products'] ?? false),
+            'enable_promotions'         => (bool) ($tenant['enable_promotions'] ?? false),
+            'auto_confirm_appointments' => (bool) ($tenant['auto_confirm_appointments'] ?? false),
+            'chat_retention_days'       => self::normalizeRetentionDays($tenant['chat_retention_days'] ?? 7),
+            'mp_enabled'                => !empty($tenant['mp_public_key']) && !empty($tenant['mp_connected_at']),
+            'mp_public_key'             => !empty($tenant['mp_connected_at']) ? ($tenant['mp_public_key'] ?? null) : null,
+            'deposit_enabled'           => !empty($tenant['mp_connected_at']) && (bool) ($tenant['deposit_enabled'] ?? false),
+            'deposit_percent'           => max(10, min(100, (int) ($tenant['deposit_percent'] ?? 50))),
+            'google_client_id'          => ($_ENV['GOOGLE_CLIENT_ID'] ?? '') !== '' ? (string) $_ENV['GOOGLE_CLIENT_ID'] : null,
+            'logo_url'           => $tenant['logo_url'],
+            'booking_notice'     => $tenant['booking_notice'],
+            'whatsapp_number'    => $tenant['whatsapp_number'],
+            'instagram_url'      => $tenant['instagram_url'],
+            'facebook_url'       => $tenant['facebook_url'],
+            'tiktok_url'         => $tenant['tiktok_url'],
+            'x_url'              => $tenant['x_url'],
+            'threads_url'        => $tenant['threads_url'],
+            'business_schedules' => $this->schedules->forTenant((int) $tenant['id']),
+            'closure'            => self::formatClosure($tenant),
+            'booking'            => [
+                'currency'           => $this->policy->currency,
+                'timezone'           => $this->policy->timezone,
+                'slot_interval'      => $this->policy->slotInterval,
+                'min_notice_minutes' => $this->policy->minNoticeMinutes,
+                'max_days_ahead'     => $this->policy->maxDaysAhead,
+            ],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function get(int $tenantId): array
+    {
+        $tenant = $this->tenants->findById($tenantId);
+        if ($tenant === null) {
+            throw new NotFoundException('El negocio no existe.');
+        }
+
+        $tenant['enable_products'] = (bool) ($tenant['enable_products'] ?? false);
+        $tenant['enable_promotions'] = (bool) ($tenant['enable_promotions'] ?? false);
+        $tenant['auto_confirm_appointments'] = (bool) ($tenant['auto_confirm_appointments'] ?? false);
+        $tenant['chat_retention_days'] = self::normalizeRetentionDays($tenant['chat_retention_days'] ?? 7);
+        $tenant['has_seen_welcome'] = (bool) ($tenant['has_seen_welcome'] ?? false);
+        $tenant['is_courtesy'] = (bool) ($tenant['is_courtesy'] ?? false);
+        $tenant['mp_connected'] = !empty($tenant['mp_connected_at']);
+        $tenant['deposit_enabled'] = (bool) ($tenant['deposit_enabled'] ?? false);
+        $tenant['deposit_percent'] = max(10, min(100, (int) ($tenant['deposit_percent'] ?? 50)));
+        $tenant['business_schedules'] = $this->schedules->forTenant($tenantId);
+        $tenant['closure'] = self::formatClosure($tenant);
+
+        return $tenant;
+    }
+
+    /**
+     * Guarda el horario general de trabajo y descanso del negocio.
+     * Si el negocio aún no tiene ningún miembro del equipo, crea uno "de planta"
+     * con horario completo para que el portal muestre disponibilidad de inmediato.
+     *
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     */
+    public function updateSchedules(int $tenantId, array $input): array
+    {
+        $this->get($tenantId);
+        $schedules = ScheduleValidator::validate($input['schedules'] ?? null);
+
+        $this->transaction->run(function () use ($tenantId, $schedules): void {
+            $this->schedules->replaceForTenant($tenantId, $schedules);
+
+            if ($schedules !== [] && $this->staff->all($tenantId) === []) {
+                $this->staff->create($tenantId, [
+                    'name'                  => 'Atención general',
+                    'specialty'             => 'Personal de planta',
+                    'avatar_url'            => null,
+                    'commission_rate'       => 0.0,
+                    'is_active'             => true,
+                    'use_business_schedule' => true,
+                ]);
+            }
+        });
+
+        return $this->get($tenantId);
+    }
+
+    /**
+     * Activa o desactiva el cierre temporal del local.
+     *
+     * @param array<string, mixed> $input { is_closed: bool, date?: YYYY-MM-DD, time?: HH:MM, reason?: string }
+     * @return array<string, mixed>
+     */
+    public function updateClosure(int $tenantId, array $input): array
+    {
+        $this->get($tenantId);
+
+        $v = new Validator($input);
+        $isClosed = $v->bool('is_closed', default: false);
+
+        if (!$isClosed) {
+            $this->tenants->updateClosure($tenantId, null, null);
+
+            return $this->get($tenantId);
+        }
+
+        $date = $v->date('date', required: true);
+        $time = $v->time('time', required: true);
+        $reason = $v->string('reason', max: 255);
+        $v->validate();
+
+        $reopenAt = new DateTimeImmutable("{$date} {$time}:00");
+        $now = new DateTimeImmutable('now');
+        if ($reopenAt <= $now) {
+            throw new ValidationException([
+                'time' => 'La fecha y hora de reapertura debe ser posterior al momento actual.',
+            ]);
+        }
+
+        $this->tenants->updateClosure($tenantId, $reopenAt->format('Y-m-d H:i:s'), $reason);
+
+        return $this->get($tenantId);
+    }
+
+    /**
+     * Estado normalizado del cierre temporal (solo activo si closed_until > ahora).
+     *
+     * @param array<string, mixed> $tenant
+     * @return array{is_closed: bool, closed_until: ?string, date: ?string, time: ?string, reason: ?string}
+     */
+    public static function formatClosure(array $tenant, ?DateTimeImmutable $now = null): array
+    {
+        $raw = $tenant['closed_until'] ?? null;
+        if (is_string($raw) && $raw !== '') {
+            try {
+                $until = new DateTimeImmutable($raw);
+                $ref = $now ?? new DateTimeImmutable('now');
+                if ($until > $ref) {
+                    return [
+                        'is_closed'    => true,
+                        'closed_until' => $until->format('Y-m-d H:i:s'),
+                        'date'         => $until->format('Y-m-d'),
+                        'time'         => $until->format('H:i'),
+                        'reason'       => $tenant['closure_reason'] ?? null,
+                    ];
+                }
+            } catch (\Throwable) {
+                // Valor inválido ignorado
+            }
+        }
+
+        return [
+            'is_closed'    => false,
+            'closed_until' => null,
+            'date'         => null,
+            'time'         => null,
+            'reason'       => null,
+        ];
+    }
+
+    /**
+     * Actualización parcial: los campos omitidos conservan su valor actual;
+     * enviar "" o null en un campo opcional lo limpia.
+     *
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     */
+    public function update(int $tenantId, array $input): array
+    {
+        $current = $this->get($tenantId);
+        $merged = array_merge(
+            $current,
+            array_intersect_key($input, array_flip(TenantRepository::BRANDING_FIELDS)),
+        );
+
+        $v = new Validator($merged);
+        $data = [
+            'name'            => $v->string('name', required: true, max: 120, min: 2),
+            'tagline'         => $v->string('tagline', max: 160),
+            'staff_label'     => $v->string('staff_label', required: true, max: 50, min: 2),
+            'address'         => $v->string('address', max: 255),
+            'maps_url'        => $this->linkUrl($v, $merged, 'maps_url'),
+            'primary_color'     => $v->hexColor('primary_color', required: true),
+            'secondary_color'   => $v->hexColor('secondary_color', required: true),
+            'theme_mode'        => $v->in('theme_mode', ['light', 'dark']) ?? 'light',
+            'enable_products'           => $v->bool('enable_products', default: false),
+            'enable_promotions'         => $v->bool('enable_promotions', default: false),
+            'auto_confirm_appointments' => $v->bool('auto_confirm_appointments', default: false),
+            'chat_retention_days'       => $this->retentionDays($v, $merged),
+            'deposit_enabled'           => $v->bool('deposit_enabled', default: false),
+            'deposit_percent'           => $v->int('deposit_percent', min: 10, max: 100) ?? 50,
+            'logo_url'                  => $this->imageUrl($v, $merged, 'logo_url'),
+            'booking_notice'  => $v->string('booking_notice', max: 2000),
+            'whatsapp_number' => $v->phone('whatsapp_number', countryCode: $this->policy->countryCode),
+        ];
+        foreach (self::SOCIAL_PROFILES as $field => $profileUrl) {
+            $data[$field] = $this->linkUrl($v, $merged, $field, $profileUrl);
+        }
+        $v->validate();
+
+        $this->tenants->updateBranding($tenantId, $data);
+
+        return $this->get($tenantId);
+    }
+
+    public static function normalizeRetentionDays(mixed $value): int
+    {
+        $int = is_numeric($value) ? (int) $value : 7;
+
+        return in_array($int, self::CHAT_RETENTION_OPTIONS, true) ? $int : 7;
+    }
+
+    public function markWelcomeSeen(int $tenantId): array
+    {
+        $this->tenants->markWelcomeSeen($tenantId);
+
+        return ['has_seen_welcome' => true];
+    }
+
+    /** @param array<string, mixed> $data */
+    private function retentionDays(Validator $v, array $data): int
+    {
+        $raw = $data['chat_retention_days'] ?? 7;
+        $int = filter_var($raw, FILTER_VALIDATE_INT);
+        if ($int === false || !in_array($int, self::CHAT_RETENTION_OPTIONS, true)) {
+            $v->addError('chat_retention_days', 'Elige una vigencia válida: 3, 7, 15 o 30 días.');
+
+            return 7;
+        }
+
+        return $int;
+    }
+
+    /**
+     * Acepta una URL externa (http/https) o una imagen subida al propio servidor
+     * (/uploads/tenants/{id}/archivo.ext, generada por TenantMediaService).
+     *
+     * @param array<string, mixed> $data
+     */
+    private function imageUrl(Validator $v, array $data, string $field): ?string
+    {
+        $value = $data[$field] ?? null;
+        if (is_string($value) && preg_match('#^(/[A-Za-z0-9._-]+)*/uploads/tenants/\d+/[A-Za-z0-9._-]+$#', $value)) {
+            return $value;
+        }
+
+        return $v->url($field);
+    }
+
+    /**
+     * Normaliza un link de red social o de mapa. Acepta:
+     *   - "@minegocio" o "minegocio"   -> perfil completo (si la red lo permite)
+     *   - "instagram.com/minegocio"     -> se le antepone https://
+     *   - "https://..."                 -> tal cual
+     * Vacío o null limpia el campo.
+     *
+     * @param array<string, mixed> $data
+     */
+    private function linkUrl(Validator $v, array $data, string $field, ?string $profileUrl = null): ?string
+    {
+        $value = trim((string) ($data[$field] ?? ''));
+        if ($value === '') {
+            return null;
+        }
+
+        if ($profileUrl !== null && preg_match('/^@?([A-Za-z0-9._-]{1,60})$/', $value, $m) && !preg_match('/\.(com|net|org|app|mx|me|gl)$/i', $value)) {
+            $value = sprintf($profileUrl, $m[1]);
+        } elseif (!preg_match('#^https?://#i', $value)) {
+            $value = 'https://' . ltrim($value, '/');
+        }
+
+        $host = (string) parse_url($value, PHP_URL_HOST);
+        if (filter_var($value, FILTER_VALIDATE_URL) === false || !str_contains($host, '.') || mb_strlen($value) > 255) {
+            $v->addError($field, $profileUrl !== null
+                ? 'Escribe tu usuario (@minegocio) o el link completo del perfil.'
+                : 'Pega un link válido (ej. https://maps.app.goo.gl/...).');
+
+            return null;
+        }
+
+        return $value;
+    }
+}

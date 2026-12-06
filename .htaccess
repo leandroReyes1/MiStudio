@@ -1,0 +1,13 @@
+# Protección de la raíz del proyecto (defensa en profundidad si DocumentRoot apunta a la raíz).
+Options -Indexes -MultiViews
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Bloquear acceso directo a código fuente, migraciones, dependencias, caché, Git y archivos de configuración.
+    RewriteRule ^(\.env|\.git|src|database|vendor|var|storage|tests|composer\.(json|lock)|phpunit\.xml)(/|$) - [F,L,NC]
+</IfModule>
+
+<FilesMatch "(^\.|\.(env|sql|bak|old|orig|log|ini|sh|lock|dist|yml|yaml|md)$)">
+    Require all denied
+</FilesMatch>

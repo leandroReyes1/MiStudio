@@ -1,0 +1,14 @@
+/vendor/
+/var/
+/scratch/
+/public/uploads/*
+!/public/uploads/.htaccess
+.env
+.env.*
+!.env.example
+*.log
+.phpunit.result.cache
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

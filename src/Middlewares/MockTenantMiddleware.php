@@ -1,0 +1,164 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Middlewares;
+
+use App\Repositories\TenantRepository;
+use Psr\Http\Message\ResponseFactoryInterface;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Server\MiddlewareInterface;
+use Psr\Http\Server\RequestHandlerInterface;
+
+/**
+ * Middleware de tenant SIMULADO (desarrollo).
+ *
+ * Contrato que cualquier middleware de autenticación futuro (JWT) debe cumplir.
+ * Atributos publicados en el Request:
+ *   - tenant_id   (int)            ID del negocio. Base de TODO filtro SQL.
+ *   - tenant      (array)          Fila completa de `tenants` (branding, contacto).
+ *   - user_id     (int|null)       Usuario autenticado (null en modo mock).
+ *   - user_role   (string)         'owner' en modo mock.
+ *   - auth_source (string)         'mock' | 'jwt'.
+ *
+ * Resolución del tenant (en orden):
+ *   1. Solo development (allow_header_override):
+ *      - Query string  ?tenant=lashes   (útil en el navegador sin tocar hosts)
+ *      - Cabecera      X-Tenant-Slug    (útil con Postman/curl)
+ *   2. Subdominio: lashes.citas.test -> slug "lashes".
+ *   3. default_tenant_id (solo development; null en producción) -> http://citas.test
+ * Un slug explícito inexistente responde 404: nunca se "cae" a otro tenant.
+ */
+final class MockTenantMiddleware implements MiddlewareInterface
+{
+    /**
+     * @param array{
+     *     base_domain: string,
+     *     default_tenant_id: int|null,
+     *     allow_header_override: bool,
+     *     reserved_subdomains: list<string>
+     * } $config
+     */
+    public function __construct(
+        private readonly TenantRepository $tenants,
+        private readonly ResponseFactoryInterface $responseFactory,
+        private readonly array $config,
+    ) {
+    }
+
+    private const PLATFORM_PREFIXES = [
+        '/mistudio', '/registro', '/suscripcion',
+        '/login', '/change-password', '/forgot-password', '/reset-password',
+        '/auth', '/api/auth', '/api/onboarding', '/api/mp', '/api/platform',
+    ];
+
+    public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
+    {
+        $path = $request->getUri()->getPath();
+        foreach (self::PLATFORM_PREFIXES as $prefix) {
+            if ($path === $prefix || str_starts_with($path, $prefix . '/')) {
+                return $handler->handle($request);
+            }
+        }
+
+        $slug = $this->resolveSlug($request);
+
+        $tenant = match (true) {
+            $slug !== null                          => $this->tenants->findBySlug($slug),
+            $this->config['default_tenant_id'] !== null => $this->tenants->findById($this->config['default_tenant_id']),
+            default                                 => null,
+        };
+
+        if ($tenant === null) {
+            return $this->tenantNotFound($request, $slug);
+        }
+
+        $devRole = 'owner';
+        $devPermissions = null;
+        if ($this->config['allow_header_override']) {
+            $hdrRole = strtolower(trim($request->getHeaderLine('X-Dev-Role')));
+            if (in_array($hdrRole, ['admin', 'staff', 'owner'], true)) {
+                $devRole = $hdrRole;
+            }
+            if ($devRole === 'staff') {
+                $hdrPerms = trim($request->getHeaderLine('X-Dev-Permissions'));
+                $devPermissions = $hdrPerms !== ''
+                    ? \App\Repositories\StaffRepository::normalizePermissions(explode(',', $hdrPerms))
+                    : \App\Repositories\StaffRepository::DEFAULT_STAFF_PERMISSIONS;
+            }
+        }
+
+        $request = $request
+            ->withAttribute('tenant_id', (int) $tenant['id'])
+            ->withAttribute('tenant', $tenant)
+            ->withAttribute('user_id', null)
+            ->withAttribute('user_role', $devRole)
+            ->withAttribute('staff_permissions', $devPermissions)
+            ->withAttribute('auth_source', 'mock');
+
+        return $handler->handle($request);
+    }
+
+    private function resolveSlug(ServerRequestInterface $request): ?string
+    {
+        $path = $request->getUri()->getPath();
+        if (preg_match('#^/s/([a-z0-9][a-z0-9-]*)(?:/|$)#i', $path, $m)) {
+            return strtolower($m[1]);
+        }
+
+        if ($this->config['allow_header_override']) {
+            $override = $request->getQueryParams()['tenant'] ?? $request->getHeaderLine('X-Tenant-Slug');
+            $override = is_string($override) ? strtolower(trim($override)) : '';
+            if ($override !== '') {
+                return $override;
+            }
+        }
+
+        $host = strtolower($request->getUri()->getHost());
+        $suffix = '.' . $this->config['base_domain'];
+
+        if ($this->config['base_domain'] === '' || !str_ends_with($host, $suffix)) {
+            return null; // Dominio raíz (citas.test), localhost o IP.
+        }
+
+        // a.b.citas.test -> se toma la etiqueta inmediata al dominio base ("b").
+        $labels = explode('.', substr($host, 0, -strlen($suffix)));
+        $slug = (string) end($labels);
+
+        if ($slug === '' || in_array($slug, $this->config['reserved_subdomains'], true)) {
+            return null;
+        }
+
+        return $slug;
+    }
+
+    private function tenantNotFound(ServerRequestInterface $request, ?string $slug): ResponseInterface
+    {
+        $response = $this->responseFactory->createResponse(404);
+        $message = $slug !== null
+            ? sprintf('El negocio "%s" no existe.', $slug)
+            : 'No se pudo identificar el negocio.';
+
+        $wantsJson = str_starts_with($request->getUri()->getPath(), '/api')
+            || str_contains($request->getHeaderLine('Accept'), 'application/json');
+
+        if ($wantsJson) {
+            $response->getBody()->write((string) json_encode(
+                ['error' => ['code' => 'TENANT_NOT_FOUND', 'message' => $message]],
+                JSON_UNESCAPED_UNICODE,
+            ));
+
+            return $response->withHeader('Content-Type', 'application/json; charset=utf-8');
+        }
+
+        $safe = htmlspecialchars($message, ENT_QUOTES, 'UTF-8');
+        $response->getBody()->write(
+            '<!doctype html><html lang="es"><meta charset="utf-8"><title>Negocio no encontrado</title>'
+            . '<body style="font-family:system-ui;display:grid;place-items:center;height:100vh;margin:0;color:#334155">'
+            . "<div style=\"text-align:center\"><h1>404</h1><p>{$safe}</p></div></body></html>"
+        );
+
+        return $response->withHeader('Content-Type', 'text/html; charset=utf-8');
+    }
+}

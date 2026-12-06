@@ -1,0 +1,266 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Controllers\Admin\AppointmentController;
+use App\Controllers\Admin\CallController as AdminCallController;
+use App\Controllers\Admin\ChatController as AdminChatController;
+use App\Controllers\Admin\ClientController;
+use App\Controllers\Admin\GalleryController;
+use App\Controllers\Admin\OrderController as AdminOrderController;
+use App\Controllers\Admin\ProductController;
+use App\Controllers\Admin\PromotionController;
+use App\Controllers\Admin\ServiceController;
+use App\Controllers\Admin\SettingsController;
+use App\Controllers\Admin\StaffController;
+use App\Controllers\AuthController;
+use App\Controllers\MercadoPagoController;
+use App\Controllers\OnboardingController;
+use App\Controllers\PageController;
+use App\Controllers\Portal\BookingController;
+use App\Controllers\Portal\ClientAuthController;
+use App\Controllers\Portal\OrderController as PortalOrderController;
+use App\Controllers\Portal\PortalController;
+use App\Middlewares\OwnerAuthMiddleware;
+use App\Middlewares\RoleMiddleware;
+use App\Middlewares\StaffPermissionMiddleware;
+use Psr\Http\Message\ResponseInterface as Response;
+use Psr\Http\Message\ServerRequestInterface as Request;
+use Slim\App;
+use Slim\Routing\RouteCollectorProxy;
+
+/*
+ * Nota: los closures de rutas/grupos NO pueden ser `static` porque Slim
+ * los vincula al contenedor ($this).
+ */
+return static function (App $app): void {
+    // ---------------------------------------------------------------------
+    // Vistas (HTML + Tailwind + Alpine.js) que consumen la API
+    // ---------------------------------------------------------------------
+    $app->get('/', [PageController::class, 'portal']);
+    $app->get('/admin[/]', [PageController::class, 'admin'])->add(OwnerAuthMiddleware::class);
+    $app->get('/s/{slug:[a-z0-9][a-z0-9-]*}[/]', [PageController::class, 'portal']);
+    $app->get('/s/{slug:[a-z0-9][a-z0-9-]*}/admin[/]', [PageController::class, 'admin'])->add(OwnerAuthMiddleware::class);
+    $app->get('/s/{slug:[a-z0-9][a-z0-9-]*}/login[/]', [PageController::class, 'login']);
+    $app->get('/mistudio[/]', [PageController::class, 'onboarding']);
+    $app->get('/registro[/]', [PageController::class, 'onboarding']);
+    $app->get('/suscripcion[/]', [PageController::class, 'onboarding']);
+    $app->get('/login[/]', [PageController::class, 'login']);
+    $app->get('/change-password[/]', [PageController::class, 'changePassword'])->add(OwnerAuthMiddleware::class);
+    $app->get('/forgot-password[/]', [PageController::class, 'forgotPassword']);
+    $app->get('/reset-password[/]', [PageController::class, 'resetPassword']);
+    $app->get('/manifest.webmanifest', [PageController::class, 'manifest']);
+
+    // ---------------------------------------------------------------------
+    // Proxy de Autenticación de Dueños y Staff -> ID (https://id.leanjr.tech)
+    // Expuesto en /auth/* y /api/auth/* para compatibilidad completa.
+    // ---------------------------------------------------------------------
+    $registerAuthRoutes = function (RouteCollectorProxy $group): void {
+        $group->post('/login', [AuthController::class, 'login']);
+        $group->post('/refresh', [AuthController::class, 'refresh']);
+        $group->post('/logout', [AuthController::class, 'logout']);
+        $group->post('/logout-all', [AuthController::class, 'logoutAll']);
+        $group->get('/me', [AuthController::class, 'me']);
+        $group->post('/change-password', [AuthController::class, 'changePassword']);
+        $group->post('/request-email-change', [AuthController::class, 'requestEmailChange']);
+        $group->post('/confirm-email-change', [AuthController::class, 'confirmEmailChange']);
+        $group->patch('/recovery-email', [AuthController::class, 'updateRecoveryEmail']);
+        $group->post('/forgot-password', [AuthController::class, 'forgotPassword']);
+        $group->post('/reset-password', [AuthController::class, 'resetPassword']);
+    };
+    $app->group('/auth', $registerAuthRoutes);
+    $app->group('/api/auth', $registerAuthRoutes);
+
+    // ---------------------------------------------------------------------
+    // Plataforma B2B: Onboarding, Suscripciones, OAuth Callback y Webhooks MP
+    // ---------------------------------------------------------------------
+    $app->group('/api/onboarding', function (RouteCollectorProxy $group): void {
+        $group->get('/config', [OnboardingController::class, 'config']);
+        $group->post('/register', [OnboardingController::class, 'register']);
+        $group->post('/{id:[0-9]+}/verify-otp', [OnboardingController::class, 'verifyOtp']);
+        $group->post('/{id:[0-9]+}/resend-otp', [OnboardingController::class, 'resendOtp']);
+        $group->patch('/{id:[0-9]+}/plan', [OnboardingController::class, 'selectPlan']);
+        $group->post('/{id:[0-9]+}/pay/subscription', [OnboardingController::class, 'paySubscription']);
+        $group->post('/{id:[0-9]+}/pay/spei', [OnboardingController::class, 'paySpei']);
+        $group->get('/{id:[0-9]+}/status', [OnboardingController::class, 'status']);
+    });
+
+    $app->post('/api/platform/courtesy-provision', [OnboardingController::class, 'provisionCourtesy']);
+    $app->patch('/api/platform/tenants/{id:[0-9]+}/subscription-status', [OnboardingController::class, 'updateSubscriptionStatus']);
+    $app->get('/api/mp/oauth/callback', [MercadoPagoController::class, 'oauthCallback']);
+    $app->post('/api/mp/sync-plans', [MercadoPagoController::class, 'syncPlans']);
+    $app->post('/api/mp/webhooks', [MercadoPagoController::class, 'webhook']);
+
+    // Diagnóstico: confirma que el tenant se resolvió correctamente.
+    $app->get('/api/health', function (Request $request, Response $response): Response {
+        $tenant = $request->getAttribute('tenant');
+
+        $response->getBody()->write((string) json_encode([
+            'status'    => 'ok',
+            'tenant_id' => $request->getAttribute('tenant_id'),
+            'tenant'    => ['slug' => $tenant['slug'], 'name' => $tenant['name']],
+            'user_role' => $request->getAttribute('user_role'),
+            'auth'      => $request->getAttribute('auth_source'),
+            'time'      => date(DATE_ATOM),
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+
+        return $response->withHeader('Content-Type', 'application/json; charset=utf-8');
+    });
+
+    // ---------------------------------------------------------------------
+    // Módulo A · Portal público de reservas
+    // ---------------------------------------------------------------------
+    $app->group('/api/public', function (RouteCollectorProxy $group): void {
+        $group->get('/config', [PortalController::class, 'config']);
+        $group->get('/services', [PortalController::class, 'services']);
+        $group->get('/staff', [PortalController::class, 'staff']);
+        $group->get('/availability', [PortalController::class, 'availability']);
+        $group->get('/gallery', [PortalController::class, 'gallery']);
+        $group->get('/products', [PortalController::class, 'products']);
+        $group->get('/promotions', [PortalController::class, 'promotions']);
+        $group->post('/appointments', [BookingController::class, 'store']);
+        $group->post('/appointments/{id:[0-9]+}/pay', [MercadoPagoController::class, 'payAppointment']);
+        $group->post('/orders', [PortalOrderController::class, 'store']);
+        $group->post('/orders/{id:[0-9]+}/pay', [MercadoPagoController::class, 'payOrder']);
+
+        // Cuentas opcionales de clientes (Invitado / Sesión), Perfil, Mis citas y Mis compras
+        $group->get('/me', [ClientAuthController::class, 'me']);
+        $group->put('/me', [ClientAuthController::class, 'updateProfile']);
+        $group->get('/me/studios', [ClientAuthController::class, 'studios']);
+        $group->post('/auth/register', [ClientAuthController::class, 'register']);
+        $group->post('/auth/login', [ClientAuthController::class, 'login']);
+        $group->post('/auth/forgot-password', [ClientAuthController::class, 'forgotPassword']);
+        $group->post('/auth/reset-password', [ClientAuthController::class, 'resetPassword']);
+        $group->post('/auth/google', [ClientAuthController::class, 'google']);
+        $group->post('/auth/logout', [ClientAuthController::class, 'logout']);
+        $group->get('/me/appointments', [ClientAuthController::class, 'appointments']);
+        $group->patch('/me/appointments/{id:[0-9]+}/cancel', [ClientAuthController::class, 'cancelAppointment']);
+        $group->get('/me/orders', [ClientAuthController::class, 'orders']);
+        $group->patch('/me/orders/{id:[0-9]+}/cancel', [ClientAuthController::class, 'cancelOrder']);
+        $group->get('/me/chat', [ClientAuthController::class, 'chat']);
+        $group->post('/me/chat', [ClientAuthController::class, 'sendChat']);
+        $group->get('/me/calls/poll', [ClientAuthController::class, 'pollCall']);
+        $group->post('/me/calls', [ClientAuthController::class, 'startCall']);
+        $group->post('/me/calls/{id:[0-9]+}/answer', [ClientAuthController::class, 'answerCall']);
+        $group->post('/me/calls/{id:[0-9]+}/ice', [ClientAuthController::class, 'addCallIce']);
+        $group->post('/me/calls/{id:[0-9]+}/end', [ClientAuthController::class, 'endCall']);
+
+        // Notificaciones en tiempo real (confirmación + recordatorios 2h y 30m)
+        $group->post('/notifications/poll', [ClientAuthController::class, 'pollNotifications']);
+        $group->post('/notifications/read', [ClientAuthController::class, 'readNotifications']);
+    });
+
+    // ---------------------------------------------------------------------
+    // Módulo B · Panel administrativo y operativo (permisos granulares por cuenta Staff)
+    //   - Catálogos base de solo lectura (`admin` y cualquier `staff` activo): settings, services, staff.
+    //   - Módulos asignables a `staff` por el `admin`: agenda, clients, orders, services, products, promotions, gallery, closure.
+    //   - Exclusivo `admin` (403 a `staff`): Configuración general, Mercado Pago OAuth y gestión de Equipo / Cuentas Staff.
+    // ---------------------------------------------------------------------
+    $adminOnlyRoles = ['admin', 'owner', 'studio_owner', 'superadmin'];
+    $staffAndAdminRoles = ['admin', 'staff', 'owner', 'studio_owner', 'superadmin'];
+
+    $app->group('/api/admin', function (RouteCollectorProxy $group) use ($adminOnlyRoles, $staffAndAdminRoles): void {
+        // Lecturas base necesarias para arrancar el panel de cualquier staff activo
+        $group->group('', function (RouteCollectorProxy $base): void {
+            $base->get('/settings', [SettingsController::class, 'show']);
+            $base->get('/services', [ServiceController::class, 'index']);
+            $base->get('/services/{id:[0-9]+}', [ServiceController::class, 'show']);
+            $base->get('/service-categories', [ServiceController::class, 'categories']);
+            $base->get('/staff', [StaffController::class, 'index']);
+            $base->get('/staff/{id:[0-9]+}', [StaffController::class, 'show']);
+        })->add(new RoleMiddleware($staffAndAdminRoles));
+
+        // Módulo: Agenda y citas (permiso 'agenda')
+        $group->group('', function (RouteCollectorProxy $m): void {
+            $m->get('/appointments', [AppointmentController::class, 'index']);
+            $m->get('/agenda/month-availability', [AppointmentController::class, 'monthAvailability']);
+            $m->post('/appointments', [AppointmentController::class, 'store']);
+            $m->get('/appointments/{id:[0-9]+}', [AppointmentController::class, 'show']);
+            $m->patch('/appointments/{id:[0-9]+}/status', [AppointmentController::class, 'updateStatus']);
+        })->add(new StaffPermissionMiddleware('agenda'));
+
+        // Módulo: Clientes, Chat y Llamadas (permiso 'clients')
+        $group->group('', function (RouteCollectorProxy $m): void {
+            $m->get('/clients', [ClientController::class, 'index']);
+            $m->get('/clients/{id:[0-9]+}', [ClientController::class, 'show']);
+            $m->put('/clients/{id:[0-9]+}', [ClientController::class, 'update']);
+            $m->get('/chat/unread', [AdminChatController::class, 'unread']);
+            $m->get('/clients/{id:[0-9]+}/chat', [AdminChatController::class, 'index']);
+            $m->post('/clients/{id:[0-9]+}/chat', [AdminChatController::class, 'store']);
+            $m->get('/calls/poll', [AdminCallController::class, 'poll']);
+            $m->post('/clients/{id:[0-9]+}/calls', [AdminCallController::class, 'store']);
+            $m->post('/calls/{id:[0-9]+}/answer', [AdminCallController::class, 'answer']);
+            $m->post('/calls/{id:[0-9]+}/ice', [AdminCallController::class, 'ice']);
+            $m->post('/calls/{id:[0-9]+}/end', [AdminCallController::class, 'end']);
+        })->add(new StaffPermissionMiddleware('clients'));
+
+        // Módulo: Pedidos / Caja (permiso 'orders')
+        $group->group('', function (RouteCollectorProxy $m): void {
+            $m->get('/orders', [AdminOrderController::class, 'index']);
+            $m->patch('/orders/{id:[0-9]+}/status', [AdminOrderController::class, 'updateStatus']);
+        })->add(new StaffPermissionMiddleware('orders'));
+
+        // Módulo: Gestión de servicios (permiso 'services')
+        $group->group('', function (RouteCollectorProxy $m): void {
+            $m->post('/services', [ServiceController::class, 'store']);
+            $m->put('/services/{id:[0-9]+}', [ServiceController::class, 'update']);
+            $m->delete('/services/{id:[0-9]+}', [ServiceController::class, 'destroy']);
+            $m->post('/service-categories', [ServiceController::class, 'storeCategory']);
+            $m->delete('/service-categories/{id:[0-9]+}', [ServiceController::class, 'destroyCategory']);
+        })->add(new StaffPermissionMiddleware('services'));
+
+        // Módulo: Productos (permiso 'products')
+        $group->group('', function (RouteCollectorProxy $m): void {
+            $m->get('/products', [ProductController::class, 'index']);
+            $m->post('/products', [ProductController::class, 'store']);
+            $m->put('/products/{id:[0-9]+}', [ProductController::class, 'update']);
+            $m->delete('/products/{id:[0-9]+}', [ProductController::class, 'destroy']);
+            $m->post('/products/{id:[0-9]+}/image', [ProductController::class, 'uploadImage']);
+            $m->delete('/products/{id:[0-9]+}/image', [ProductController::class, 'deleteImage']);
+        })->add(new StaffPermissionMiddleware('products'));
+
+        // Módulo: Promociones (permiso 'promotions')
+        $group->group('', function (RouteCollectorProxy $m): void {
+            $m->get('/promotions', [PromotionController::class, 'index']);
+            $m->post('/promotions', [PromotionController::class, 'storeLink']);
+            $m->post('/promotions/upload', [PromotionController::class, 'upload']);
+            $m->put('/promotions/{id:[0-9]+}', [PromotionController::class, 'update']);
+            $m->delete('/promotions/{id:[0-9]+}', [PromotionController::class, 'destroy']);
+        })->add(new StaffPermissionMiddleware('promotions'));
+
+        // Módulo: Galería de trabajos (permiso 'gallery')
+        $group->group('', function (RouteCollectorProxy $m): void {
+            $m->get('/gallery', [GalleryController::class, 'index']);
+            $m->post('/gallery', [GalleryController::class, 'store']);
+            $m->delete('/gallery/{id:[0-9]+}', [GalleryController::class, 'destroy']);
+            $m->put('/gallery/reorder', [GalleryController::class, 'reorder']);
+        })->add(new StaffPermissionMiddleware('gallery'));
+
+        // Módulo: Cierre temporal (permiso 'closure')
+        $group->put('/settings/closure', [SettingsController::class, 'updateClosure'])
+            ->add(new StaffPermissionMiddleware('closure'));
+
+        // Exclusivo de `admin` (Configuración general, Mercado Pago OAuth y gestión de Equipo / Cuentas Staff)
+        $group->group('', function (RouteCollectorProxy $adm): void {
+            $adm->put('/settings', [SettingsController::class, 'update']);
+            $adm->post('/welcome/seen', [SettingsController::class, 'markWelcomeSeen']);
+            $adm->get('/mp/oauth/url', [MercadoPagoController::class, 'oauthUrl']);
+            $adm->post('/mp/oauth/manual-dev', [MercadoPagoController::class, 'connectManualDev']);
+            $adm->delete('/mp/oauth', [MercadoPagoController::class, 'disconnect']);
+            $adm->put('/settings/schedules', [SettingsController::class, 'updateSchedules']);
+            $adm->post('/settings/{kind:logo}', [SettingsController::class, 'uploadImage']);
+            $adm->delete('/settings/{kind:logo}', [SettingsController::class, 'deleteImage']);
+
+            $adm->post('/staff', [StaffController::class, 'store']);
+            $adm->post('/staff/accounts', [StaffController::class, 'createAccount']);
+            $adm->put('/staff/{id:[0-9]+}', [StaffController::class, 'update']);
+            $adm->delete('/staff/{id:[0-9]+}', [StaffController::class, 'destroy']);
+            $adm->put('/staff/{id:[0-9]+}/schedules', [StaffController::class, 'updateSchedules']);
+            $adm->post('/staff/{id:[0-9]+}/avatar', [StaffController::class, 'uploadAvatar']);
+            $adm->delete('/staff/{id:[0-9]+}/avatar', [StaffController::class, 'deleteAvatar']);
+            $adm->post('/staff/{id:[0-9]+}/access', [StaffController::class, 'provisionAccess']);
+            $adm->put('/staff/{id:[0-9]+}/permissions', [StaffController::class, 'updatePermissions']);
+            $adm->patch('/staff/{id:[0-9]+}/access-status', [StaffController::class, 'updateAccessStatus']);
+        })->add(new RoleMiddleware($adminOnlyRoles));
+    })->add(OwnerAuthMiddleware::class);
+};

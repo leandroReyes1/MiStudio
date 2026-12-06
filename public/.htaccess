@@ -1,0 +1,29 @@
+Options -Indexes -MultiViews
+
+# Bloquear archivos ocultos (.env, .git, .htaccess) y archivos de respaldo/configuración sensibles.
+<FilesMatch "(^\.|\.(env|sql|bak|old|orig|log|ini|sh|lock|dist|yml|yaml|md)$)">
+    Require all denied
+</FilesMatch>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Conservar la cabecera Authorization (Bearer JWT).
+    RewriteCond %{HTTP:Authorization} .
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+    # Bloquear intentos de directory traversal o acceso a dotfiles en la URL (excepto /.well-known/ para SSL).
+    RewriteCond %{REQUEST_URI} !^/\.well-known/ [NC]
+    RewriteCond %{REQUEST_URI} (\.\.|/\.) [NC]
+    RewriteRule ^ - [F,L]
+
+    # Solo archivos reales estáticos (js, css, imágenes) se sirven directo.
+    # Cualquier carpeta (/assets/, /uploads/, etc.) o ruta desconocida pasa al front controller (404 limpio, sin exponer estructura).
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteRule ^ index.php [QSA,L]
+</IfModule>
+
+<IfModule mod_headers.c>
+    Header always unset X-Powered-By
+    Header always unset Server
+</IfModule>

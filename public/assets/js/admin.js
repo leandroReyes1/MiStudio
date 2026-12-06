@@ -1,0 +1,2489 @@
+/**
+ * Panel administrativo (SPA ligera con Alpine.js + hash routing).
+ * Secciones: #agenda · #services · #staff · #clients · #settings
+ */
+function admin() {
+    'use strict';
+
+    const STATUS = {
+        pending:     { label: 'Pendiente',  cls: 'bg-amber-100 text-amber-800',     dot: 'bg-amber-400' },
+        confirmed:   { label: 'Confirmada', cls: 'bg-emerald-100 text-emerald-800', dot: 'bg-emerald-500' },
+        in_progress: { label: 'En proceso', cls: 'bg-brand/25 text-brand',          dot: 'bg-brand animate-pulse' },
+        completed:   { label: 'Completada', cls: 'bg-soft text-soft-contrast',      dot: 'bg-brand' },
+        cancelled:   { label: 'Cancelada',  cls: 'bg-rose-100 text-rose-800',       dot: 'bg-rose-500' },
+        no_show:     { label: 'No asistió', cls: 'bg-rose-100 text-rose-800',       dot: 'bg-rose-500' },
+    };
+
+    // Transiciones de estado (En proceso y Completada se aplican automáticamente por horario).
+    const TRANSITIONS = {
+        pending:     ['confirmed', 'cancelled'],
+        confirmed:   ['cancelled'],
+        in_progress: ['completed', 'no_show'],
+        completed:   [],
+        cancelled:   ['confirmed'],
+        no_show:     ['confirmed', 'completed'],
+    };
+
+    const ACTION = {
+        confirmed:   { label: 'Confirmar',  cls: 'ring-emerald-200 text-emerald-700 hover:bg-emerald-50' },
+        completed:   { label: 'Completar',  cls: 'ring-brand/40 text-brand hover:bg-soft' },
+        cancelled:   { label: 'Cancelar',   cls: 'ring-rose-200 text-rose-700 hover:bg-rose-50' },
+        no_show:     { label: 'No asistió', cls: 'ring-rose-200 text-rose-700 hover:bg-rose-50' },
+    };
+
+    const ORDER_STATUS = {
+        pending:   { label: 'Pendiente',          cls: 'bg-amber-100 text-amber-800',     dot: 'bg-amber-400' },
+        ready:     { label: 'Listo para recoger', cls: 'bg-soft text-soft-contrast',      dot: 'bg-brand' },
+        delivered: { label: 'Entregado',          cls: 'bg-emerald-100 text-emerald-800', dot: 'bg-emerald-500' },
+        cancelled: { label: 'Cancelado',          cls: 'bg-rose-100 text-rose-800',       dot: 'bg-rose-500' },
+    };
+
+    const ORDER_TRANSITIONS = {
+        pending:   ['ready', 'delivered', 'cancelled'],
+        ready:     ['delivered', 'cancelled'],
+        delivered: [],
+        cancelled: [],
+    };
+
+    const ORDER_ACTION = {
+        ready:     { label: 'Listo para recoger', cls: 'ring-brand/50 text-brand hover:bg-soft' },
+        delivered: { label: 'Marcar entregado',   cls: 'ring-emerald-200 text-emerald-700 hover:bg-emerald-50' },
+        cancelled: { label: 'Cancelar',           cls: 'ring-rose-200 text-rose-700 hover:bg-rose-50' },
+    };
+
+    const DAYS = [
+        { value: 1, label: 'Lunes' }, { value: 2, label: 'Martes' }, { value: 3, label: 'Miércoles' },
+        { value: 4, label: 'Jueves' }, { value: 5, label: 'Viernes' }, { value: 6, label: 'Sábado' },
+        { value: 0, label: 'Domingo' },
+    ];
+
+    const SECTIONS = ['agenda', 'clients', 'services', 'products', 'orders', 'promotions', 'staff', 'gallery', 'settings', 'closure'];
+
+    const SOCIAL_NETWORKS = [
+        { key: 'instagram_url', label: 'Instagram', placeholder: '@minegocio' },
+        { key: 'facebook_url', label: 'Facebook', placeholder: 'facebook.com/minegocio' },
+        { key: 'tiktok_url', label: 'TikTok', placeholder: '@minegocio' },
+        { key: 'x_url', label: 'X (Twitter)', placeholder: '@minegocio' },
+        { key: 'threads_url', label: 'Threads', placeholder: '@minegocio' },
+    ];
+
+    const CHAT_RETENTION_OPTIONS = [
+        { days: 3,  label: '3 días',  hint: 'Avisos puntuales' },
+        { days: 7,  label: '7 días',  hint: 'Recomendado' },
+        { days: 15, label: '15 días', hint: 'Seguimiento' },
+        { days: 30, label: '30 días', hint: 'Historial amplio' },
+    ];
+
+    const STAFF_PERMISSION_OPTIONS = [
+        { key: 'agenda',     label: 'Agenda y citas',       hint: 'Ver citas del día, agendar y cambiar estados' },
+        { key: 'clients',    label: 'Clientes, chat y voz', hint: 'Directorio, ficha técnica, chat y llamadas' },
+        { key: 'orders',     label: 'Pedidos y caja',       hint: 'Revisar pedidos de productos y entregas' },
+        { key: 'services',   label: 'Servicios',            hint: 'Crear, editar o desactivar servicios' },
+        { key: 'products',   label: 'Productos',            hint: 'Administrar catálogo de productos en venta' },
+        { key: 'promotions', label: 'Promociones',          hint: 'Publicar y gestionar anuncios del portal' },
+        { key: 'gallery',    label: 'Galería de trabajos',  hint: 'Subir, ordenar o quitar fotografías' },
+        { key: 'closure',    label: 'Cierre temporal',      hint: 'Activar o levantar cierres del local' },
+    ];
+
+    const DEFAULT_STAFF_PERMISSIONS = ['agenda', 'clients', 'orders'];
+
+    return {
+        STATUS, TRANSITIONS, ACTION, ORDER_STATUS, ORDER_TRANSITIONS, ORDER_ACTION, DAYS,
+        socialNetworks: SOCIAL_NETWORKS,
+        chatRetentionOptions: CHAT_RETENTION_OPTIONS,
+        staffPermissionOptions: STAFF_PERMISSION_OPTIONS,
+
+        section: 'agenda',
+        sidebarOpen: false,
+        darkMode: Theme.isDark(),
+        toasts: [],
+        booting: true,
+        authUser: null,
+        showPwBanner: false,
+        staffAccess: {
+            mode: 'create',
+            member: null,
+            staff_id: '',
+            name: '',
+            email: '',
+            recovery_email: '',
+            permissions: [...DEFAULT_STAFF_PERMISSIONS],
+            saving: false,
+            tempPassword: null,
+            emailSent: false,
+            loginUrl: null,
+        },
+        account: {
+            tab: 'password',
+            saving: false,
+            error: '',
+            success: '',
+            pw: { currentPassword: '', newPassword: '', confirmPassword: '', showCurrent: false, showNew: false, showConfirm: false },
+            email: { step: 1, newEmail: '', currentPassword: '', sendTo: 'new_email', code: '', pendingEmail: '', sentTo: '', expiresInMinutes: 15, showCurrent: false },
+            recovery: { recoveryEmail: '', currentPassword: '', showCurrent: false },
+        },
+
+        settings: {},
+        services: [],
+        serviceCategories: [],
+        activeServiceCategory: 'ALL',
+        categoryForm: { name: '' },
+        returnToServiceModal: false,
+        staff: [],
+
+        agenda: { date: Fmt.today(), staffId: '', status: '', items: [], summary: {}, loading: false },
+        calendar: {
+            open: false,
+            year: new Date().getFullYear(),
+            month: new Date().getMonth(),
+            monthMarkers: {},
+            loadedKey: '',
+        },
+        calExport: {
+            month: Fmt.today().slice(0, 7),
+            staffId: '',
+            theme: 'dark',
+            loading: false,
+            downloading: false,
+            data: null,
+        },
+        clients: { q: '', page: 1, items: [], meta: {}, loading: false },
+        chatUnreadTotal: 0,
+        chatUnreadByClient: {},
+        chat: { client: null, messages: [], loading: false, draft: '', sending: false, retentionDays: 7, _timer: null },
+        call: { status: 'idle', callId: null, clientId: null, peerName: '', peerSubtitle: '', muted: false, durationSec: 0, minimized: false },
+        callNotifPermission: ('Notification' in window) ? Notification.permission : 'unsupported',
+        _callMgr: null,
+        gallery: { items: [], loading: false, uploading: false, title: '', file: null, preview: null },
+        products: { items: [], loading: false },
+        orders: { q: '', status: '', items: [], summary: {}, loading: false },
+        promotions: { items: [], loading: false, tab: 'upload', uploading: false, title: '', description: '', media_url: '', link_url: '', file: null, preview: null, fileIsVideo: false },
+
+        modal: null,
+        saving: false,
+        uploading: { logo: false, staffAvatar: false, productImage: false },
+        logoFile: null,
+        logoPreview: null,
+        logoRemoved: false,
+        staffAvatarFile: null,
+        staffAvatarPreview: null,
+        staffAvatarRemoved: false,
+        productImageFile: null,
+        productImagePreview: null,
+        productImageRemoved: false,
+        errors: {},
+
+        apptForm: {},
+        apptSlots: [],
+        apptSlotsLoading: false,
+        clientSuggestions: [],
+
+        serviceForm: {},
+        productForm: {},
+        staffForm: {},
+        scheduleForm: { staff: null, use_business_schedule: false, days: [] },
+        clientForm: null,
+        settingsForm: {},
+        settingsOpen: { business: false, schedule: false },
+        businessScheduleDays: [],
+        businessScheduleErrors: {},
+        savingBusinessSchedule: false,
+        closureForm: { mode: 'today', date: '', time: '', reason: '' },
+        savingClosure: false,
+
+        // ============================================================ Arranque
+        async init() {
+            this.readHash();
+            window.addEventListener('hashchange', () => { this.readHash(); this.loadSection(); });
+
+            this.searchClientsDebounced = debounce(() => { this.clients.page = 1; this.loadClients(); }, 300);
+            this.suggestClientsDebounced = debounce((q) => this.suggestClients(q), 300);
+            this.searchOrdersDebounced = debounce(() => this.loadOrders(), 300);
+
+            try {
+                await Promise.all([this.loadSettings(), this.loadServices(), this.loadStaff(), this.loadAuthMe()]);
+                this.readHash();
+                if (this.canAccess('clients')) {
+                    this.loadChatUnread();
+                    this.initCallManager();
+                }
+                if (this.settings.enable_products && this.canAccess('orders')) {
+                    this.loadOrders({ silent: true });
+                }
+                this.loadSection();
+                const params = new URLSearchParams(window.location.search);
+                if (params.get('mp_connected') === '1') {
+                    this.notify('¡Tu cuenta de Mercado Pago quedó conectada correctamente!');
+                    params.delete('mp_connected');
+                    const cleanUrl = window.location.pathname + (params.toString() ? '?' + params.toString() : '') + window.location.hash;
+                    window.history.replaceState({}, '', cleanUrl);
+                } else if (!this.isStaffRole && this.settings && this.settings.has_seen_welcome === false) {
+                    this.modal = 'welcome';
+                }
+                // Refresco automático cada 15s para agenda en vivo y mensajes nuevos de clientes
+                setInterval(() => {
+                    if (document.hidden) return;
+                    if (this.section === 'agenda' && this.canAccess('agenda') && !this.modal) {
+                        this.loadAgenda({ silent: true });
+                    }
+                    if (this.canAccess('clients')) {
+                        this.loadChatUnread();
+                    }
+                }, 15000);
+            } catch (error) {
+                this.notify(error.message, 'error');
+            } finally {
+                this.booting = false;
+            }
+        },
+
+        syncBodyScroll() {
+            const locked = Boolean(this.modal || this.sidebarOpen);
+            document.documentElement.classList.toggle('modal-scroll-lock', locked);
+            document.body.classList.toggle('modal-scroll-lock', locked);
+        },
+
+        get isStaffRole() {
+            return (this.authUser?.role || window.APP?.role || '') === 'staff';
+        },
+
+        get isMpSandbox() {
+            return Boolean(window.APP?.mpIsSandbox);
+        },
+
+        get staffPermissions() {
+            if (!this.isStaffRole) return STAFF_PERMISSION_OPTIONS.map((p) => p.key);
+            const list = Array.isArray(this.authUser?.permissions)
+                ? this.authUser.permissions
+                : (Array.isArray(window.APP?.permissions) ? window.APP.permissions : DEFAULT_STAFF_PERMISSIONS);
+            return list.length ? list : [...DEFAULT_STAFF_PERMISSIONS];
+        },
+
+        canAccess(sectionId) {
+            if (!this.isStaffRole) return true;
+            if (sectionId === 'staff' || sectionId === 'settings') return false;
+            return this.staffPermissions.includes(sectionId);
+        },
+
+        get defaultSection() {
+            return this.navItems[0]?.id || 'agenda';
+        },
+
+        readHash() {
+            const hash = window.location.hash.replace('#', '');
+            const allowedIds = this.navItems.map((i) => i.id);
+            const fallback = allowedIds[0] || (this.isStaffRole ? (this.staffPermissions[0] || 'agenda') : 'agenda');
+            if (SECTIONS.includes(hash) && this.canAccess(hash) && (!allowedIds.length || allowedIds.includes(hash))) {
+                this.section = hash;
+            } else {
+                this.section = fallback;
+            }
+        },
+
+        nav(section) {
+            this.sidebarOpen = false;
+            if (!this.canAccess(section)) {
+                section = this.defaultSection;
+            }
+            if (window.location.hash === `#${section}`) this.loadSection();
+            else window.location.hash = section;
+        },
+
+        toggleTheme() {
+            this.darkMode = Theme.toggle() === 'dark';
+        },
+
+        async loadAuthMe() {
+            try {
+                const res = await fetch((window.APP?.basePath || '') + '/auth/me', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+                if (!res.ok) return;
+                const data = await res.json().catch(() => null);
+                if (data?.user) {
+                    this.authUser = data.user;
+                    this.showPwBanner = Boolean(data.user.recommendPasswordChange) && sessionStorage.getItem('auth_pw_banner_dismissed') !== '1';
+                    if (!this.canAccess(this.section)) {
+                        this.section = this.defaultSection;
+                    }
+                }
+            } catch (_) {
+                // No bloquear el panel si la comprobación no aplica o falla temporalmente
+            }
+        },
+
+        dismissPwBanner() {
+            this.showPwBanner = false;
+            try { sessionStorage.setItem('auth_pw_banner_dismissed', '1'); } catch (_) {}
+        },
+
+        async logoutOwner() {
+            try {
+                await fetch((window.APP?.basePath || '') + '/auth/logout', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    cache: 'no-store',
+                    headers: { Accept: 'application/json' },
+                });
+            } catch (_) {}
+            try {
+                sessionStorage.removeItem('auth_pw_banner_dismissed');
+                localStorage.setItem('mistudio_logout_ts', String(Date.now()));
+            } catch (_) {}
+            const base = window.APP?.basePath || '';
+            const slug = this.settings.slug || window.APP?.tenantSlug || '';
+            const loginUrl = slug ? `${base}/s/${slug}/login` : `${base}/login`;
+            document.documentElement.style.visibility = 'hidden';
+            window.location.replace(loginUrl);
+        },
+
+        async logoutAllDevices() {
+            if (!confirm('¿Cerrar sesión en TODOS tus dispositivos conectados? Tendrás que volver a iniciar sesión.')) return;
+            try {
+                await fetch((window.APP?.basePath || '') + '/auth/logout-all', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    cache: 'no-store',
+                    headers: { Accept: 'application/json' },
+                });
+            } catch (_) {}
+            try {
+                sessionStorage.removeItem('auth_pw_banner_dismissed');
+                localStorage.setItem('mistudio_logout_ts', String(Date.now()));
+            } catch (_) {}
+            const base = window.APP?.basePath || '';
+            const slug = this.settings.slug || window.APP?.tenantSlug || '';
+            const loginUrl = slug ? `${base}/s/${slug}/login` : `${base}/login`;
+            document.documentElement.style.visibility = 'hidden';
+            window.location.replace(loginUrl);
+        },
+
+        openAccountSecurity(tab = 'password') {
+            this.sidebarOpen = false;
+            this.account = {
+                tab,
+                saving: false,
+                error: '',
+                success: '',
+                pw: { currentPassword: '', newPassword: '', confirmPassword: '', showCurrent: false, showNew: false, showConfirm: false },
+                email: { step: 1, newEmail: '', currentPassword: '', sendTo: 'new_email', code: '', pendingEmail: '', sentTo: '', expiresInMinutes: 15, showCurrent: false },
+                recovery: { recoveryEmail: this.authUser?.recoveryEmail || '', currentPassword: '', showCurrent: false },
+            };
+            this.modal = 'account_security';
+            this.loadAuthMe();
+        },
+
+        async submitAccountPassword() {
+            this.account.error = '';
+            this.account.success = '';
+            const p = this.account.pw;
+            if (!p.currentPassword || !p.newPassword || p.newPassword.length < 8) {
+                this.account.error = 'Ingresa tu contraseña actual y una nueva de al menos 8 caracteres.';
+                return;
+            }
+            if (p.newPassword !== p.confirmPassword) {
+                this.account.error = 'Las contraseñas nuevas no coinciden.';
+                return;
+            }
+            this.account.saving = true;
+            try {
+                const res = await fetch((window.APP?.basePath || '') + '/auth/change-password', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    cache: 'no-store',
+                    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+                    body: JSON.stringify({ currentPassword: p.currentPassword, newPassword: p.newPassword }),
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    this.account.error = data.error || data.message || 'No se pudo cambiar la contraseña.';
+                    return;
+                }
+                this.account.pw = { currentPassword: '', newPassword: '', confirmPassword: '', showCurrent: false, showNew: false, showConfirm: false };
+                this.showPwBanner = false;
+                try { sessionStorage.removeItem('auth_pw_banner_dismissed'); } catch (_) {}
+                this.account.success = 'Contraseña actualizada. Tus otras sesiones activas fueron cerradas por seguridad.';
+                this.notify('Contraseña actualizada correctamente.');
+                await this.loadAuthMe();
+            } catch (_) {
+                this.account.error = 'Error de conexión. Intenta de nuevo.';
+            } finally {
+                this.account.saving = false;
+            }
+        },
+
+        async submitRequestEmailChange() {
+            this.account.error = '';
+            this.account.success = '';
+            const em = this.account.email;
+            if (!em.newEmail.trim() || !em.currentPassword) {
+                this.account.error = 'Ingresa el nuevo correo y tu contraseña actual.';
+                return;
+            }
+            this.account.saving = true;
+            try {
+                const res = await fetch((window.APP?.basePath || '') + '/auth/request-email-change', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    cache: 'no-store',
+                    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+                    body: JSON.stringify({
+                        newEmail: em.newEmail.trim(),
+                        currentPassword: em.currentPassword,
+                        sendTo: em.sendTo || 'new_email',
+                    }),
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    this.account.error = data.error || data.message || 'No se pudo enviar el código de verificación.';
+                    return;
+                }
+                em.step = 2;
+                em.code = '';
+                em.pendingEmail = data.pendingEmail || em.newEmail.trim();
+                em.sentTo = data.sentTo || em.pendingEmail;
+                em.expiresInMinutes = Number(data.expiresInMinutes || 15);
+                this.account.success = data.message || `Enviamos un código de 6 dígitos a ${em.sentTo}.`;
+            } catch (_) {
+                this.account.error = 'Error de conexión. Intenta de nuevo.';
+            } finally {
+                this.account.saving = false;
+            }
+        },
+
+        async submitConfirmEmailChange() {
+            this.account.error = '';
+            this.account.success = '';
+            const em = this.account.email;
+            const code = String(em.code || '').replace(/\D+/g, '');
+            if (code.length !== 6) {
+                this.account.error = 'Ingresa el código numérico de 6 dígitos.';
+                return;
+            }
+            this.account.saving = true;
+            try {
+                const res = await fetch((window.APP?.basePath || '') + '/auth/confirm-email-change', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    cache: 'no-store',
+                    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+                    body: JSON.stringify({ code }),
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    if (data.code === 'EMAIL_CODE_EXHAUSTED') {
+                        em.step = 1;
+                        em.code = '';
+                        this.account.error = 'Se agotaron los 3 intentos. Solicita un nuevo código de verificación.';
+                    } else {
+                        this.account.error = data.error || data.message || 'Código inválido o expirado.';
+                    }
+                    return;
+                }
+                em.step = 1;
+                em.newEmail = '';
+                em.currentPassword = '';
+                em.code = '';
+                if (data.user) {
+                    this.authUser = { ...(this.authUser || {}), ...data.user };
+                }
+                this.account.success = data.message || 'Correo electrónico actualizado correctamente.';
+                this.notify('Tu correo principal fue actualizado.');
+                await Promise.all([this.loadAuthMe(), this.loadStaff()]);
+            } catch (_) {
+                this.account.error = 'Error de conexión. Intenta de nuevo.';
+            } finally {
+                this.account.saving = false;
+            }
+        },
+
+        async submitRecoveryEmail() {
+            this.account.error = '';
+            this.account.success = '';
+            const r = this.account.recovery;
+            if (!r.recoveryEmail.trim() || !r.currentPassword) {
+                this.account.error = 'Ingresa el correo de recuperación y tu contraseña actual.';
+                return;
+            }
+            this.account.saving = true;
+            try {
+                const res = await fetch((window.APP?.basePath || '') + '/auth/recovery-email', {
+                    method: 'PATCH',
+                    credentials: 'same-origin',
+                    cache: 'no-store',
+                    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+                    body: JSON.stringify({
+                        recoveryEmail: r.recoveryEmail.trim(),
+                        currentPassword: r.currentPassword,
+                    }),
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    this.account.error = data.error || data.message || 'No se pudo actualizar el correo de recuperación.';
+                    return;
+                }
+                r.currentPassword = '';
+                if (data.user) {
+                    this.authUser = { ...(this.authUser || {}), ...data.user };
+                } else if (this.authUser) {
+                    this.authUser.recoveryEmail = r.recoveryEmail.trim();
+                }
+                this.account.success = data.message || 'Correo de recuperación actualizado correctamente.';
+                this.notify('Correo de recuperación guardado.');
+                await this.loadAuthMe();
+            } catch (_) {
+                this.account.error = 'Error de conexión. Intenta de nuevo.';
+            } finally {
+                this.account.saving = false;
+            }
+        },
+
+        loadSection() {
+            if (!this.canAccess(this.section)) {
+                this.section = this.defaultSection;
+            }
+            if (this.section === 'agenda') this.loadAgenda();
+            if (this.section === 'clients') this.loadClients();
+            if (this.section === 'products') this.loadProducts();
+            if (this.section === 'orders') this.loadOrders();
+            if (this.section === 'promotions') this.loadPromotions();
+            if (this.section === 'gallery') this.loadGallery();
+            if (this.section === 'settings') {
+                this.resetSettingsForm();
+                this.syncBusinessSchedule();
+            }
+            if (this.section === 'closure') {
+                this.initClosureForm();
+            }
+        },
+
+        get staffLabel() { return this.settings.staff_label || 'Especialista'; },
+        get staffLabelPlural() { return Fmt.plural(this.staffLabel); },
+        get activeStaff() { return this.staff.filter((m) => m.is_active); },
+        get activeServices() { return this.services.filter((s) => s.is_active); },
+        get selectedAgendaStaffLabel() {
+            if (!this.agenda.staffId) return 'Todo el equipo';
+            const m = this.staff.find((x) => String(x.id) === String(this.agenda.staffId));
+            return m ? m.name + (m.is_active ? '' : ' (inactivo)') : 'Todo el equipo';
+        },
+        get selectedApptService() {
+            return this.activeServices.find((s) => Number(s.id) === Number(this.apptForm.service_id)) || null;
+        },
+        get selectedApptStaffLabel() {
+            if (!this.apptForm.staff_id) return 'Cualquiera disponible';
+            const m = this.activeStaff.find((x) => String(x.id) === String(this.apptForm.staff_id));
+            return m ? m.name : 'Cualquiera disponible';
+        },
+        get categories() {
+            const set = new Set([
+                ...this.serviceCategories.map((c) => c.name),
+                ...this.services.map((s) => s.category),
+            ].filter(Boolean));
+            return [...set].sort((a, b) => a.localeCompare(b, 'es'));
+        },
+        get filteredServices() {
+            if (this.activeServiceCategory === 'ALL') return this.services;
+            return this.services.filter((s) => s.category === this.activeServiceCategory);
+        },
+        get portalUrl() {
+            const slug = this.settings.slug || window.APP?.tenantSlug || '';
+            if (slug) return `${window.APP.basePath || ''}/s/${slug}`;
+            return (window.APP.basePath || '') + '/' + (window.APP.tenantParam ? `?tenant=${encodeURIComponent(window.APP.tenantParam)}` : '');
+        },
+
+        get publicShareUrl() {
+            const origin = (window.APP?.appUrl || window.location.origin).replace(/\/+$/, '');
+            return origin + this.portalUrl;
+        },
+
+        get publicQrUrl() {
+            return `https://api.qrserver.com/v1/create-qr-code/?size=360x360&margin=12&data=${encodeURIComponent(this.publicShareUrl)}`;
+        },
+
+        copyPublicLink() {
+            const url = this.publicShareUrl;
+            if (navigator.clipboard?.writeText) {
+                navigator.clipboard.writeText(url).then(() => this.notify('Enlace público copiado.')).catch(() => this.notify(url));
+            } else {
+                this.notify(url);
+            }
+        },
+
+        sharePublicLinkWhatsApp() {
+            const text = `¡Hola! Agenda tu cita en línea en ${this.settings.name || 'nuestro estudio'}: ${this.publicShareUrl}`;
+            window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+        },
+
+        openPublicShare() {
+            this.sidebarOpen = false;
+            this.modal = 'public_qr';
+        },
+
+        openPublicQr() {
+            this.openPublicShare();
+        },
+
+        sharePublicPortal() {
+            const url = this.publicShareUrl;
+            const title = this.settings.name || 'MiStudio';
+            const text = `Agenda tu cita en línea en ${title}:`;
+            if (typeof navigator.share === 'function') {
+                navigator.share({ title, text, url }).catch((err) => {
+                    if (err && err.name === 'AbortError') return;
+                    this.copyPublicLink();
+                });
+                return;
+            }
+            this.copyPublicLink();
+            this.notify('Enlace copiado. En HTTPS/móvil se abre la lista de apps para compartir.');
+        },
+
+        async downloadPublicQr() {
+            const filename = `qr-${(this.settings.slug || 'mistudio').replace(/[^a-z0-9-]+/gi, '-')}.png`;
+            try {
+                const res = await fetch(this.publicQrUrl);
+                if (!res.ok) throw new Error('qr');
+                const blob = await res.blob();
+                const objUrl = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = objUrl;
+                a.download = filename;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(() => URL.revokeObjectURL(objUrl), 2500);
+                this.notify('Código QR descargado.');
+            } catch (_) {
+                window.open(this.publicQrUrl, '_blank', 'noopener');
+            }
+        },
+
+        async dismissWelcome() {
+            if (this.modal === 'welcome') this.modal = null;
+            if (this.settings.has_seen_welcome) return;
+            this.settings.has_seen_welcome = true;
+            try {
+                await Api.post('/api/admin/welcome/seen', {});
+            } catch (_) {}
+        },
+
+        async connectMercadoPago() {
+            try {
+                const { data } = await Api.get('/api/admin/mp/oauth/url');
+                if (data?.url) {
+                    window.location.href = data.url;
+                }
+            } catch (error) {
+                this.notify(error.message, 'error');
+            }
+        },
+
+        async disconnectMercadoPago() {
+            if (!confirm('¿Desconectar tu cuenta de Mercado Pago? Dejarás de recibir pagos en línea hasta volver a conectarla.')) return;
+            try {
+                await Api.del('/api/admin/mp/oauth');
+                await this.loadSettings();
+                this.notify('Cuenta de Mercado Pago desconectada.');
+            } catch (error) {
+                this.notify(error.message, 'error');
+            }
+        },
+
+        async toggleDepositEnabled() {
+            const next = !this.settings.deposit_enabled;
+            try {
+                const { data } = await Api.put('/api/admin/settings', { deposit_enabled: next });
+                this.settings = data;
+                this.notify(next ? 'Cobro de anticipo activado para citas en línea.' : 'Anticipo en citas desactivado.');
+            } catch (error) {
+                this.notify(error.message, 'error');
+            }
+        },
+
+        async setDepositPercent(pct) {
+            try {
+                const { data } = await Api.put('/api/admin/settings', { deposit_percent: Number(pct) });
+                this.settings = data;
+                this.notify(`Anticipo actualizado al ${data.deposit_percent}%.`);
+            } catch (error) {
+                this.notify(error.message, 'error');
+            }
+        },
+
+        get navItems() {
+            const items = [
+                { id: 'agenda', label: 'Agenda', icon: 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2Z' },
+            ];
+            if (this.settings.enable_products) {
+                items.push({ id: 'orders', label: 'Pedidos', icon: 'M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2m-6 7h6m-6 4h4' });
+            }
+            items.push(
+                { id: 'clients', label: 'Clientes', icon: 'M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM12 14a7 7 0 0 0-7 7h14a7 7 0 0 0-7-7Z' },
+                { id: 'services', label: 'Servicios', icon: 'M4 6h16M4 12h16M4 18h7' },
+            );
+            if (this.settings.enable_products) {
+                items.push({ id: 'products', label: 'Productos', icon: 'M16 11V7a4 4 0 0 0-8 0v4M5 9h14l1 12H4L5 9Z' });
+            }
+            if (this.settings.enable_promotions) {
+                items.push({ id: 'promotions', label: 'Promociones', icon: 'M11 5.882V19.24a1.76 1.76 0 0 1-3.417.592l-2.147-6.15M18 13a3 3 0 1 0 0-6M5.436 13.683A4.001 4.001 0 0 1 7 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 0 1-1.564-.317Z' });
+            }
+            items.push(
+                { id: 'staff', label: this.staffLabelPlural, icon: 'M17 20h5v-2a3 3 0 0 0-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 0 1 5.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 0 1 9.288 0M15 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z' },
+                { id: 'gallery', label: 'Galería de trabajos', icon: 'M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z' },
+                { id: 'settings', label: 'Configuración', icon: 'M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 0 0-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 0 0-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 0 0-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 0 0-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 0 0 1.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z' },
+                { id: 'closure', label: 'Cerrar', icon: 'M12 15v2m-6 4h12a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2Zm10-10V7a4 4 0 0 0-8 0v4h8Z' },
+            );
+            return items.filter((item) => this.canAccess(item.id));
+        },
+
+        // ============================================================ Acceso de Personal (ID · rol staff + permisos granulares)
+        get staffAccounts() {
+            return this.staff.filter((m) => Boolean(m.auth_user_id));
+        },
+
+        get staffWithoutAccount() {
+            return this.staff.filter((m) => !m.auth_user_id);
+        },
+
+        get selectedStaffAccountTargetLabel() {
+            if (!this.staffAccess.staff_id) return 'Nuevo colaborador (ej. Recepción / Caja)';
+            const m = this.staffWithoutAccount.find((x) => String(x.id) === String(this.staffAccess.staff_id));
+            return m ? m.name : 'Nuevo colaborador (ej. Recepción / Caja)';
+        },
+
+        permLabel(key) {
+            return STAFF_PERMISSION_OPTIONS.find((p) => p.key === key)?.label || key;
+        },
+
+        toggleStaffPerm(key) {
+            const list = Array.isArray(this.staffAccess.permissions) ? [...this.staffAccess.permissions] : [];
+            const idx = list.indexOf(key);
+            if (idx >= 0) list.splice(idx, 1);
+            else list.push(key);
+            this.staffAccess.permissions = list;
+        },
+
+        openCreateStaffAccount() {
+            this.errors = {};
+            this.staffAccess = {
+                mode: 'create',
+                member: null,
+                staff_id: '',
+                name: '',
+                email: '',
+                recovery_email: '',
+                permissions: [...DEFAULT_STAFF_PERMISSIONS],
+                saving: false,
+                tempPassword: null,
+                emailSent: false,
+                loginUrl: null,
+            };
+            this.modal = 'staff_access';
+        },
+
+        openStaffAccess(member) {
+            this.errors = {};
+            this.staffAccess = {
+                mode: 'link',
+                member,
+                staff_id: String(member.id),
+                name: member.name || '',
+                email: member.auth_email || '',
+                recovery_email: '',
+                permissions: Array.isArray(member.auth_permissions) && member.auth_permissions.length
+                    ? [...member.auth_permissions]
+                    : [...DEFAULT_STAFF_PERMISSIONS],
+                saving: false,
+                tempPassword: null,
+                emailSent: false,
+                loginUrl: null,
+            };
+            this.modal = 'staff_access';
+        },
+
+        openEditStaffPermissions(member) {
+            this.errors = {};
+            this.staffAccess = {
+                mode: 'permissions',
+                member,
+                staff_id: String(member.id),
+                name: member.name || '',
+                email: member.auth_email || '',
+                recovery_email: '',
+                permissions: Array.isArray(member.auth_permissions) && member.auth_permissions.length
+                    ? [...member.auth_permissions]
+                    : [...DEFAULT_STAFF_PERMISSIONS],
+                saving: false,
+                tempPassword: null,
+                emailSent: false,
+                loginUrl: null,
+            };
+            this.modal = 'staff_access';
+        },
+
+        async submitStaffAccess() {
+            this.errors = {};
+            const perms = Array.isArray(this.staffAccess.permissions) ? this.staffAccess.permissions : [];
+            if (!perms.length) {
+                this.errors = { permissions: 'Selecciona al menos un módulo permitido.' };
+                this.notify('Selecciona al menos un módulo permitido para el personal.', 'error');
+                return;
+            }
+
+            this.staffAccess.saving = true;
+            try {
+                if (this.staffAccess.mode === 'permissions' && this.staffAccess.member) {
+                    await Api.put(`/api/admin/staff/${this.staffAccess.member.id}/permissions`, { permissions: perms });
+                    await this.loadStaff();
+                    this.closeModal();
+                    this.notify(`Permisos actualizados para ${this.staffAccess.member.name}.`);
+                    return;
+                }
+
+                let data;
+                const recEmail = (this.staffAccess.recovery_email || '').trim();
+                if (this.staffAccess.mode === 'create') {
+                    const payload = {
+                        email: (this.staffAccess.email || '').trim(),
+                        permissions: perms,
+                    };
+                    if (recEmail) payload.recovery_email = recEmail;
+                    if (this.staffAccess.staff_id) {
+                        payload.staff_id = Number(this.staffAccess.staff_id);
+                    } else {
+                        payload.name = (this.staffAccess.name || '').trim();
+                    }
+                    ({ data } = await Api.post('/api/admin/staff/accounts', payload));
+                } else {
+                    const member = this.staffAccess.member;
+                    if (!member) return;
+                    const payload = {
+                        email: (this.staffAccess.email || '').trim(),
+                        permissions: perms,
+                    };
+                    if (recEmail) payload.recovery_email = recEmail;
+                    ({ data } = await Api.post(`/api/admin/staff/${member.id}/access`, payload));
+                }
+
+                await this.loadStaff();
+                this.staffAccess.member = data.staff || this.staffAccess.member;
+                this.staffAccess.tempPassword = data.temporary_password || null;
+                this.staffAccess.emailSent = Boolean(data.email_sent);
+                this.staffAccess.loginUrl = data.login_url || null;
+                const staffName = data.staff?.name || this.staffAccess.name || 'el personal';
+                this.notify(data.email_sent
+                    ? `Cuenta staff creada en ID y credenciales enviadas a ${this.staffAccess.email}.`
+                    : `Cuenta staff creada en ID para ${staffName}.`);
+                if (!this.staffAccess.tempPassword) {
+                    this.closeModal();
+                }
+            } catch (error) {
+                this.handleError(error);
+            } finally {
+                this.staffAccess.saving = false;
+            }
+        },
+
+        async toggleStaffAccess(member) {
+            const next = !member.auth_active;
+            const msg = next
+                ? `¿Reactivar el acceso al panel operativo de ${member.name}?`
+                : `¿Suspender el acceso de ${member.name}? Se cerrarán todas sus sesiones activas al instante.`;
+            if (!confirm(msg)) return;
+            try {
+                await Api.patch(`/api/admin/staff/${member.id}/access-status`, { is_active: next });
+                await this.loadStaff();
+                this.notify(next ? `Acceso reactivado para ${member.name}.` : `Acceso suspendido y sesiones revocadas para ${member.name}.`);
+            } catch (error) {
+                this.notify(error.message, 'error');
+            }
+        },
+
+        // ============================================================ Datos base
+        async loadSettings() {
+            const response = await Api.get('/api/admin/settings');
+            this.settings = response.data;
+        },
+
+        async loadServices() {
+            const [srv, cats] = await Promise.all([
+                Api.get('/api/admin/services'),
+                Api.get('/api/admin/service-categories').catch(() => ({ data: [] })),
+            ]);
+            this.services = srv.data || [];
+            this.serviceCategories = cats.data || [];
+        },
+
+        async loadStaff() {
+            this.staff = (await Api.get('/api/admin/staff')).data;
+        },
+
+        // ============================================================ Agenda
+        async loadAgenda({ silent = false } = {}) {
+            if (!silent) this.agenda.loading = true;
+            try {
+                const response = await Api.get('/api/admin/appointments', {
+                    date: this.agenda.date,
+                    staff_id: this.agenda.staffId,
+                    status: this.agenda.status,
+                });
+                this.agenda.items = response.data;
+                this.agenda.summary = response.meta.summary;
+            } catch (error) {
+                if (!silent) this.notify(error.message, 'error');
+            } finally {
+                if (!silent) this.agenda.loading = false;
+            }
+        },
+
+        availableActions(a) {
+            const list = TRANSITIONS[a.status] || [];
+            if (a.status === 'cancelled') {
+                const endAt = new Date(`${a.appointment_date}T${a.end_time}:00`);
+                if (endAt <= new Date()) return [];
+            }
+            return list;
+        },
+
+        shiftDate(days) {
+            this.agenda.date = Fmt.addDays(this.agenda.date, days);
+            this.syncCalendarMonth(this.agenda.date);
+            this.loadAgenda();
+        },
+
+        goToday() {
+            this.agenda.date = Fmt.today();
+            this.syncCalendarMonth(this.agenda.date);
+            this.loadAgenda();
+        },
+
+        // ------------------------------------------------------------ Mini Calendario de Agenda
+        get calendarMonthLabel() {
+            const d = new Date(this.calendar.year, this.calendar.month, 1);
+            const txt = d.toLocaleDateString('es-MX', { month: 'long', year: 'numeric' });
+            return txt ? txt.charAt(0).toUpperCase() + txt.slice(1) : '';
+        },
+
+        get calendarCells() {
+            const y = this.calendar.year;
+            const m = this.calendar.month;
+            const first = new Date(y, m, 1);
+            const offset = (first.getDay() + 6) % 7; // Lunes = 0 ... Domingo = 6
+            const daysInMonth = new Date(y, m + 1, 0).getDate();
+            const totalCells = offset + daysInMonth > 35 ? 42 : 35;
+            const todayIso = Fmt.today();
+            const selectedIso = this.agenda.date;
+            const markers = this.calendar.monthMarkers || {};
+
+            const cells = [];
+            for (let i = 0; i < totalCells; i++) {
+                const d = new Date(y, m, 1 - offset + i);
+                const iso = Fmt.iso(d);
+                const info = markers[iso];
+                cells.push({
+                    iso,
+                    day: d.getDate(),
+                    inMonth: d.getMonth() === m,
+                    isToday: iso === todayIso,
+                    isSelected: iso === selectedIso,
+                    hasPending: (info?.pending || 0) > 0,
+                    hasConfirmed: (info?.confirmed || 0) > 0,
+                });
+            }
+            return cells;
+        },
+
+        syncCalendarMonth(isoDate) {
+            if (!isoDate) return;
+            const parts = String(isoDate).split('-').map(Number);
+            if (parts.length === 3 && !Number.isNaN(parts[0]) && !Number.isNaN(parts[1])) {
+                this.calendar.year = parts[0];
+                this.calendar.month = parts[1] - 1;
+            }
+        },
+
+        toggleCalendar() {
+            this.calendar.open = !this.calendar.open;
+            if (this.calendar.open) {
+                this.syncCalendarMonth(this.agenda.date);
+                this.loadCalendarMonth();
+            }
+        },
+
+        shiftCalendarMonth(delta) {
+            const d = new Date(this.calendar.year, this.calendar.month + delta, 1);
+            this.calendar.year = d.getFullYear();
+            this.calendar.month = d.getMonth();
+            this.loadCalendarMonth();
+        },
+
+        pickAgendaDate(iso) {
+            this.agenda.date = iso;
+            this.syncCalendarMonth(iso);
+            this.calendar.open = false;
+            this.loadAgenda();
+        },
+
+        async loadCalendarMonth(force = false) {
+            const y = this.calendar.year;
+            const m = this.calendar.month;
+            const key = `${y}-${m}-${this.agenda.staffId || 'all'}`;
+            if (!force && this.calendar.loadedKey === key) return;
+
+            const firstIso = Fmt.iso(new Date(y, m, 1));
+            const lastIso = Fmt.iso(new Date(y, m + 1, 0));
+            try {
+                const response = await Api.get('/api/admin/appointments', {
+                    date: firstIso,
+                    date_to: lastIso,
+                    staff_id: this.agenda.staffId,
+                });
+                const map = {};
+                (response.data || []).forEach((a) => {
+                    const day = a.appointment_date;
+                    if (!map[day]) map[day] = { pending: 0, confirmed: 0 };
+                    if (a.status === 'pending') map[day].pending++;
+                    else if (['confirmed', 'in_progress', 'completed'].includes(a.status)) map[day].confirmed++;
+                });
+                this.calendar.monthMarkers = map;
+                this.calendar.loadedKey = key;
+            } catch (_) {
+                // Mantiene los marcadores previos si falla en segundo plano
+            }
+        },
+
+        async changeStatus(appointment, status) {
+            if (status === 'cancelled' && !confirm(`¿Cancelar la cita de ${appointment.client_name} a las ${appointment.start_time}?`)) return;
+            try {
+                const response = await Api.patch(`/api/admin/appointments/${appointment.id}/status`, { status });
+                Object.assign(appointment, response.data);
+                this.notify(`Cita marcada como "${STATUS[status].label}".`);
+                this.calendar.loadedKey = '';
+                this.loadAgenda();
+            } catch (error) {
+                this.notify(error.message, 'error');
+            }
+        },
+
+        whatsappReminder(a) {
+            return `Hola ${a.client_name.split(' ')[0]}, te recordamos tu cita de ${a.service_name} el ${Fmt.dateLong(a.appointment_date)} a las ${a.start_time} en ${this.settings.name}.`;
+        },
+
+        // ------------------------------------------------------------ Nueva cita manual
+        openAppointment() {
+            this.errors = {};
+            this.apptSlots = [];
+            this.clientSuggestions = [];
+            this.apptForm = {
+                service_id: this.activeServices[0]?.id ?? '',
+                staff_id: this.agenda.staffId || '',
+                date: this.agenda.date,
+                start_time: '',
+                client_name: '',
+                client_phone: '',
+                client_notes: '',
+                status: 'confirmed',
+                ignore_schedule: false,
+            };
+            this.modal = 'appointment';
+            this.loadApptSlots();
+        },
+
+        async loadApptSlots() {
+            const f = this.apptForm;
+            this.apptSlots = [];
+            if (!f.service_id || !f.date) return;
+            this.apptSlotsLoading = true;
+            try {
+                const response = await Api.get('/api/public/availability', { date: f.date, service_id: f.service_id, staff_id: f.staff_id });
+                this.apptSlots = response.data.slots;
+            } catch (_) {
+                this.apptSlots = []; // Fechas pasadas: el admin puede capturar la hora manualmente.
+            } finally {
+                this.apptSlotsLoading = false;
+            }
+        },
+
+        async suggestClients(q) {
+            if (!q || q.trim().length < 2) { this.clientSuggestions = []; return; }
+            try {
+                this.clientSuggestions = (await Api.get('/api/admin/clients', { q, per_page: 5 })).data;
+            } catch (_) {
+                this.clientSuggestions = [];
+            }
+        },
+
+        pickClient(client) {
+            this.apptForm.client_name = client.name;
+            this.apptForm.client_phone = client.phone;
+            this.clientSuggestions = [];
+        },
+
+        async saveAppointment() {
+            this.saving = true;
+            this.errors = {};
+            try {
+                const payload = { ...this.apptForm, staff_id: this.apptForm.staff_id || null };
+                const response = await Api.post('/api/admin/appointments', payload);
+                this.closeModal();
+                this.notify(`Cita agendada con ${response.data.staff_name} a las ${response.data.start_time}.`);
+                this.agenda.date = response.data.appointment_date;
+                this.syncCalendarMonth(this.agenda.date);
+                this.calendar.loadedKey = '';
+                this.loadAgenda();
+            } catch (error) {
+                this.handleError(error);
+            } finally {
+                this.saving = false;
+            }
+        },
+
+        // ============================================================ Categorías y Servicios
+        openCategoryModal(fromService = false) {
+            this.errors = {};
+            this.categoryForm = { name: '' };
+            this.returnToServiceModal = fromService;
+            this.modal = 'category';
+        },
+
+        closeCategoryModal() {
+            this.errors = {};
+            if (this.returnToServiceModal) {
+                this.returnToServiceModal = false;
+                this.modal = 'service';
+            } else {
+                this.closeModal();
+            }
+        },
+
+        async saveCategory() {
+            this.saving = true;
+            this.errors = {};
+            try {
+                const { data } = await Api.post('/api/admin/service-categories', { name: this.categoryForm.name });
+                await this.loadServices();
+                this.categoryForm = { name: '' };
+                if (this.returnToServiceModal) {
+                    this.serviceForm.category = data.name;
+                    this.returnToServiceModal = false;
+                    this.modal = 'service';
+                    this.notify(`Categoría "${data.name}" creada y seleccionada.`);
+                } else {
+                    this.closeModal();
+                    this.notify(`Categoría "${data.name}" creada.`);
+                }
+            } catch (error) {
+                this.handleError(error);
+            } finally {
+                this.saving = false;
+            }
+        },
+
+        async deleteCategory(cat) {
+            if (!confirm(`¿Eliminar la categoría "${cat.name}"?`)) return;
+            try {
+                await Api.del(`/api/admin/service-categories/${cat.id}`);
+                if (this.activeServiceCategory === cat.name) this.activeServiceCategory = 'ALL';
+                await this.loadServices();
+                this.notify('Categoría eliminada.');
+            } catch (error) {
+                this.notify(error.message, 'error');
+            }
+        },
+
+        openService(service = null) {
+            this.errors = {};
+            const defaultCat = this.activeServiceCategory !== 'ALL'
+                ? this.activeServiceCategory
+                : (this.categories[0] || '');
+            this.serviceForm = service
+                ? { ...service }
+                : { id: null, category: defaultCat, name: '', description: '', price: '', duration_minutes: 30, buffer_minutes: 10, is_active: true };
+            this.modal = 'service';
+        },
+
+        async saveService() {
+            this.saving = true;
+            this.errors = {};
+            const f = this.serviceForm;
+            const payload = {
+                category: f.category, name: f.name, description: f.description, price: f.price,
+                duration_minutes: f.duration_minutes, buffer_minutes: f.buffer_minutes, is_active: f.is_active,
+            };
+            try {
+                if (f.id) await Api.put(`/api/admin/services/${f.id}`, payload);
+                else await Api.post('/api/admin/services', payload);
+                await this.loadServices();
+                this.closeModal();
+                this.notify(f.id ? 'Servicio actualizado.' : 'Servicio creado.');
+            } catch (error) {
+                this.handleError(error);
+            } finally {
+                this.saving = false;
+            }
+        },
+
+        async toggleService(service) {
+            try {
+                await Api.put(`/api/admin/services/${service.id}`, { is_active: !service.is_active });
+                await this.loadServices();
+                this.notify(service.is_active ? 'Servicio desactivado.' : 'Servicio activado.');
+            } catch (error) {
+                this.notify(error.message, 'error');
+            }
+        },
+
+        async deleteService(service) {
+            if (!confirm(`¿Eliminar "${service.name}"?`)) return;
+            try {
+                const { data } = await Api.del(`/api/admin/services/${service.id}`);
+                await this.loadServices();
+                this.notify(data.deleted ? 'Servicio eliminado.' : 'Tiene citas registradas: se desactivó para conservar el historial.');
+            } catch (error) {
+                this.notify(error.message, 'error');
+            }
+        },
+
+        // ============================================================ Helpers de horarios
+        buildDaysEditor(sourceSchedules = []) {
+            return DAYS.map((day) => {
+                const s = sourceSchedules?.find((x) => x.day_of_week === day.value);
+                return {
+                    day_of_week: day.value,
+                    label: day.label,
+                    enabled: !!s,
+                    start_time: s?.start_time || '09:00',
+                    end_time: s?.end_time || '18:00',
+                    has_break: !!s?.break_start,
+                    break_start: s?.break_start || '14:00',
+                    break_end: s?.break_end || '15:00',
+                };
+            });
+        },
+
+        serializeDays(days) {
+            const enabled = days.filter((d) => d.enabled);
+            const indexMap = Object.fromEntries(enabled.map((d, i) => [d.day_of_week, i]));
+            const schedules = enabled.map((d) => ({
+                day_of_week: d.day_of_week,
+                start_time: d.start_time,
+                end_time: d.end_time,
+                break_start: d.has_break ? d.break_start : null,
+                break_end: d.has_break ? d.break_end : null,
+            }));
+            return { schedules, indexMap };
+        },
+
+        copyDayToList(daysList, source) {
+            daysList.forEach((d) => {
+                if (d.enabled && d !== source) {
+                    Object.assign(d, {
+                        start_time: source.start_time, end_time: source.end_time,
+                        has_break: source.has_break, break_start: source.break_start, break_end: source.break_end,
+                    });
+                }
+            });
+        },
+
+        dayFieldError(errorsObj, indexMap, dayOfWeek) {
+            const index = indexMap?.[dayOfWeek];
+            if (index === undefined) return '';
+            return Object.entries(errorsObj || {})
+                .filter(([key]) => key.startsWith(`schedules.${index}.`))
+                .map(([, message]) => message)
+                .join(' ');
+        },
+
+        // ============================================================ Equipo
+        clearPendingStaffAvatar() {
+            if (this.staffAvatarPreview) URL.revokeObjectURL(this.staffAvatarPreview);
+            this.staffAvatarFile = null;
+            this.staffAvatarPreview = null;
+            this.staffAvatarRemoved = false;
+        },
+
+        openStaff(member = null) {
+            this.errors = {};
+            this._staffScheduleIndex = {};
+            this.clearPendingStaffAvatar();
+            const useBusiness = member ? !!member.use_business_schedule : true;
+            const sourceSchedules = member?.schedules?.length
+                ? member.schedules
+                : (this.settings.business_schedules || []);
+            const parsedSpecialties = Fmt.list(member?.specialty);
+            this.staffForm = member
+                ? {
+                    ...member,
+                    specialties: parsedSpecialties.length ? parsedSpecialties : [''],
+                    phone: member.phone ? Fmt.phone(member.phone) : '',
+                    instagram_url: member.instagram_url || '',
+                    facebook_url: member.facebook_url || '',
+                    tiktok_url: member.tiktok_url || '',
+                    x_url: member.x_url || '',
+                    threads_url: member.threads_url || '',
+                    use_business_schedule: useBusiness,
+                    days: this.buildDaysEditor(sourceSchedules),
+                }
+                : {
+                    id: null, name: '', specialty: '', specialties: [''], avatar_url: null,
+                    phone: '', instagram_url: '', facebook_url: '', tiktok_url: '', x_url: '', threads_url: '',
+                    commission_rate: 0, is_active: true, use_business_schedule: true,
+                    days: this.buildDaysEditor(sourceSchedules),
+                };
+            this.modal = 'staff';
+        },
+
+        addSpecialty() {
+            if (!Array.isArray(this.staffForm.specialties)) this.staffForm.specialties = [];
+            this.staffForm.specialties.push('');
+        },
+
+        removeSpecialty(index) {
+            this.staffForm.specialties.splice(index, 1);
+            if (!this.staffForm.specialties.length) this.staffForm.specialties.push('');
+        },
+
+        moveSpecialty(index, delta) {
+            const target = index + delta;
+            if (target < 0 || target >= this.staffForm.specialties.length) return;
+            const list = [...this.staffForm.specialties];
+            const [item] = list.splice(index, 1);
+            list.splice(target, 0, item);
+            this.staffForm.specialties = list;
+        },
+
+        onStaffAvatarChange(event) {
+            const file = event.target.files?.[0];
+            event.target.value = '';
+            if (!file) return;
+
+            delete this.errors.file_staff;
+            if (this.staffAvatarPreview) URL.revokeObjectURL(this.staffAvatarPreview);
+            this.staffAvatarFile = file;
+            this.staffAvatarPreview = URL.createObjectURL(file);
+            this.staffAvatarRemoved = false;
+        },
+
+        removeStaffAvatar() {
+            if (this.staffAvatarPreview) URL.revokeObjectURL(this.staffAvatarPreview);
+            this.staffAvatarFile = null;
+            this.staffAvatarPreview = null;
+            this.staffAvatarRemoved = true;
+        },
+
+        async saveStaff() {
+            this.saving = true;
+            this.errors = {};
+            const f = this.staffForm;
+            const cleanSpecialty = (f.specialties || [])
+                .map((s) => String(s || '').trim())
+                .filter(Boolean)
+                .join('\n') || null;
+            const payload = {
+                name: f.name,
+                specialty: cleanSpecialty,
+                avatar_url: this.staffAvatarRemoved ? null : f.avatar_url,
+                phone: f.phone,
+                instagram_url: f.instagram_url,
+                facebook_url: f.facebook_url,
+                tiktok_url: f.tiktok_url,
+                x_url: f.x_url,
+                threads_url: f.threads_url,
+                commission_rate: f.commission_rate,
+                is_active: f.is_active,
+                use_business_schedule: !!f.use_business_schedule,
+            };
+            if (!f.use_business_schedule) {
+                const { schedules, indexMap } = this.serializeDays(f.days || []);
+                this._staffScheduleIndex = indexMap;
+                payload.schedules = schedules;
+            }
+            try {
+                let saved;
+                if (f.id) {
+                    saved = (await Api.put(`/api/admin/staff/${f.id}`, payload)).data;
+                    if (this.staffAvatarRemoved && !this.staffAvatarFile && f.avatar_url) {
+                        await Api.del(`/api/admin/staff/${f.id}/avatar`);
+                    }
+                } else {
+                    saved = (await Api.post('/api/admin/staff', payload)).data;
+                }
+                if (this.staffAvatarFile && saved?.id) {
+                    try {
+                        await Api.upload(`/api/admin/staff/${saved.id}/avatar`, this.staffAvatarFile);
+                    } catch (uploadError) {
+                        const msg = uploadError.details?.file || uploadError.message;
+                        this.errors = { ...this.errors, file_staff: msg };
+                        this.notify(msg, 'error');
+                        await this.loadStaff();
+                        if (!f.id) this.staffForm.id = saved.id;
+                        return;
+                    }
+                }
+                this.clearPendingStaffAvatar();
+                await this.loadStaff();
+                this.closeModal();
+                this.notify(f.id ? 'Datos guardados correctamente.' : `${this.staffLabel} agregado correctamente.`);
+            } catch (error) {
+                this.handleError(error);
+            } finally {
+                this.saving = false;
+            }
+        },
+
+        async deleteStaff(member) {
+            if (!confirm(`¿Eliminar a ${member.name}?`)) return;
+            try {
+                const { data } = await Api.del(`/api/admin/staff/${member.id}`);
+                await this.loadStaff();
+                this.notify(data.deleted ? 'Eliminado del equipo.' : 'Tiene citas registradas: se desactivó para conservar el historial.');
+            } catch (error) {
+                this.notify(error.message, 'error');
+            }
+        },
+
+        scheduleSummary(member) {
+            const list = member.use_business_schedule
+                ? (this.settings.business_schedules || [])
+                : (member.schedules || []);
+            if (!list.length) {
+                return member.use_business_schedule ? 'Horario general (sin configurar)' : 'Sin horario configurado';
+            }
+            const daysText = DAYS.filter((d) => list.some((s) => s.day_of_week === d.value))
+                .map((d) => d.label.slice(0, 3)).join(' · ');
+            return member.use_business_schedule ? `Completo (${daysText})` : daysText;
+        },
+
+        get businessScheduleSummary() {
+            const list = this.settings.business_schedules || [];
+            if (!list.length) return 'Sin horario configurado';
+            return DAYS.filter((d) => list.some((s) => s.day_of_week === d.value))
+                .map((d) => d.label.slice(0, 3)).join(' · ');
+        },
+
+        openSchedule(member) {
+            this.errors = {};
+            this._scheduleIndex = {};
+            const sourceSchedules = member.schedules?.length
+                ? member.schedules
+                : (this.settings.business_schedules || []);
+            this.scheduleForm = {
+                staff: member,
+                use_business_schedule: !!member.use_business_schedule,
+                days: this.buildDaysEditor(sourceSchedules),
+            };
+            this.modal = 'schedule';
+        },
+
+        copyScheduleToAll(source) {
+            this.copyDayToList(this.scheduleForm.days, source);
+        },
+
+        scheduleError(day) {
+            return this.dayFieldError(this.errors, this._scheduleIndex, day.day_of_week);
+        },
+
+        async saveSchedule() {
+            this.saving = true;
+            this.errors = {};
+            const useBusiness = !!this.scheduleForm.use_business_schedule;
+            const body = { use_business_schedule: useBusiness };
+            if (!useBusiness) {
+                const { schedules, indexMap } = this.serializeDays(this.scheduleForm.days);
+                this._scheduleIndex = indexMap;
+                body.schedules = schedules;
+            }
+            try {
+                await Api.put(`/api/admin/staff/${this.scheduleForm.staff.id}/schedules`, body);
+                await this.loadStaff();
+                this.closeModal();
+                this.notify('Horario guardado.');
+            } catch (error) {
+                this.handleError(error);
+            } finally {
+                this.saving = false;
+            }
+        },
+
+        // ============================================================ Exportar calendario de disponibilidad (Historia PNG)
+        get exportMonthLabel() {
+            const parts = String(this.calExport.month || '').split('-').map(Number);
+            if (parts.length !== 2 || !parts[0] || !parts[1]) return '';
+            const name = window.CalendarPoster?.MONTHS?.[parts[1] - 1] || '';
+            return `${name} ${parts[0]}`;
+        },
+
+        get exportStaffLabel() {
+            if (!this.calExport.staffId) return `Todo el equipo`;
+            return this.staff.find((s) => String(s.id) === String(this.calExport.staffId))?.name || 'Todo el equipo';
+        },
+
+        get canShareCalendarFile() {
+            return typeof navigator.share === 'function' && typeof navigator.canShare === 'function';
+        },
+
+        openCalendarExport() {
+            this.calExport.month = (this.agenda.date || Fmt.today()).slice(0, 7);
+            this.calExport.staffId = this.agenda.staffId ? String(this.agenda.staffId) : '';
+            this.calExport.theme = this.darkMode ? 'dark' : 'light';
+            this.modal = 'calendar_export';
+            this.$nextTick(() => this.loadCalendarExport());
+        },
+
+        shiftExportMonth(delta) {
+            const [y, m] = String(this.calExport.month || Fmt.today().slice(0, 7)).split('-').map(Number);
+            const d = new Date(y, (m - 1) + delta, 1);
+            this.calExport.month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+            this.loadCalendarExport();
+        },
+
+        setExportTheme(theme) {
+            this.calExport.theme = theme;
+            this.renderCalendarExport();
+        },
+
+        setExportStaff(staffId) {
+            this.calExport.staffId = staffId ? String(staffId) : '';
+            this.loadCalendarExport();
+        },
+
+        async loadCalendarExport() {
+            this.calExport.loading = true;
+            try {
+                const { data } = await Api.get('/api/admin/agenda/month-availability', {
+                    month: this.calExport.month,
+                    staff_id: this.calExport.staffId || undefined,
+                });
+                this.calExport.data = data;
+                await this.renderCalendarExport();
+            } catch (error) {
+                this.notify(error.message, 'error');
+            } finally {
+                this.calExport.loading = false;
+            }
+        },
+
+        async renderCalendarExport() {
+            await this.$nextTick();
+            const canvas = this.$refs.calendarExportCanvas;
+            if (!canvas || !this.calExport.data || !window.CalendarPoster) return;
+            const staffName = this.calExport.staffId
+                ? (this.staff.find((s) => String(s.id) === String(this.calExport.staffId))?.name || null)
+                : null;
+            await CalendarPoster.render(canvas, {
+                availability: this.calExport.data,
+                settings: this.settings,
+                theme: this.calExport.theme,
+                staffName,
+                basePath: window.APP?.basePath || '',
+            });
+            // Pre-genera el File PNG para que navigator.share() se invoque de forma síncrona dentro del clic
+            const blob = await CalendarPoster.toBlob(canvas);
+            if (blob) {
+                const slug = (this.settings.slug || 'calendario').replace(/[^a-z0-9-]+/gi, '-');
+                this._exportBlob = blob;
+                this._exportFile = new File([blob], `disponibilidad-${slug}-${this.calExport.month}.png`, { type: 'image/png' });
+            } else {
+                this._exportBlob = null;
+                this._exportFile = null;
+            }
+        },
+
+        async downloadCalendarImage() {
+            const canvas = this.$refs.calendarExportCanvas;
+            if (!canvas || !window.CalendarPoster || this.calExport.downloading) return;
+            this.calExport.downloading = true;
+            try {
+                const blob = await CalendarPoster.toBlob(canvas);
+                if (!blob) throw new Error('No se pudo generar la imagen.');
+                const slug = (this.settings.slug || 'calendario').replace(/[^a-z0-9-]+/gi, '-');
+                const filename = `disponibilidad-${slug}-${this.calExport.month}.png`;
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = filename;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 1500);
+                this.notify('Calendario descargado en alta calidad (1080 × 1920).');
+            } catch (error) {
+                this.notify(error.message || 'No se pudo descargar la imagen.', 'error');
+            } finally {
+                this.calExport.downloading = false;
+            }
+        },
+
+        shareCalendarImage() {
+            if (!this._exportFile) {
+                this.notify('Espera un segundo a que termine de generarse la imagen.', 'error');
+                return;
+            }
+
+            if (typeof navigator.share !== 'function') {
+                if (!window.isSecureContext) {
+                    this.notify('El menú de apps del dispositivo requiere HTTPS (en tu dominio con SSL o activando SSL en Laragon abrirá WhatsApp, Instagram, etc.). Usa Descargar por ahora.', 'error');
+                } else {
+                    this.notify('Este navegador no soporta el menú nativo de compartir. Usa Descargar o Copiar.', 'error');
+                }
+                return;
+            }
+
+            const file = this._exportFile;
+            const title = `Disponibilidad ${this.exportMonthLabel} · ${this.settings.name || ''}`;
+            const canFiles = typeof navigator.canShare === 'function' ? navigator.canShare({ files: [file] }) : true;
+            const payload = canFiles
+                ? { files: [file], title }
+                : { title, url: window.location.origin + this.portalUrl };
+
+            // Invocación síncrona dentro del evento de clic para preservar el gesto del usuario en Android/iOS/Windows
+            navigator.share(payload).catch((err) => {
+                if (err?.name === 'AbortError') return;
+                if (canFiles) {
+                    navigator.share({ files: [file] }).catch((err2) => {
+                        if (err2?.name !== 'AbortError') {
+                            this.notify('Tu navegador no permitió compartir el archivo directamente. Usa Descargar o Copiar.', 'error');
+                        }
+                    });
+                } else {
+                    this.notify('No se pudo abrir la ventana de compartir en este navegador.', 'error');
+                }
+            });
+        },
+
+        async copyCalendarImage() {
+            const blob = this._exportBlob || (this.$refs.calendarExportCanvas && window.CalendarPoster ? await CalendarPoster.toBlob(this.$refs.calendarExportCanvas) : null);
+            if (!blob) return;
+            try {
+                if (navigator.clipboard && typeof navigator.clipboard.write === 'function' && typeof ClipboardItem !== 'undefined') {
+                    await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+                    this.notify('Imagen copiada al portapapeles.');
+                    return;
+                }
+                this.notify('Tu navegador requiere HTTPS para copiar imágenes al portapapeles. Usa Descargar.', 'error');
+            } catch (_) {
+                this.notify('No se pudo copiar la imagen en HTTP local. Usa Descargar.', 'error');
+            }
+        },
+
+        // ============================================================ Clientes
+        async loadClients() {
+            this.clients.loading = true;
+            try {
+                const response = await Api.get('/api/admin/clients', { q: this.clients.q, page: this.clients.page, per_page: 20 });
+                this.clients.items = response.data;
+                this.clients.meta = response.meta;
+            } catch (error) {
+                this.notify(error.message, 'error');
+            } finally {
+                this.clients.loading = false;
+            }
+        },
+
+        clientsPage(delta) {
+            this.clients.page = Math.min(Math.max(1, this.clients.page + delta), this.clients.meta.last_page || 1);
+            this.loadClients();
+        },
+
+        async openClient(client) {
+            this.errors = {};
+            try {
+                const { data } = await Api.get(`/api/admin/clients/${client.id}`);
+                this.clientForm = { ...data, phone: Fmt.phone(data.phone) };
+                this.modal = 'client';
+            } catch (error) {
+                this.notify(error.message, 'error');
+            }
+        },
+
+        async saveClient() {
+            this.saving = true;
+            this.errors = {};
+            const f = this.clientForm;
+            try {
+                await Api.put(`/api/admin/clients/${f.id}`, { name: f.name, phone: f.phone, technical_notes: f.technical_notes });
+                this.closeModal();
+                this.notify('Ficha actualizada.');
+                this.loadClients();
+            } catch (error) {
+                this.handleError(error);
+            } finally {
+                this.saving = false;
+            }
+        },
+
+        // ============================================================ Chat directo con clientes
+        async loadChatUnread() {
+            try {
+                const { data } = await Api.get('/api/admin/chat/unread');
+                this.chatUnreadTotal = Number(data?.total || 0);
+                this.chatUnreadByClient = data?.by_client || {};
+                if (this.clients.items.length) {
+                    this.clients.items = this.clients.items.map((c) => ({
+                        ...c,
+                        unread_chat_count: Number(this.chatUnreadByClient[c.id] || 0),
+                    }));
+                }
+            } catch (_) {
+                // Silencioso en polling
+            }
+        },
+
+        stopAdminChatPoll() {
+            if (this.chat._timer) {
+                clearInterval(this.chat._timer);
+                this.chat._timer = null;
+            }
+        },
+
+        scrollAdminChatToBottom() {
+            this.$nextTick(() => {
+                const el = this.$refs.adminChatList;
+                if (el) el.scrollTop = el.scrollHeight;
+            });
+        },
+
+        async openClientChat(client) {
+            this.stopAdminChatPoll();
+            this.errors = {};
+            this.chat.client = {
+                id: client.id,
+                name: client.name,
+                phone: client.phone,
+                email: client.email || null,
+            };
+            this.chat.messages = [];
+            this.chat.draft = '';
+            this.chat.retentionDays = Number(this.settings.chat_retention_days || 7);
+            this.chat.loading = true;
+            this.modal = 'chat';
+
+            try {
+                const { data } = await Api.get(`/api/admin/clients/${client.id}/chat`);
+                if (data?.client) this.chat.client = data.client;
+                this.chat.messages = data?.messages || [];
+                if (data?.retention_days) this.chat.retentionDays = Number(data.retention_days);
+                this.scrollAdminChatToBottom();
+                this.loadChatUnread();
+            } catch (error) {
+                this.notify(error.message, 'error');
+            } finally {
+                this.chat.loading = false;
+            }
+
+            this.chat._timer = setInterval(() => {
+                if (!document.hidden && this.modal === 'chat' && this.chat.client) {
+                    this.refreshAdminChat();
+                }
+            }, 5000);
+        },
+
+        async refreshAdminChat() {
+            const clientId = this.chat.client?.id;
+            if (!clientId) return;
+            try {
+                const prevLastId = this.chat.messages.length ? this.chat.messages[this.chat.messages.length - 1].id : 0;
+                const { data } = await Api.get(`/api/admin/clients/${clientId}/chat`);
+                const msgs = data?.messages || [];
+                this.chat.messages = msgs;
+                const newLastId = msgs.length ? msgs[msgs.length - 1].id : 0;
+                if (newLastId !== prevLastId) {
+                    this.scrollAdminChatToBottom();
+                }
+                this.loadChatUnread();
+            } catch (_) {
+                // Silencioso en refresco
+            }
+        },
+
+        async sendAdminChat() {
+            const clientId = this.chat.client?.id;
+            const text = (this.chat.draft || '').trim();
+            if (!clientId || !text || this.chat.sending) return;
+
+            this.chat.sending = true;
+            try {
+                const { data } = await Api.post(`/api/admin/clients/${clientId}/chat`, { message: text });
+                if (data?.message) {
+                    this.chat.messages = [...this.chat.messages, data.message];
+                }
+                this.chat.draft = '';
+                this.scrollAdminChatToBottom();
+                this.loadChatUnread();
+            } catch (error) {
+                this.notify(error.details?.message || error.message, 'error');
+            } finally {
+                this.chat.sending = false;
+            }
+        },
+
+        formatChatTime(ts) {
+            if (!ts) return '';
+            const d = new Date(String(ts).replace(' ', 'T'));
+            if (Number.isNaN(d.getTime())) return String(ts).slice(11, 16);
+            const now = new Date();
+            const hhmm = d.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', hour12: false });
+            const sameDay = d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+            if (sameDay) return hhmm;
+            const yest = new Date(now);
+            yest.setDate(now.getDate() - 1);
+            const isYest = d.getFullYear() === yest.getFullYear() && d.getMonth() === yest.getMonth() && d.getDate() === yest.getDate();
+            if (isYest) return `Ayer ${hhmm}`;
+            return d.toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }) + ` ${hhmm}`;
+        },
+
+        // ============================================================ Llamadas de voz WebRTC en la app
+        get callDurationText() {
+            return window.CallManager ? CallManager.formatDuration(this.call.durationSec) : '00:00';
+        },
+
+        initCallManager() {
+            if (!window.CallManager || this._callMgr) return;
+            this._callMgr = CallManager.create({
+                role: 'admin',
+                getStudioName: () => this.settings.name || 'MiStudio',
+                getIcon: () => this.settings.logo_url || ((window.APP?.basePath || '') + '/assets/brand/app-icon-192.png'),
+                onState: (next) => { this.call = next; },
+                onNotify: (msg, type = 'success') => this.notify(msg, type),
+            });
+            this._callMgr.startPolling();
+        },
+
+        startClientCall(client) {
+            if (!client || !this._callMgr) return;
+            this._callMgr.startCall({
+                clientId: client.id,
+                peerName: client.name,
+                peerSubtitle: client.phone ? Fmt.phone(client.phone) : '',
+            });
+        },
+
+        answerCall() { this._callMgr?.answerCall(); },
+        rejectCall() { this._callMgr?.rejectCall(); },
+        hangupCall() { this._callMgr?.hangup('ended'); },
+        toggleCallMute() { this._callMgr?.toggleMute(); },
+        setCallMinimized(val) { this._callMgr?.setMinimized(val); },
+
+        async enableCallNotifications() {
+            if (!('Notification' in window)) {
+                this.notify('Tu navegador no soporta notificaciones del sistema.', 'error');
+                return;
+            }
+            try {
+                const perm = await Notification.requestPermission();
+                this.callNotifPermission = perm;
+                if (perm === 'granted') {
+                    this.notify('Alertas de llamadas activadas en este dispositivo.');
+                } else {
+                    this.notify('Permiso de notificaciones denegado en el navegador.', 'error');
+                }
+            } catch (_) {
+                this.notify('No se pudo solicitar el permiso de notificaciones.', 'error');
+            }
+        },
+
+        // ============================================================ Configuración
+        clearPendingLogo() {
+            if (this.logoPreview) URL.revokeObjectURL(this.logoPreview);
+            this.logoFile = null;
+            this.logoPreview = null;
+            this.logoRemoved = false;
+        },
+
+        resetSettingsForm() {
+            this.clearPendingLogo();
+            this.settingsForm = { ...this.settings };
+            this.errors = {};
+        },
+
+        async saveSettings() {
+            this.saving = true;
+            this.errors = {};
+            try {
+                const payload = { ...this.settingsForm };
+                if (this.logoRemoved && !this.logoFile) payload.logo_url = null;
+
+                let { data } = await Api.put('/api/admin/settings', payload);
+
+                if (this.logoRemoved && !this.logoFile && this.settings.logo_url) {
+                    data = (await Api.del('/api/admin/settings/logo')).data;
+                }
+                if (this.logoFile) {
+                    try {
+                        data = (await Api.upload('/api/admin/settings/logo', this.logoFile)).data;
+                    } catch (uploadError) {
+                        const message = uploadError.details?.file || uploadError.message;
+                        this.errors = { ...this.errors, file_logo: message };
+                        this.notify(message, 'error');
+                        return;
+                    }
+                }
+
+                this.clearPendingLogo();
+                this.settings = data;
+                this.settingsForm = { ...data };
+                this.notify('Configuración guardada. Tu portal público ya muestra los cambios.');
+            } catch (error) {
+                this.handleError(error);
+            } finally {
+                this.saving = false;
+            }
+        },
+
+        async toggleModule(key) {
+            const next = !this.settings[key];
+            try {
+                const { data } = await Api.put('/api/admin/settings', { [key]: next });
+                this.settings = data;
+                this.settingsForm[key] = data[key];
+                const label = key === 'enable_products' ? 'Productos' : 'Promociones';
+                this.notify(next ? `Espacio "${label}" habilitado en el menú.` : `Espacio "${label}" desactivado.`);
+            } catch (error) {
+                this.notify(error.message, 'error');
+            }
+        },
+
+        async setAutoConfirm(enabled) {
+            if (Boolean(this.settings.auto_confirm_appointments) === Boolean(enabled)) return;
+            try {
+                const { data } = await Api.put('/api/admin/settings', { auto_confirm_appointments: Boolean(enabled) });
+                this.settings = data;
+                this.settingsForm.auto_confirm_appointments = data.auto_confirm_appointments;
+                this.notify(enabled
+                    ? 'Confirmación automática activada: las citas en horarios libres se confirmarán al instante.'
+                    : 'Confirmación manual activada: confirmarás cada cita desde tu Agenda.');
+            } catch (error) {
+                this.notify(error.message, 'error');
+            }
+        },
+
+        async setChatRetention(days) {
+            const target = Number(days);
+            if (Number(this.settings.chat_retention_days || 7) === target) return;
+            try {
+                const { data } = await Api.put('/api/admin/settings', { chat_retention_days: target });
+                this.settings = data;
+                this.settingsForm.chat_retention_days = data.chat_retention_days;
+                this.chat.retentionDays = Number(data.chat_retention_days || target);
+                this.loadChatUnread();
+                this.notify(`Vigencia del chat actualizada: los mensajes se eliminarán después de ${this.chat.retentionDays} días.`);
+            } catch (error) {
+                this.notify(error.details?.chat_retention_days || error.message, 'error');
+            }
+        },
+
+        // ============================================================ Productos
+        async loadProducts() {
+            this.products.loading = true;
+            try {
+                this.products.items = (await Api.get('/api/admin/products')).data || [];
+            } catch (error) {
+                this.notify(error.message, 'error');
+            } finally {
+                this.products.loading = false;
+            }
+        },
+
+        clearPendingProductImage() {
+            if (this.productImagePreview) URL.revokeObjectURL(this.productImagePreview);
+            this.productImageFile = null;
+            this.productImagePreview = null;
+            this.productImageRemoved = false;
+        },
+
+        openProduct(product = null) {
+            this.errors = {};
+            this.clearPendingProductImage();
+            this.productForm = product
+                ? { ...product }
+                : { id: null, name: '', description: '', price: '', image_url: null, is_active: true };
+            this.modal = 'product';
+        },
+
+        onProductImageChange(event) {
+            const file = event.target.files?.[0];
+            event.target.value = '';
+            if (!file) return;
+
+            delete this.errors.file_product;
+            if (this.productImagePreview) URL.revokeObjectURL(this.productImagePreview);
+            this.productImageFile = file;
+            this.productImagePreview = URL.createObjectURL(file);
+            this.productImageRemoved = false;
+        },
+
+        removeProductImage() {
+            if (this.productImagePreview) URL.revokeObjectURL(this.productImagePreview);
+            this.productImageFile = null;
+            this.productImagePreview = null;
+            this.productImageRemoved = true;
+        },
+
+        async saveProduct() {
+            this.saving = true;
+            this.errors = {};
+            const f = this.productForm;
+            const payload = {
+                name: f.name, description: f.description, price: f.price,
+                image_url: this.productImageRemoved ? null : f.image_url, is_active: f.is_active,
+            };
+            try {
+                let saved;
+                if (f.id) {
+                    saved = (await Api.put(`/api/admin/products/${f.id}`, payload)).data;
+                    if (this.productImageRemoved && !this.productImageFile && f.image_url) {
+                        await Api.del(`/api/admin/products/${f.id}/image`);
+                    }
+                } else {
+                    saved = (await Api.post('/api/admin/products', payload)).data;
+                }
+                if (this.productImageFile && saved?.id) {
+                    try {
+                        await Api.upload(`/api/admin/products/${saved.id}/image`, this.productImageFile);
+                    } catch (uploadErr) {
+                        const msg = uploadErr.details?.file || uploadErr.message;
+                        this.errors = { ...this.errors, file_product: msg };
+                        this.notify(msg, 'error');
+                        await this.loadProducts();
+                        if (!f.id) this.productForm.id = saved.id;
+                        return;
+                    }
+                }
+                this.clearPendingProductImage();
+                await this.loadProducts();
+                this.closeModal();
+                this.notify(f.id ? 'Producto guardado.' : 'Producto agregado.');
+            } catch (error) {
+                this.handleError(error);
+            } finally {
+                this.saving = false;
+            }
+        },
+
+        async toggleProduct(product) {
+            try {
+                await Api.put(`/api/admin/products/${product.id}`, { is_active: !product.is_active });
+                product.is_active = !product.is_active;
+            } catch (error) {
+                this.notify(error.message, 'error');
+            }
+        },
+
+        async deleteProduct(product) {
+            if (!confirm(`¿Eliminar el producto "${product.name}"?`)) return;
+            try {
+                await Api.del(`/api/admin/products/${product.id}`);
+                await this.loadProducts();
+                this.notify('Producto eliminado.');
+            } catch (error) {
+                this.notify(error.message, 'error');
+            }
+        },
+
+        // ============================================================ Pedidos (recoger en sucursal)
+        async loadOrders({ silent = false } = {}) {
+            if (!silent) this.orders.loading = true;
+            try {
+                const response = await Api.get('/api/admin/orders', {
+                    q: this.orders.q,
+                    status: this.orders.status,
+                });
+                this.orders.items = response.data || [];
+                this.orders.summary = response.meta?.summary || {};
+            } catch (error) {
+                if (!silent) this.notify(error.message, 'error');
+            } finally {
+                if (!silent) this.orders.loading = false;
+            }
+        },
+
+        async changeOrderStatus(order, status) {
+            if (status === 'cancelled' && !confirm(`¿Cancelar el pedido ${order.order_code} de ${order.client_name}?`)) return;
+            try {
+                const { data } = await Api.patch(`/api/admin/orders/${order.id}/status`, { status });
+                Object.assign(order, data);
+                this.notify(`Pedido ${order.order_code} marcado como "${ORDER_STATUS[status].label}".`);
+                this.loadOrders({ silent: true });
+            } catch (error) {
+                this.notify(error.message, 'error');
+            }
+        },
+
+        orderWhatsappMessage(order) {
+            const firstName = (order.client_name || '').split(' ')[0];
+            if (order.status === 'ready') {
+                return `Hola ${firstName}, tu pedido ${order.order_code} (${Fmt.money(order.total_amount)}) ya está listo para recoger en ${this.settings.name}.`;
+            }
+            return `Hola ${firstName}, recibimos tu pedido ${order.order_code} (${Fmt.money(order.total_amount)}) en ${this.settings.name}. Te avisaremos cuando esté listo para recoger.`;
+        },
+
+        formatDateTime(mysqlDateTime) {
+            if (!mysqlDateTime) return '';
+            const d = new Date(String(mysqlDateTime).replace(' ', 'T'));
+            if (Number.isNaN(d.getTime())) return mysqlDateTime;
+            return d.toLocaleString('es-MX', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+        },
+
+        // ============================================================ Promociones / Anuncios
+        async loadPromotions() {
+            this.promotions.loading = true;
+            try {
+                this.promotions.items = (await Api.get('/api/admin/promotions')).data || [];
+            } catch (error) {
+                this.notify(error.message, 'error');
+            } finally {
+                this.promotions.loading = false;
+            }
+        },
+
+        onPromotionFileChange(event) {
+            const file = event.target.files?.[0];
+            event.target.value = '';
+            if (!file) return;
+
+            if (this.promotions.preview) URL.revokeObjectURL(this.promotions.preview);
+            this.promotions.file = file;
+            this.promotions.preview = URL.createObjectURL(file);
+            this.promotions.fileIsVideo = String(file.type || '').startsWith('video/');
+        },
+
+        clearPromotionFile() {
+            if (this.promotions.preview) URL.revokeObjectURL(this.promotions.preview);
+            this.promotions.file = null;
+            this.promotions.preview = null;
+            this.promotions.fileIsVideo = false;
+        },
+
+        async submitPromotionUpload() {
+            if (!this.promotions.file) {
+                this.notify('Selecciona primero una foto o video.', 'error');
+                return;
+            }
+            this.promotions.uploading = true;
+            this.errors = {};
+            try {
+                const fd = new FormData();
+                fd.append('file', this.promotions.file);
+                if (this.promotions.title?.trim()) fd.append('title', this.promotions.title.trim());
+                if (this.promotions.description?.trim()) fd.append('description', this.promotions.description.trim());
+                if (this.promotions.link_url?.trim()) fd.append('link_url', this.promotions.link_url.trim());
+                const { data } = await Api.upload('/api/admin/promotions/upload', fd);
+                this.promotions.items.unshift(data);
+                this.promotions.title = '';
+                this.promotions.description = '';
+                this.promotions.link_url = '';
+                this.clearPromotionFile();
+                this.notify('Anuncio promocional guardado y publicado.');
+            } catch (error) {
+                const msg = error.details?.file || error.message;
+                this.notify(msg, 'error');
+            } finally {
+                this.promotions.uploading = false;
+            }
+        },
+
+        async savePromotionLink() {
+            this.promotions.uploading = true;
+            this.errors = {};
+            try {
+                const { data } = await Api.post('/api/admin/promotions', {
+                    title: this.promotions.title,
+                    description: this.promotions.description,
+                    media_url: this.promotions.media_url,
+                    link_url: this.promotions.link_url,
+                });
+                this.promotions.items.unshift(data);
+                this.promotions.title = '';
+                this.promotions.description = '';
+                this.promotions.media_url = '';
+                this.promotions.link_url = '';
+                this.notify('Promoción con enlace publicada.');
+            } catch (error) {
+                this.handleError(error);
+            } finally {
+                this.promotions.uploading = false;
+            }
+        },
+
+        async togglePromotion(promo) {
+            try {
+                await Api.put(`/api/admin/promotions/${promo.id}`, { is_active: !promo.is_active });
+                promo.is_active = !promo.is_active;
+            } catch (error) {
+                this.notify(error.message, 'error');
+            }
+        },
+
+        async deletePromotion(promo) {
+            if (!confirm(`¿Eliminar esta promoción${promo.title ? ' ("' + promo.title + '")' : ''}?`)) return;
+            try {
+                await Api.del(`/api/admin/promotions/${promo.id}`);
+                this.promotions.items = this.promotions.items.filter((p) => p.id !== promo.id);
+                this.notify('Promoción eliminada.');
+            } catch (error) {
+                this.notify(error.message, 'error');
+            }
+        },
+
+        videoEmbed(url) {
+            if (!url) return null;
+            const raw = String(url).trim();
+            const yt = raw.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/);
+            if (yt) {
+                return { src: `https://www.youtube.com/embed/${yt[1]}?rel=0&modestbranding=1`, vertical: /youtube\.com\/shorts\//i.test(raw) };
+            }
+            const tt = raw.match(/tiktok\.com\/(?:@[^/?#]+\/video\/|v\/|embed\/v2\/|player\/v1\/)(\d{10,25})/i);
+            if (tt) {
+                return { src: `https://www.tiktok.com/player/v1/${tt[1]}?controls=1&rel=0&music_info=0&description=0`, vertical: true };
+            }
+            if (/(?:facebook\.com\/(?:reel\/|watch\/?\?v=|[^/?#]+\/videos\/|share\/[rv]\/)|fb\.watch\/)/i.test(raw)) {
+                return {
+                    src: `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(raw)}&show_text=false`,
+                    vertical: /\/reel\/|\/share\/r\//i.test(raw),
+                };
+            }
+            const ig = raw.match(/instagram\.com\/(?:reel|p)\/([A-Za-z0-9_-]+)/i);
+            if (ig) {
+                return { src: `https://www.instagram.com/reel/${ig[1]}/embed/`, vertical: true };
+            }
+            return null;
+        },
+
+        syncBusinessSchedule() {
+            this.businessScheduleErrors = {};
+            this._businessScheduleIndex = {};
+            this.businessScheduleDays = this.buildDaysEditor(this.settings.business_schedules || []);
+        },
+
+        applyDefaultBusinessHours() {
+            this.businessScheduleDays.forEach((d) => {
+                d.enabled = d.day_of_week >= 1 && d.day_of_week <= 6;
+                d.start_time = '09:00';
+                d.end_time = '19:00';
+                d.has_break = false;
+                d.break_start = '14:00';
+                d.break_end = '15:00';
+            });
+        },
+
+        async saveBusinessSchedule() {
+            this.savingBusinessSchedule = true;
+            this.businessScheduleErrors = {};
+            const { schedules, indexMap } = this.serializeDays(this.businessScheduleDays);
+            this._businessScheduleIndex = indexMap;
+            try {
+                const { data } = await Api.put('/api/admin/settings/schedules', { schedules });
+                this.settings = data;
+                this.syncBusinessSchedule();
+                await this.loadStaff();
+                this.notify('Horario general guardado y aplicado a tu equipo de horario completo.');
+            } catch (error) {
+                if (error.status === 422) {
+                    this.businessScheduleErrors = error.details || {};
+                    this.notify('Revisa los horarios marcados.', 'error');
+                } else {
+                    this.notify(error.message, 'error');
+                }
+            } finally {
+                this.savingBusinessSchedule = false;
+            }
+        },
+
+        // ============================================================ Cierre temporal
+        initClosureForm() {
+            this.errors = {};
+            const c = this.settings.closure;
+            if (c?.is_closed && c.date && c.time) {
+                const today = Fmt.today();
+                const tomorrow = Fmt.addDays(today, 1);
+                const mode = c.date === today ? 'today' : (c.date === tomorrow ? 'tomorrow' : 'custom');
+                this.closureForm = { mode, date: c.date, time: c.time, reason: c.reason || '' };
+            } else {
+                this.setClosureMode('today');
+            }
+        },
+
+        setClosureMode(mode) {
+            const today = Fmt.today();
+            const tomorrow = Fmt.addDays(today, 1);
+            const reason = this.closureForm?.reason || '';
+
+            if (mode === 'today') {
+                const now = new Date();
+                const nextHour = Math.min(23, now.getHours() + 2);
+                const time = `${String(nextHour).padStart(2, '0')}:00`;
+                this.closureForm = { mode, date: today, time, reason };
+            } else if (mode === 'tomorrow') {
+                const dow = new Date(`${tomorrow}T00:00:00`).getDay();
+                const sched = (this.settings.business_schedules || []).find((s) => s.day_of_week === dow);
+                this.closureForm = { mode, date: tomorrow, time: sched?.start_time || '09:00', reason };
+            } else {
+                this.closureForm = {
+                    mode: 'custom',
+                    date: this.closureForm?.date || tomorrow,
+                    time: this.closureForm?.time || '09:00',
+                    reason,
+                };
+            }
+        },
+
+        closureLabel(date, time) {
+            if (!date || !time) return '';
+            const today = Fmt.today();
+            const tomorrow = Fmt.addDays(today, 1);
+            if (date === today) return `hoy a las ${time}`;
+            if (date === tomorrow) return `mañana a las ${time}`;
+            return `el ${Fmt.dateLong(date)} a las ${time}`;
+        },
+
+        async saveClosure(isClosed) {
+            this.savingClosure = true;
+            this.errors = {};
+            const payload = isClosed
+                ? { is_closed: true, date: this.closureForm.date, time: this.closureForm.time, reason: this.closureForm.reason }
+                : { is_closed: false };
+            try {
+                const { data } = await Api.put('/api/admin/settings/closure', payload);
+                this.settings = data;
+                this.initClosureForm();
+                this.notify(isClosed
+                    ? `Local cerrado temporalmente. Se reanuda ${this.closureLabel(data.closure.date, data.closure.time)}.`
+                    : 'Local reabierto. Los clientes ya pueden agendar en los horarios normales.');
+            } catch (error) {
+                this.handleError(error);
+            } finally {
+                this.savingClosure = false;
+            }
+        },
+
+        // ------------------------------------------------------------ Logo (selección con vista previa; guarda al presionar "Guardar cambios")
+        onLogoChange(event) {
+            const file = event.target.files?.[0];
+            event.target.value = '';
+            if (!file) return;
+
+            delete this.errors.file_logo;
+            if (this.logoPreview) URL.revokeObjectURL(this.logoPreview);
+            this.logoFile = file;
+            this.logoPreview = URL.createObjectURL(file);
+            this.logoRemoved = false;
+        },
+
+        removeLogoPending() {
+            if (this.logoPreview) URL.revokeObjectURL(this.logoPreview);
+            this.logoFile = null;
+            this.logoPreview = null;
+            this.logoRemoved = true;
+        },
+
+        // ============================================================ Galería de trabajos
+        async loadGallery() {
+            this.gallery.loading = true;
+            try {
+                const { data } = await Api.get('/api/admin/gallery');
+                this.gallery.items = data || [];
+            } catch (error) {
+                this.notify(error.message, 'error');
+            } finally {
+                this.gallery.loading = false;
+            }
+        },
+
+        onGalleryFileChange(event) {
+            const file = event.target.files?.[0];
+            event.target.value = '';
+            if (!file) return;
+
+            if (this.gallery.preview) URL.revokeObjectURL(this.gallery.preview);
+            this.gallery.file = file;
+            this.gallery.preview = URL.createObjectURL(file);
+        },
+
+        clearGalleryDraft() {
+            if (this.gallery.preview) URL.revokeObjectURL(this.gallery.preview);
+            this.gallery.file = null;
+            this.gallery.preview = null;
+            this.gallery.title = '';
+        },
+
+        async submitGalleryPhoto() {
+            if (!this.gallery.file) {
+                this.notify('Selecciona primero una foto.', 'error');
+                return;
+            }
+
+            this.gallery.uploading = true;
+            try {
+                const formData = new FormData();
+                formData.append('file', this.gallery.file);
+                if (this.gallery.title && this.gallery.title.trim()) {
+                    formData.append('title', this.gallery.title.trim());
+                }
+                const { data } = await Api.upload('/api/admin/gallery', formData);
+                this.gallery.items.push(data);
+                this.clearGalleryDraft();
+                this.notify('Foto guardada en la galería de trabajos.');
+            } catch (error) {
+                const message = error.details?.file || error.message;
+                this.notify(message, 'error');
+            } finally {
+                this.gallery.uploading = false;
+            }
+        },
+
+        async deleteGalleryPhoto(item) {
+            if (!confirm(`¿Eliminar la foto "${item.title || 'Trabajo'}" de la galería?`)) return;
+            try {
+                await Api.del(`/api/admin/gallery/${item.id}`);
+                this.gallery.items = this.gallery.items.filter((i) => i.id !== item.id);
+                this.notify('Foto eliminada.');
+            } catch (error) {
+                this.notify(error.message, 'error');
+            }
+        },
+
+        async moveGalleryPhoto(index, direction) {
+            const targetIndex = index + direction;
+            if (targetIndex < 0 || targetIndex >= this.gallery.items.length) return;
+
+            const items = [...this.gallery.items];
+            const [moved] = items.splice(index, 1);
+            items.splice(targetIndex, 0, moved);
+            this.gallery.items = items;
+
+            try {
+                const ids = items.map((i) => i.id);
+                await Api.put('/api/admin/gallery/reorder', { ids });
+            } catch (error) {
+                this.notify(error.message, 'error');
+                this.loadGallery();
+            }
+        },
+
+        // ============================================================ Utilidades UI
+        closeModal() {
+            if (this.modal === 'welcome') {
+                this.dismissWelcome();
+                return;
+            }
+            this.stopAdminChatPoll();
+            this.clearPendingStaffAvatar();
+            this.clearPendingProductImage();
+            this.modal = null;
+            this.errors = {};
+        },
+
+        handleError(error) {
+            if (error.status === 422) {
+                this.errors = error.details || {};
+                this.notify('Revisa los campos marcados.', 'error');
+            } else {
+                this.notify(error.message, 'error');
+            }
+        },
+
+        notify(message, type = 'success') {
+            const id = Date.now() + Math.random();
+            this.toasts.push({ id, message, type });
+            setTimeout(() => { this.toasts = this.toasts.filter((t) => t.id !== id); }, 4500);
+        },
+    };
+}
