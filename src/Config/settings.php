@@ -52,7 +52,15 @@ return [
         // El tenant por defecto SOLO aplica fuera de producción.
         'default_tenant_id'     => ($isDev && $defaultTenant !== '') ? (int) $defaultTenant : null,
         'allow_header_override' => $isDev && $bool('TENANT_HEADER_OVERRIDE'),
-        'reserved_subdomains'   => ['www', 'app', 'api', 'admin', 'mail', 'static'],
+        'reserved_subdomains'   => ['www', 'app', 'api', 'admin', 'mail', 'static', 'control', 'superadmin'],
+    ],
+
+    'superadmin' => [
+        'subdomain' => strtolower(trim((string) $env('SUPERADMIN_SUBDOMAIN', 'control'))),
+        'emails'    => array_values(array_filter(array_map(
+            static fn (string $e): string => strtolower(trim($e)),
+            explode(',', (string) $env('SUPERADMIN_EMAILS', '')),
+        ))),
     ],
 
     'booking' => [

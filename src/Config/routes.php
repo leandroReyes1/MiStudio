@@ -17,6 +17,7 @@ use App\Controllers\AuthController;
 use App\Controllers\MercadoPagoController;
 use App\Controllers\OnboardingController;
 use App\Controllers\PageController;
+use App\Controllers\SuperAdminController;
 use App\Controllers\Portal\BookingController;
 use App\Controllers\Portal\ClientAuthController;
 use App\Controllers\Portal\OrderController as PortalOrderController;
@@ -24,6 +25,7 @@ use App\Controllers\Portal\PortalController;
 use App\Middlewares\OwnerAuthMiddleware;
 use App\Middlewares\RoleMiddleware;
 use App\Middlewares\StaffPermissionMiddleware;
+use App\Middlewares\SuperAdminAuthMiddleware;
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
 use Slim\App;
@@ -45,6 +47,7 @@ return static function (App $app): void {
     $app->get('/mistudio[/]', [PageController::class, 'onboarding']);
     $app->get('/registro[/]', [PageController::class, 'onboarding']);
     $app->get('/suscripcion[/]', [PageController::class, 'onboarding']);
+    $app->get('/control[/]', [PageController::class, 'superadmin']);
     $app->get('/login[/]', [PageController::class, 'login']);
     $app->get('/change-password[/]', [PageController::class, 'changePassword'])->add(OwnerAuthMiddleware::class);
     $app->get('/forgot-password[/]', [PageController::class, 'forgotPassword']);
@@ -92,6 +95,16 @@ return static function (App $app): void {
     $app->get('/api/mp/oauth/callback', [MercadoPagoController::class, 'oauthCallback']);
     $app->post('/api/mp/sync-plans', [MercadoPagoController::class, 'syncPlans']);
     $app->post('/api/mp/webhooks', [MercadoPagoController::class, 'webhook']);
+
+    // Panel privado MiStudio Control (https://control.mistudio.style) — protegido por ID + SUPERADMIN_EMAILS
+    $app->group('/api/superadmin', function (RouteCollectorProxy $group): void {
+        $group->get('/me', [SuperAdminController::class, 'me']);
+        $group->get('/overview', [SuperAdminController::class, 'overview']);
+        $group->get('/subscribers/{id:[0-9]+}', [SuperAdminController::class, 'subscriberDetail']);
+        $group->post('/subscribers', [SuperAdminController::class, 'createSubscriber']);
+        $group->patch('/subscribers/{id:[0-9]+}', [SuperAdminController::class, 'updateSubscription']);
+        $group->post('/plans/sync', [SuperAdminController::class, 'syncPlans']);
+    })->add(SuperAdminAuthMiddleware::class);
 
     // Diagnóstico: confirma que el tenant se resolvió correctamente.
     $app->get('/api/health', function (Request $request, Response $response): Response {

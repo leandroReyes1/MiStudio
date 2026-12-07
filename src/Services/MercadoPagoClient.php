@@ -190,6 +190,12 @@ final class MercadoPagoClient
         return $this->request('GET', '/preapproval/' . rawurlencode($id), null, $this->platformToken());
     }
 
+    /** Cancela una suscripción recurrente activa en Mercado Pago (PUT /preapproval/{id}). @return array<string, mixed> */
+    public function cancelPreapproval(string $id): array
+    {
+        return $this->request('PUT', '/preapproval/' . rawurlencode($id), ['status' => 'cancelled'], $this->platformToken());
+    }
+
     /**
      * Crea un pago (/v1/payments) — usado para SPEI de suscripción o cobros OAuth de cada estética.
      *

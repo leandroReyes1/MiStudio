@@ -64,6 +64,18 @@ final class MercadoPagoService
             throw new AppException('Clave de servicio inválida.', 401, 'INVALID_SERVICE_KEY');
         }
 
+        return $this->syncPlansInternal($input);
+    }
+
+    /**
+     * Sincronización interna ya autenticada por SuperAdminAuthMiddleware.
+     *
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     */
+    public function syncPlansInternal(array $input = []): array
+    {
+
         $activePlans = $this->plans->allActive();
         $forceCreate = !empty($input['force_create']);
         $simulate = $this->isDev && !empty($input['simulate']);

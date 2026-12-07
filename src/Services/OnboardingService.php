@@ -772,6 +772,18 @@ final class OnboardingService
     {
         $this->requireSuperAdminKey($serviceKey);
 
+        return $this->provisionCourtesyInternal($input);
+    }
+
+    /**
+     * Provisión interna de cortesía/alta manual ya autenticada por SuperAdminAuthMiddleware.
+     *
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     */
+    public function provisionCourtesyInternal(array $input): array
+    {
+
         $v = new Validator($input);
         $businessName = $v->string('business_name', required: true, min: 2, max: 120);
         $ownerName = $v->string('owner_name', required: true, min: 2, max: 120);

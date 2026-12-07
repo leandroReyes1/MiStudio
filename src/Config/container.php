@@ -8,6 +8,7 @@ use App\Middlewares\CsrfOriginMiddleware;
 use App\Middlewares\MockTenantMiddleware;
 use App\Middlewares\OwnerAuthMiddleware;
 use App\Middlewares\SecurityHeadersMiddleware;
+use App\Middlewares\SuperAdminAuthMiddleware;
 use App\Repositories\AppointmentRepository;
 use App\Repositories\ClientRepository;
 use App\Repositories\GalleryRepository;
@@ -30,6 +31,7 @@ use App\Services\MercadoPagoService;
 use App\Services\NotificationService;
 use App\Services\OnboardingService;
 use App\Services\StaffService;
+use App\Services\SuperAdminService;
 use App\Services\TenantMediaService;
 use App\Services\TenantSettingsService;
 use App\Support\BookingPolicy;
@@ -125,6 +127,27 @@ return [
     SecurityHeadersMiddleware::class => static fn (ContainerInterface $c): SecurityHeadersMiddleware => new SecurityHeadersMiddleware(
         $c->get(ResponseFactoryInterface::class),
         ($c->get('settings')['app']['env'] ?? 'production') === 'production',
+    ),
+
+    SuperAdminAuthMiddleware::class => static fn (ContainerInterface $c): SuperAdminAuthMiddleware => new SuperAdminAuthMiddleware(
+        $c->get(IdAuthClient::class),
+        $c->get(ResponseFactoryInterface::class),
+        $c->get('settings')['superadmin']['emails'] ?? [],
+        (string) ($c->get('settings')['tenant']['base_domain'] ?? ''),
+        ($c->get('settings')['app']['env'] ?? 'production') === 'production',
+    ),
+
+    SuperAdminService::class => static fn (ContainerInterface $c): SuperAdminService => new SuperAdminService(
+        $c->get(TenantRepository::class),
+        $c->get(PaymentRepository::class),
+        $c->get(SubscriptionPlanRepository::class),
+        $c->get(OnboardingService::class),
+        $c->get(MercadoPagoService::class),
+        $c->get(MercadoPagoClient::class),
+        (string) ($c->get('settings')['app']['url'] ?? ''),
+        (string) ($c->get('settings')['app']['base_path'] ?? ''),
+        (string) ($c->get('settings')['tenant']['base_domain'] ?? ''),
+        (bool) ($c->get('settings')['tenant']['use_subdomains'] ?? false),
     ),
 
     CsrfOriginMiddleware::class => static fn (ContainerInterface $c): CsrfOriginMiddleware => new CsrfOriginMiddleware(
@@ -253,6 +276,8 @@ return [
     MockTenantMiddleware::class => static fn (ContainerInterface $c): MockTenantMiddleware => new MockTenantMiddleware(
         $c->get(TenantRepository::class),
         $c->get(ResponseFactoryInterface::class),
-        $c->get('settings')['tenant'],
+        $c->get('settings')['tenant'] + [
+            'control_subdomain' => $c->get('settings')['superadmin']['subdomain'] ?? 'control',
+        ],
     ),
 ];

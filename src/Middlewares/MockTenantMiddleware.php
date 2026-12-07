@@ -48,14 +48,15 @@ final class MockTenantMiddleware implements MiddlewareInterface
     }
 
     private const PLATFORM_PREFIXES = [
-        '/mistudio', '/registro', '/suscripcion',
+        '/mistudio', '/registro', '/suscripcion', '/control',
         '/login', '/change-password', '/forgot-password', '/reset-password',
-        '/auth', '/api/auth', '/api/onboarding', '/api/mp', '/api/platform', '/api/app-version',
+        '/auth', '/api/auth', '/api/onboarding', '/api/mp', '/api/platform', '/api/superadmin', '/api/app-version',
     ];
 
     public const RESERVED_ROOT_SEGMENTS = [
         'admin', 'api', 'auth', 'assets', 'uploads', 's',
         'login', 'logout', 'registro', 'suscripcion', 'mistudio',
+        'control', 'superadmin',
         'change-password', 'forgot-password', 'reset-password',
         'manifest', 'sw', 'static', 'www', 'app', 'mail',
         'favicon', 'robots', 'sitemap', 'well-known',
@@ -64,6 +65,18 @@ final class MockTenantMiddleware implements MiddlewareInterface
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
     {
         $path = $request->getUri()->getPath();
+        $host = strtolower($request->getUri()->getHost());
+        $baseDomain = strtolower(ltrim((string) ($this->config['base_domain'] ?? ''), '.'));
+        $controlSub = strtolower(trim((string) ($this->config['control_subdomain'] ?? 'control')));
+        $isControlHost = $controlSub !== '' && $baseDomain !== '' && $host === ($controlSub . '.' . $baseDomain);
+
+        if ($isControlHost) {
+            $request = $request->withAttribute('is_control_host', true);
+            if ($path === '/' || $path === '/control' || $path === '/control/' || $path === '/manifest.webmanifest' || str_starts_with($path, '/pwa-icon/')) {
+                return $handler->handle($request);
+            }
+        }
+
         foreach (self::PLATFORM_PREFIXES as $prefix) {
             if ($path === $prefix || str_starts_with($path, $prefix . '/')) {
                 return $handler->handle($request);

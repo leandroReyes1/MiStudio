@@ -36,6 +36,25 @@ final class SubscriptionPlanRepository extends Repository
         return $this->findBySlug(self::DEFAULT_PLAN_SLUG) ?? ($this->allActive()[0] ?? null);
     }
 
+    /** @return array<string, mixed>|null */
+    public function findById(int $id): ?array
+    {
+        $row = $this->fetchOne(
+            'SELECT * FROM subscription_plans WHERE id = :id LIMIT 1',
+            ['id' => $id],
+        );
+
+        return $row === null ? null : $this->hydrate($row);
+    }
+
+    public function updateAmount(int $id, float $amount): void
+    {
+        $this->run(
+            'UPDATE subscription_plans SET transaction_amount = :amount WHERE id = :id',
+            ['amount' => round($amount, 2), 'id' => $id],
+        );
+    }
+
     public function saveMercadoPagoPlan(int $id, string $mpPlanId, ?string $initPoint): void
     {
         $this->run(

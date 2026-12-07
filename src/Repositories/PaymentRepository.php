@@ -53,4 +53,42 @@ final class PaymentRepository extends Repository
             ['status' => $status, 'raw_payload' => $rawPayload, 'mp_id' => $mpPreapprovalId],
         );
     }
+
+    /** Historial de pagos de suscripción de un negocio para MiStudio Control. @return list<array<string, mixed>> */
+    public function listSubscriptionPaymentsByTenant(int $tenantId, int $limit = 30): array
+    {
+        $lim = max(1, min(100, $limit));
+
+        return $this->fetchAll(
+            "SELECT id, tenant_id, kind, reference_id, mp_payment_id, mp_preapproval_id,
+                    payment_method, amount, currency, status, created_at, updated_at
+             FROM payment_transactions
+             WHERE kind = 'subscription'
+               AND (
+                   tenant_id = :tid1
+                   OR reference_id IN (SELECT id FROM onboarding_registrations WHERE tenant_id = :tid2)
+               )
+             ORDER BY id DESC
+             LIMIT {$lim}",
+            ['tid1' => $tenantId, 'tid2' => $tenantId],
+        );
+    }
+
+    /** Totales de ingresos por suscripciones aprobadas (global y mes actual). @return array{total: float, month: float} */
+    public function sumApprovedSubscriptions(): array
+    {
+        $row = $this->fetchOne(
+            "SELECT
+                COALESCE(SUM(amount), 0) AS total_amount,
+                COALESCE(SUM(CASE WHEN YEAR(created_at) = YEAR(NOW()) AND MONTH(created_at) = MONTH(NOW()) THEN amount ELSE 0 END), 0) AS month_amount
+             FROM payment_transactions
+             WHERE kind = 'subscription'
+               AND status IN ('approved', 'authorized')",
+        );
+
+        return [
+            'total' => round((float) ($row['total_amount'] ?? 0), 2),
+            'month' => round((float) ($row['month_amount'] ?? 0), 2),
+        ];
+    }
 }

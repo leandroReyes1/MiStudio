@@ -86,11 +86,102 @@ final class PageController extends Controller
     /** GET / y /s/{slug} */
     public function portal(Request $request, Response $response): Response
     {
-        if ($request->getAttribute('tenant') === null) {
+        if ($request->getAttribute('is_control_host') === true) {
+            return $this->superadmin($request, $response);
+        }
+
+        $tenant = $request->getAttribute('tenant');
+        if ($tenant === null) {
             return $this->onboarding($request, $response);
         }
 
+        $subStatus = (string) ($tenant['subscription_status'] ?? 'active');
+        if (in_array($subStatus, ['suspended', 'cancelled'], true)) {
+            return $this->renderSuspendedStudio($response, $tenant);
+        }
+
         return $this->view->render($response, 'portal/index', $this->shared($request, 'Reserva tu cita', 'portal'));
+    }
+
+    /** GET / en control.mistudio.style (y /control en desarrollo) */
+    public function superadmin(Request $request, Response $response): Response
+    {
+        $basePath = (string) ($this->settings['app']['base_path'] ?? '');
+        $appUrl = (string) ($this->settings['app']['url'] ?? '');
+        $isProd = ($this->settings['app']['env'] ?? 'production') === 'production';
+        $useSubdomains = (bool) ($this->settings['tenant']['use_subdomains'] ?? false);
+        $baseDomain = strtolower(ltrim((string) ($this->settings['tenant']['base_domain'] ?? ''), '.'));
+        $controlSub = strtolower(trim((string) ($this->settings['superadmin']['subdomain'] ?? 'control')));
+
+        if ($isProd && $useSubdomains && $baseDomain !== '' && $controlSub !== '' && $request->getAttribute('is_control_host') !== true) {
+            return $response->withStatus(302)->withHeader('Location', 'https://' . $controlSub . '.' . $baseDomain . '/');
+        }
+
+        return $this->view->render($response, 'superadmin/index', [
+            'title'       => 'Control · MiStudio',
+            'tenant'      => [
+                'name'            => 'MiStudio Control',
+                'slug'            => 'control',
+                'primary_color'   => '#C5A880',
+                'secondary_color' => '#141416',
+                'theme_mode'      => 'dark',
+                'logo_url'        => null,
+            ],
+            'basePath'    => $basePath,
+            'tenantParam' => null,
+            'tenantQuery' => '',
+            'appConfig'   => [
+                'basePath'       => $basePath,
+                'appUrl'         => $appUrl,
+                'tenantParam'    => null,
+                'tenantSlug'     => null,
+                'scope'          => 'superadmin',
+                'currency'       => $this->settings['app']['currency'],
+                'locale'         => 'es-MX',
+                'isProd'         => $isProd,
+                'appVersion'     => AppVersion::current()['version'],
+                'appCommitCount' => AppVersion::current()['commit_count'],
+                'useSubdomains'  => (bool) ($this->settings['tenant']['use_subdomains'] ?? false),
+                'baseDomain'     => (string) ($this->settings['tenant']['base_domain'] ?? ''),
+                'mpIsSandbox'    => str_starts_with((string) ($this->settings['mp']['public_key'] ?? ''), 'TEST-')
+                    || str_starts_with((string) ($this->settings['mp']['access_token'] ?? ''), 'TEST-'),
+            ],
+        ]);
+    }
+
+    /** @param array<string, mixed> $tenant */
+    private function renderSuspendedStudio(Response $response, array $tenant): Response
+    {
+        $studioName = htmlspecialchars((string) ($tenant['name'] ?? 'Este estudio'), ENT_QUOTES, 'UTF-8');
+        $html = <<<HTML
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{$studioName} · Temporalmente inactivo</title>
+  <style>
+    body{margin:0;min-height:100vh;display:grid;place-items:center;background:#111113;color:#F5F5F7;font-family:system-ui,-apple-system,sans-serif;padding:24px;}
+    .card{max-width:440px;width:100%;background:#18181B;border:1px solid rgba(255,255,255,.1);border-radius:24px;padding:32px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.45);}
+    .badge{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;background:rgba(197,168,128,.12);border:1px solid rgba(197,168,128,.3);color:#E2CBA6;font-size:12px;font-weight:600;margin-bottom:16px;}
+    h1{margin:0 0 10px;font-size:22px;line-height:1.25;}
+    p{margin:0;color:#A1A1AA;font-size:14px;line-height:1.6;}
+    a{display:inline-block;margin-top:22px;padding:10px 18px;border-radius:999px;background:#C5A880;color:#111113;font-weight:600;font-size:13px;text-decoration:none;}
+  </style>
+</head>
+<body>
+  <main class="card">
+    <span class="badge">MiStudio</span>
+    <h1>{$studioName} no está disponible en este momento</h1>
+    <p>La suscripción de este estudio se encuentra temporalmente inactiva. Si eres el propietario, contacta a soporte para reactivar tu servicio.</p>
+    <a href="https://mistudio.style">Ir a MiStudio</a>
+  </main>
+</body>
+</html>
+HTML;
+        $response->getBody()->write($html);
+
+        return $response->withStatus(402)->withHeader('Content-Type', 'text/html; charset=utf-8');
     }
 
     /** GET /admin y /s/{slug}/admin */

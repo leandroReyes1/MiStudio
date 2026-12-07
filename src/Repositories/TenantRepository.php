@@ -15,7 +15,7 @@ namespace App\Repositories;
 final class TenantRepository extends Repository
 {
     private const COLUMNS = 'id, name, slug, owner_name, owner_email, owner_phone, external_owner_id, '
-        . 'subscription_status, subscription_plan, subscription_renews_at, is_courtesy, has_seen_welcome, '
+        . 'subscription_status, subscription_plan, subscription_renews_at, subscription_expires_at, is_courtesy, has_seen_welcome, '
         . 'mp_user_id, mp_public_key, mp_connected_at, deposit_enabled, deposit_percent, '
         . 'tagline, staff_label, address, maps_url, primary_color, secondary_color, theme_mode, '
         . 'enable_products, enable_promotions, auto_confirm_appointments, chat_retention_days, logo_url, booking_notice, whatsapp_number, instagram_url, facebook_url, tiktok_url, x_url, threads_url, '
@@ -202,6 +202,93 @@ final class TenantRepository extends Repository
                  deposit_enabled = 0
              WHERE id = :tenant_id',
             ['tenant_id' => $tenantId],
+        );
+    }
+
+    /** Listado completo de estudios con métricas de suscripción para MiStudio Control (SuperAdmin). @return list<array<string, mixed>> */
+    public function allForSuperAdmin(): array
+    {
+        return $this->fetchAll(
+            "SELECT
+                t.id, t.name, t.slug, t.owner_name, t.owner_email, t.owner_phone, t.whatsapp_number,
+                t.external_owner_id, t.subscription_status, t.subscription_plan,
+                t.subscription_renews_at, t.subscription_expires_at, t.is_courtesy,
+                t.mp_user_id, t.mp_connected_at, t.created_at, t.updated_at,
+                (
+                    SELECT o.mp_preapproval_id
+                    FROM onboarding_registrations o
+                    WHERE o.tenant_id = t.id AND o.mp_preapproval_id IS NOT NULL AND o.mp_preapproval_id <> ''
+                    ORDER BY o.id DESC
+                    LIMIT 1
+                ) AS mp_preapproval_id,
+                (
+                    SELECT o.payment_method
+                    FROM onboarding_registrations o
+                    WHERE o.tenant_id = t.id AND o.payment_method IS NOT NULL
+                    ORDER BY o.id DESC
+                    LIMIT 1
+                ) AS last_payment_method,
+                (
+                    SELECT COALESCE(SUM(p.amount), 0)
+                    FROM payment_transactions p
+                    WHERE p.kind = 'subscription'
+                      AND p.status IN ('approved', 'authorized')
+                      AND (
+                          p.tenant_id = t.id
+                          OR p.reference_id IN (SELECT o2.id FROM onboarding_registrations o2 WHERE o2.tenant_id = t.id)
+                      )
+                ) AS total_paid,
+                (
+                    SELECT COUNT(*)
+                    FROM payment_transactions p
+                    WHERE p.kind = 'subscription'
+                      AND (
+                          p.tenant_id = t.id
+                          OR p.reference_id IN (SELECT o3.id FROM onboarding_registrations o3 WHERE o3.tenant_id = t.id)
+                      )
+                ) AS payments_count,
+                (
+                    SELECT COUNT(*)
+                    FROM appointments a
+                    WHERE a.tenant_id = t.id
+                ) AS appointments_count
+             FROM tenants t
+             ORDER BY t.id DESC",
+        );
+    }
+
+    /** Último preapproval_id recurrente de Mercado Pago asociado a un negocio (si pagó con tarjeta). */
+    public function findLatestPreapprovalId(int $tenantId): ?string
+    {
+        $row = $this->fetchOne(
+            "SELECT mp_preapproval_id
+             FROM onboarding_registrations
+             WHERE tenant_id = :tid AND mp_preapproval_id IS NOT NULL AND mp_preapproval_id <> ''
+             ORDER BY id DESC
+             LIMIT 1",
+            ['tid' => $tenantId],
+        );
+        if ($row !== null && !empty($row['mp_preapproval_id'])) {
+            return (string) $row['mp_preapproval_id'];
+        }
+
+        $pay = $this->fetchOne(
+            "SELECT mp_preapproval_id
+             FROM payment_transactions
+             WHERE kind = 'subscription' AND tenant_id = :tid AND mp_preapproval_id IS NOT NULL AND mp_preapproval_id <> ''
+             ORDER BY id DESC
+             LIMIT 1",
+            ['tid' => $tenantId],
+        );
+
+        return ($pay !== null && !empty($pay['mp_preapproval_id'])) ? (string) $pay['mp_preapproval_id'] : null;
+    }
+
+    public function updateIsCourtesy(int $tenantId, bool $isCourtesy): void
+    {
+        $this->run(
+            'UPDATE tenants SET is_courtesy = :is_courtesy WHERE id = :tenant_id',
+            ['is_courtesy' => $isCourtesy ? 1 : 0, 'tenant_id' => $tenantId],
         );
     }
 }
