@@ -246,7 +246,10 @@ final class CallService
             throw new ValidationException([$field => 'Señal SDP inválida.']);
         }
 
-        return $trimmed;
+        // RFC 4566 / WebRTC (Chrome/Safari): toda línea SDP, incluida la última, debe terminar en CRLF (\r\n).
+        $normalized = (string) preg_replace("/\r\n|\r|\n/", "\r\n", $trimmed);
+
+        return $normalized . "\r\n";
     }
 
     /** @return array<string, mixed>|null */

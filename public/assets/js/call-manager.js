@@ -370,6 +370,13 @@ window.CallManager = (() => {
             }
         }
 
+        function normalizeSdp(sdp) {
+            if (typeof sdp !== 'string') return '';
+            const trimmed = sdp.trim();
+            if (!trimmed) return '';
+            return trimmed.replace(/\r\n|\r|\n/g, '\r\n') + '\r\n';
+        }
+
         async function answerCall() {
             if (state.status !== 'incoming' || !currentCall) return;
             unlockAudio();
@@ -381,7 +388,7 @@ window.CallManager = (() => {
                 localStream = await requestMicrophone();
                 pc = buildPeerConnection(localStream, iceServers);
 
-                await pc.setRemoteDescription(new RTCSessionDescription({ type: 'offer', sdp: currentCall.offer_sdp }));
+                await pc.setRemoteDescription(new RTCSessionDescription({ type: 'offer', sdp: normalizeSdp(currentCall.offer_sdp) }));
                 remoteDescSet = true;
 
                 const answer = await pc.createAnswer();
@@ -488,7 +495,7 @@ window.CallManager = (() => {
                 if (state.status === 'calling' && call.status === 'active' && call.answer_sdp && pc) {
                     stopRingtone();
                     if (!remoteDescSet) {
-                        await pc.setRemoteDescription(new RTCSessionDescription({ type: 'answer', sdp: call.answer_sdp }));
+                        await pc.setRemoteDescription(new RTCSessionDescription({ type: 'answer', sdp: normalizeSdp(call.answer_sdp) }));
                         remoteDescSet = true;
                     }
                     await applyRemoteCandidates(call.callee_candidates || []);
