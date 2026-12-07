@@ -363,7 +363,7 @@ function admin() {
             const base = window.APP?.basePath || '';
             const slug = this.settings.slug || window.APP?.tenantSlug || '';
             const onSub = Boolean(window.APP?.useSubdomains && window.APP?.baseDomain && window.location.hostname.toLowerCase().endsWith('.' + window.APP.baseDomain.toLowerCase()));
-            const loginUrl = onSub ? `${base}/login` : (slug ? `${base}/${slug}/login` : `${base}/login`);
+            const loginUrl = onSub ? `${base}/admin/login` : (slug ? `${base}/${slug}/admin/login` : `${base}/admin/login`);
             document.documentElement.style.visibility = 'hidden';
             window.location.replace(loginUrl);
         },
@@ -385,7 +385,7 @@ function admin() {
             const base = window.APP?.basePath || '';
             const slug = this.settings.slug || window.APP?.tenantSlug || '';
             const onSub = Boolean(window.APP?.useSubdomains && window.APP?.baseDomain && window.location.hostname.toLowerCase().endsWith('.' + window.APP.baseDomain.toLowerCase()));
-            const loginUrl = onSub ? `${base}/login` : (slug ? `${base}/${slug}/login` : `${base}/login`);
+            const loginUrl = onSub ? `${base}/admin/login` : (slug ? `${base}/${slug}/admin/login` : `${base}/admin/login`);
             document.documentElement.style.visibility = 'hidden';
             window.location.replace(loginUrl);
         },

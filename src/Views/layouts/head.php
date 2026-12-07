@@ -167,6 +167,14 @@
     .mistudio-logo-shimmer {
         animation: mistudioLogoShimmer 1.35s ease-in-out infinite;
     }
+    #mp-appt-brick, #mp-order-brick {
+        width: 100%;
+        max-width: 100%;
+        box-sizing: border-box;
+    }
+    #mp-appt-brick iframe, #mp-order-brick iframe {
+        max-width: 100% !important;
+    }
 
     /* ================================================================ Modo Claro (Base Editorial) */
     html, body { overflow-x: clip; max-width: 100%; }

@@ -159,10 +159,10 @@
             }
 
             const targetAdmin = nextUrl
-                || data.studio?.admin_url
+                || (data.studio?.admin_url ? (data.studio.admin_url.replace(/\/+$/, '') + '/') : null)
                 || (useSubdomains && studioSlug && baseDomain
-                    ? (`${window.location.protocol}//${studioSlug}.${baseDomain}/admin`)
-                    : (studioSlug ? (base + '/' + studioSlug + '/admin') : (base + '/admin')));
+                    ? (`${window.location.protocol}//${studioSlug}.${baseDomain}/admin/`)
+                    : (studioSlug ? (base + '/' + studioSlug + '/admin/') : (base + '/admin/')));
 
             if (data.mustChangePassword) {
                 const inAdminScope = /\/admin\/login\/?$/.test(window.location.pathname);

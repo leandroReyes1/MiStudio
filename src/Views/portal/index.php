@@ -771,7 +771,7 @@
 
                             <div class="flex items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-600">
                                 <svg class="h-4 w-4 shrink-0 text-brand" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0 1 18 14.158V11a6.002 6.002 0 0 0-4-5.659V5a2 2 0 1 0-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 1 1-6 0v-1m6 0H9"/></svg>
-                                <span x-show="config.deposit_enabled && config.mp_enabled">Este estudio solicita un anticipo del <strong x-text="config.deposit_percent + '%'"></strong> con Mercado Pago para confirmar tu cita automáticamente.</span>
+                                <span x-show="config.deposit_enabled && config.mp_enabled">Este estudio solicita un anticipo del <strong x-text="config.deposit_percent + '%'"></strong> con Mercado Pago (o podrás elegir pagar el monto completo) para confirmar tu cita automáticamente.</span>
                                 <span x-show="!(config.deposit_enabled && config.mp_enabled) && config.auto_confirm_appointments">Confirmación inmediata: tu horario queda reservado y confirmado al instante.</span>
                                 <span x-show="!(config.deposit_enabled && config.mp_enabled) && !config.auto_confirm_appointments">Confirmación por el local: enviaremos tu solicitud y te notificaremos en cuanto quede confirmada.</span>
                             </div>
@@ -784,7 +784,7 @@
                     </div>
 
                     <!-- Paso 5 · Comprobante dinámico (Confirmada / En espera de confirmación) + Notificaciones + PWA -->
-                    <div x-show="step === 5 && receipt" x-transition.opacity class="rounded-3xl border border-slate-200/80 bg-white p-6 sm:p-10 shadow-sm text-center">
+                    <div x-show="step === 5 && receipt" x-transition.opacity class="rounded-3xl border border-slate-200/80 bg-white px-3.5 py-6 sm:p-10 shadow-sm text-center">
                         <!-- Icono según estado real -->
                         <div class="mx-auto grid h-16 w-16 place-items-center rounded-full shadow-inner"
                              :class="['confirmed', 'completed'].includes(receipt?.status) ? 'bg-emerald-100 text-emerald-600' : (receipt?.status === 'in_progress' ? 'bg-soft text-soft-contrast' : (receipt?.status === 'cancelled' ? 'bg-rose-100 text-rose-600' : 'bg-amber-100 text-amber-600'))">
@@ -813,21 +813,73 @@
                             </template>
                         </p>
 
-                        <!-- Cobro de anticipo con Mercado Pago (credenciales OAuth de la estética) -->
-                        <div x-show="receipt?.requires_payment && receipt?.payment_status !== 'paid' && config.mp_enabled"
-                             class="mx-auto mt-6 max-w-lg rounded-3xl border border-brand/40 bg-white p-5 text-left shadow-sm">
-                            <div class="mb-3 flex items-center justify-between gap-2">
-                                <div>
-                                    <p class="text-sm font-extrabold text-slate-900">Pagar anticipo para confirmar</p>
-                                    <p class="text-xs text-slate-500">Pago seguro procesado directamente para <strong x-text="config.name"></strong>.</p>
+                        <!-- Opción voluntaria de pago en línea cuando MP está conectado pero el anticipo no es obligatorio -->
+                        <div x-show="!receipt?.requires_payment && !apptOnlinePayExpanded && receipt?.payment_status !== 'paid' && config.mp_enabled && !['cancelled', 'completed'].includes(receipt?.status)"
+                             class="mx-auto mt-5 max-w-lg rounded-2xl border border-brand/35 bg-soft/45 p-3.5 sm:p-4 text-left">
+                            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                                <div class="min-w-0">
+                                    <p class="text-sm font-extrabold text-slate-900">¿Quieres pagar tu servicio en línea?</p>
+                                    <p class="text-xs text-slate-500">Paga de forma segura con tarjeta vía Mercado Pago (<strong x-text="Fmt.money(receipt?.total_price || 0)"></strong>).</p>
                                 </div>
-                                <span class="text-lg font-extrabold text-brand" x-text="Fmt.money(receipt?.deposit_amount || 0)"></span>
+                                <button type="button" @click="openOptionalApptOnlinePay()"
+                                        class="btn-primary w-full sm:w-auto shrink-0 px-4 py-2.5 text-xs font-bold">
+                                    Pagar en línea
+                                </button>
                             </div>
-                            <p x-show="mpBrickError" class="mb-3 rounded-xl bg-rose-50 p-2.5 text-xs font-semibold text-rose-700" x-text="mpBrickError"></p>
-                            <div id="mp-appt-brick"></div>
                         </div>
 
-                        <div class="relative mx-auto mt-6 max-w-lg overflow-hidden rounded-3xl border border-dashed border-slate-300 bg-soft/40 p-6 text-left text-sm">
+                        <!-- Cobro de anticipo o pago completo con Mercado Pago (100% responsive en cualquier dispositivo) -->
+                        <div x-show="(receipt?.requires_payment || apptOnlinePayExpanded) && receipt?.payment_status !== 'paid' && config.mp_enabled"
+                             class="mx-auto mt-5 w-full max-w-lg overflow-hidden rounded-2xl sm:rounded-3xl border border-brand/40 bg-white p-3.5 sm:p-5 text-left shadow-sm">
+                            <div class="mb-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                                <div class="min-w-0">
+                                    <p class="text-sm font-extrabold text-slate-900"
+                                       x-text="apptPaymentMode === 'full' ? 'Pagar servicio completo' : 'Pagar anticipo para confirmar'"></p>
+                                    <p class="text-xs text-slate-500">Pago seguro procesado directamente para <strong x-text="config.name"></strong>.</p>
+                                </div>
+                                <div class="flex items-baseline sm:flex-col sm:items-end justify-between gap-2 rounded-xl bg-soft/55 px-3 py-1.5 sm:bg-transparent sm:p-0">
+                                    <span class="text-[11px] font-semibold text-slate-500 sm:hidden">Monto a pagar</span>
+                                    <span class="text-lg sm:text-xl font-extrabold text-brand-ink" x-text="Fmt.money(apptPayAmount)"></span>
+                                </div>
+                            </div>
+
+                            <!-- Selector: Anticipo vs Pago completo -->
+                            <div x-show="apptHasDepositChoice" class="mb-3.5 grid grid-cols-2 gap-2">
+                                <button type="button" @click="setApptPaymentMode('deposit')"
+                                        class="rounded-2xl border p-2.5 sm:p-3 text-left transition"
+                                        :class="apptPaymentMode === 'deposit'
+                                            ? 'border-brand bg-soft/75 ring-1 ring-brand/40'
+                                            : 'border-slate-200 bg-slate-50/70 hover:border-slate-300'">
+                                    <div class="flex items-center justify-between gap-1">
+                                        <span class="text-xs font-extrabold text-slate-900">Anticipo</span>
+                                        <span class="rounded-full bg-white px-1.5 py-0.5 text-[10px] font-bold text-brand-ink ring-1 ring-black/5" x-text="(config.deposit_percent || 50) + '%'"></span>
+                                    </div>
+                                    <p class="mt-1 text-sm sm:text-base font-extrabold text-slate-900" x-text="Fmt.money(receipt?.deposit_amount || 0)"></p>
+                                    <p class="mt-0.5 text-[10px] leading-tight text-slate-500">Resta <span class="font-semibold" x-text="Fmt.money(Math.max(0, (receipt?.total_price || 0) - (receipt?.deposit_amount || 0)))"></span> en sucursal</p>
+                                </button>
+                                <button type="button" @click="setApptPaymentMode('full')"
+                                        class="rounded-2xl border p-2.5 sm:p-3 text-left transition"
+                                        :class="apptPaymentMode === 'full'
+                                            ? 'border-brand bg-soft/75 ring-1 ring-brand/40'
+                                            : 'border-slate-200 bg-slate-50/70 hover:border-slate-300'">
+                                    <div class="flex items-center justify-between gap-1">
+                                        <span class="text-xs font-extrabold text-slate-900">Pago completo</span>
+                                        <span class="rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">100%</span>
+                                    </div>
+                                    <p class="mt-1 text-sm sm:text-base font-extrabold text-slate-900" x-text="Fmt.money(receipt?.total_price || 0)"></p>
+                                    <p class="mt-0.5 text-[10px] leading-tight text-slate-500">Sin saldo pendiente en sucursal</p>
+                                </button>
+                            </div>
+
+                            <p x-show="mpBrickError" class="mb-3 rounded-xl bg-rose-50 p-2.5 text-xs font-semibold text-rose-700" x-text="mpBrickError"></p>
+                            <div x-show="mpBrickLoading" class="mb-2 flex items-center justify-center gap-2 rounded-xl bg-slate-50 py-6 text-xs font-medium text-slate-500">
+                                <span class="h-4 w-4 animate-spin rounded-full border-2 border-brand/30 border-t-brand"></span>
+                                <span>Cargando formulario de pago…</span>
+                            </div>
+                            <div id="mp-appt-brick" class="w-full min-w-0 max-w-full overflow-x-hidden"></div>
+                        </div>
+
+                        <div class="relative mx-auto mt-5 max-w-lg overflow-hidden rounded-2xl sm:rounded-3xl border border-dashed border-slate-300 bg-soft/40 p-4 sm:p-6 text-left text-sm">
                             <div class="mb-4 flex items-center justify-between border-b border-black/5 pb-3">
                                 <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Folio de reserva</span>
                                 <span class="font-mono text-lg font-extrabold text-slate-900" x-text="receipt?.code"></span>
@@ -934,8 +986,8 @@
 
     <!-- ============================================================ MODAL: Carrito de compras y Pedido -->
     <div x-show="cartModal" x-transition.opacity class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#121214]/65 p-0 sm:p-4 backdrop-blur-sm" @click.self="closeCart()" @keydown.escape.window="closeCart()">
-        <div class="max-h-[92vh] w-full sm:max-w-lg overflow-hidden rounded-t-3xl sm:rounded-3xl bg-white shadow-2xl flex flex-col">
-            <div class="overflow-y-auto p-6">
+        <div class="max-h-[92dvh] w-full sm:max-w-lg overflow-hidden rounded-t-3xl sm:rounded-3xl bg-white shadow-2xl flex flex-col">
+            <div class="overflow-y-auto px-3.5 py-5 sm:p-6">
                 <!-- Vista A: Carrito + Datos para recoger en sucursal -->
                 <template x-if="!orderReceipt">
                     <div>
@@ -1054,13 +1106,19 @@
                         <h2 class="mt-3 text-2xl font-extrabold text-slate-900">¡Pedido registrado!</h2>
                         <p class="mt-1 text-sm text-slate-500">Presenta este folio en sucursal para recoger tus productos, <strong class="text-slate-800" x-text="orderReceipt.client.name"></strong>.</p>
 
-                        <!-- Pago en línea del pedido con Mercado Pago (si eligió pagar en línea) -->
+                        <!-- Pago en línea del pedido con Mercado Pago (100% responsive) -->
                         <div x-show="orderReceipt.payment_method === 'mercado_pago' && orderReceipt.payment_status !== 'paid' && config.mp_enabled"
-                             class="mt-4 rounded-3xl border border-brand/40 bg-white p-4 text-left shadow-sm">
-                            <p class="text-sm font-extrabold text-slate-900">Completa tu pago en línea</p>
-                            <p class="mb-3 text-xs text-slate-500">Total: <strong x-text="Fmt.money(orderReceipt.total_amount)"></strong></p>
+                             class="mt-4 w-full overflow-hidden rounded-2xl sm:rounded-3xl border border-brand/40 bg-white p-3 sm:p-4 text-left shadow-sm">
+                            <div class="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                                <p class="text-sm font-extrabold text-slate-900">Completa tu pago en línea</p>
+                                <span class="text-base font-extrabold text-brand-ink" x-text="Fmt.money(orderReceipt.total_amount)"></span>
+                            </div>
                             <p x-show="mpBrickError" class="mb-2 rounded-xl bg-rose-50 p-2 text-xs font-semibold text-rose-700" x-text="mpBrickError"></p>
-                            <div id="mp-order-brick"></div>
+                            <div x-show="mpBrickLoading" class="mb-2 flex items-center justify-center gap-2 rounded-xl bg-slate-50 py-5 text-xs font-medium text-slate-500">
+                                <span class="h-4 w-4 animate-spin rounded-full border-2 border-brand/30 border-t-brand"></span>
+                                <span>Cargando formulario de pago…</span>
+                            </div>
+                            <div id="mp-order-brick" class="w-full min-w-0 max-w-full overflow-x-hidden"></div>
                         </div>
 
                         <div class="mt-5 rounded-3xl border border-dashed border-slate-300 bg-soft/45 p-5 text-left text-sm">

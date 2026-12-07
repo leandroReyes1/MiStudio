@@ -267,17 +267,25 @@ final class MercadoPagoService
         $installments = $v->int('installments', min: 1, max: 12) ?? 1;
         $issuerId = $v->string('issuer_id', max: 40);
         $payerEmail = $v->email('payer_email', required: true);
+        $paymentMode = $v->in('payment_mode', ['deposit', 'full']) ?? 'deposit';
         $v->validate();
 
-        $deposit = (float) ($appt['deposit_amount'] ?? 0);
-        $amount = $deposit > 0 ? $deposit : (float) $appt['total_price'];
+        $totalPrice = round((float) ($appt['total_price'] ?? 0), 2);
+        $deposit = round((float) ($appt['deposit_amount'] ?? 0), 2);
+        $isFullPayment = ($paymentMode === 'full') || $deposit <= 0 || $deposit >= $totalPrice;
+        $amount = $isFullPayment ? $totalPrice : $deposit;
         $feePct = $this->mp->marketplaceFeePct();
         $fee = $feePct > 0 ? round($amount * ($feePct / 100), 2) : 0.0;
 
         $payload = [
             'transaction_amount' => $amount,
             'token'              => $token,
-            'description'        => sprintf('Anticipo cita %s · %s', $appt['service_name'] ?? 'Servicio', $creds['name']),
+            'description'        => sprintf(
+                '%s cita %s · %s',
+                $isFullPayment ? 'Pago completo' : 'Anticipo',
+                $appt['service_name'] ?? 'Servicio',
+                $creds['name'],
+            ),
             'installments'       => $installments,
             'payment_method_id'  => $paymentMethodId,
             'external_reference' => "appt:{$tenantId}:{$appointmentId}",
@@ -310,7 +318,7 @@ final class MercadoPagoService
         ]);
 
         if ($mpStatus === 'approved') {
-            $this->confirmPaidAppointment($tenantId, $appointmentId, $mpId);
+            $this->confirmPaidAppointment($tenantId, $appointmentId, $mpId, $amount);
         } else {
             $this->appointments->updatePayment($tenantId, $appointmentId, 'pending', $amount, $mpId !== '' ? $mpId : null);
         }
@@ -320,6 +328,8 @@ final class MercadoPagoService
             'status'         => $mpStatus,
             'status_detail'  => $mpRes['status_detail'] ?? null,
             'amount'         => $amount,
+            'payment_mode'   => $isFullPayment ? 'full' : 'deposit',
+            'is_full_paid'   => $isFullPayment,
             'appointment'    => $this->appointments->find($tenantId, $appointmentId),
         ];
     }
@@ -505,7 +515,8 @@ final class MercadoPagoService
         }
 
         if (preg_match('/^appt:(\d+):(\d+)$/', $externalRef, $m)) {
-            $this->confirmPaidAppointment((int) $m[1], (int) $m[2], $mpPaymentId);
+            $paidAmt = isset($raw['transaction_amount']) ? (float) $raw['transaction_amount'] : null;
+            $this->confirmPaidAppointment((int) $m[1], (int) $m[2], $mpPaymentId, $paidAmt);
 
             return ['received' => true, 'kind' => 'appointment_deposit', 'activated' => true];
         }
@@ -519,13 +530,15 @@ final class MercadoPagoService
         return ['received' => true, 'status' => $status, 'activated' => false];
     }
 
-    private function confirmPaidAppointment(int $tenantId, int $appointmentId, ?string $mpPaymentId): void
+    private function confirmPaidAppointment(int $tenantId, int $appointmentId, ?string $mpPaymentId, ?float $paidAmount = null): void
     {
         $appt = $this->appointments->find($tenantId, $appointmentId);
         if ($appt === null) {
             return;
         }
-        $amount = (float) ($appt['deposit_amount'] > 0 ? $appt['deposit_amount'] : $appt['total_price']);
+        $amount = ($paidAmount !== null && $paidAmount > 0)
+            ? round($paidAmount, 2)
+            : (float) ($appt['deposit_amount'] > 0 ? $appt['deposit_amount'] : $appt['total_price']);
         $this->appointments->updatePayment($tenantId, $appointmentId, 'paid', $amount, $mpPaymentId);
         if ($appt['status'] === 'pending') {
             $this->appointments->updateStatus($tenantId, $appointmentId, 'confirmed');

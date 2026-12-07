@@ -98,6 +98,9 @@ function portal() {
         submitting: false,
         receipt: null,
         mpBrickError: null,
+        mpBrickLoading: false,
+        apptPaymentMode: 'deposit', // 'deposit' | 'full'
+        apptOnlinePayExpanded: false,
         _apptBrick: null,
         _orderBrick: null,
 
@@ -841,10 +844,17 @@ function portal() {
                     this.saveTrackingToken(response.data.tracking_token);
                 }
                 this.step = 5;
+                this.apptOnlinePayExpanded = false;
+                const hasSplitDeposit = Number(this.receipt?.deposit_amount || 0) > 0
+                    && Number(this.receipt?.deposit_amount || 0) < Number(this.receipt?.total_price || 0);
+                this.apptPaymentMode = hasSplitDeposit ? 'deposit' : 'full';
                 if (this.client) this.loadMyAppointments();
                 this.pollNotifications({ silentInitial: false });
                 if (this.receipt?.requires_payment && this.config.mp_enabled) {
-                    this.$nextTick(() => this.mountStudioBrick('appointment', this.receipt.id, Number(this.receipt.deposit_amount), this.receipt.client?.email || this.form.email || this.client?.email || ''));
+                    const initialAmt = this.apptPaymentMode === 'full'
+                        ? Number(this.receipt.total_price || 0)
+                        : Number(this.receipt.deposit_amount || this.receipt.total_price || 0);
+                    this.$nextTick(() => this.mountStudioBrick('appointment', this.receipt.id, initialAmt, this.receipt.client?.email || this.form.email || this.client?.email || ''));
                 }
                 this.$nextTick(() => this.scrollToSection('agendar'));
             } catch (error) {
@@ -1831,6 +1841,53 @@ function portal() {
         toggleCallMute() { this._callMgr?.toggleMute(); },
         setCallMinimized(val) { this._callMgr?.setMinimized(val); },
 
+        get apptHasDepositChoice() {
+            const dep = Number(this.receipt?.deposit_amount || 0);
+            const tot = Number(this.receipt?.total_price || 0);
+            return Boolean(this.receipt?.requires_payment && dep > 0 && tot > dep);
+        },
+
+        get apptPayAmount() {
+            const dep = Number(this.receipt?.deposit_amount || 0);
+            const tot = Number(this.receipt?.total_price || 0);
+            if (this.apptPaymentMode === 'full' || dep <= 0 || dep >= tot) return tot;
+            return dep;
+        },
+
+        get apptRemainingAmount() {
+            const tot = Number(this.receipt?.total_price || 0);
+            return Math.max(0, tot - this.apptPayAmount);
+        },
+
+        setApptPaymentMode(mode) {
+            if (!this.receipt || !this.config.mp_enabled) return;
+            const next = mode === 'full' ? 'full' : 'deposit';
+            if (this.apptPaymentMode === next) return;
+            this.apptPaymentMode = next;
+            this.$nextTick(() => {
+                this.mountStudioBrick(
+                    'appointment',
+                    this.receipt.id,
+                    this.apptPayAmount,
+                    this.receipt.client?.email || this.form.email || this.client?.email || ''
+                );
+            });
+        },
+
+        openOptionalApptOnlinePay() {
+            if (!this.receipt || !this.config.mp_enabled) return;
+            this.apptPaymentMode = 'full';
+            this.apptOnlinePayExpanded = true;
+            this.$nextTick(() => {
+                this.mountStudioBrick(
+                    'appointment',
+                    this.receipt.id,
+                    Number(this.receipt.total_price || 0),
+                    this.receipt.client?.email || this.form.email || this.client?.email || ''
+                );
+            });
+        },
+
         async mountStudioBrick(kind, refId, amount, email) {
             const pk = this.config.mp_public_key;
             if (!pk) return;
@@ -1841,38 +1898,57 @@ function portal() {
             const containerId = kind === 'appointment' ? 'mp-appt-brick' : 'mp-order-brick';
             const el = document.getElementById(containerId);
             if (!el) return;
+
+            const prevKey = kind === 'appointment' ? '_apptBrick' : '_orderBrick';
+            if (this[prevKey]?.unmount) {
+                try { await this[prevKey].unmount(); } catch (_) {}
+                this[prevKey] = null;
+            }
+
             el.innerHTML = '';
             this.mpBrickError = null;
+            this.mpBrickLoading = true;
 
             try {
                 const mp = new window.MercadoPago(pk, { locale: 'es-MX' });
                 const builder = mp.bricks();
-                await builder.create('cardPayment', containerId, {
+                const controller = await builder.create('cardPayment', containerId, {
                     initialization: { amount: Number(amount), payer: { email: email || '' } },
                     customization: { visual: { style: { theme: 'default' } } },
                     callbacks: {
-                        onReady: () => {},
+                        onReady: () => { this.mpBrickLoading = false; },
                         onSubmit: (cardFormData) => new Promise((resolve, reject) => {
                             const endpoint = kind === 'appointment'
                                 ? `/api/public/appointments/${refId}/pay`
                                 : `/api/public/orders/${refId}/pay`;
-                            Api.post(endpoint, {
+                            const body = {
                                 token: cardFormData.token,
                                 payment_method_id: cardFormData.payment_method_id,
                                 issuer_id: cardFormData.issuer_id ? String(cardFormData.issuer_id) : undefined,
                                 installments: Number(cardFormData.installments || 1),
                                 payer_email: cardFormData.payer?.email || email || 'cliente@mistudio.com',
-                            }).then(({ data }) => {
+                            };
+                            if (kind === 'appointment') {
+                                body.payment_mode = this.apptPaymentMode;
+                            }
+                            Api.post(endpoint, body).then(({ data }) => {
                                 resolve();
                                 if (kind === 'appointment' && data.appointment) {
+                                    const isFull = Boolean(data.is_full_paid || this.apptPaymentMode === 'full');
                                     this.receipt = {
                                         ...this.receipt,
                                         status: data.appointment.status,
                                         status_label: data.appointment.status === 'confirmed' ? 'Confirmada' : this.receipt.status_label,
                                         payment_status: data.appointment.payment_status,
+                                        deposit_amount: Number(data.amount || this.apptPayAmount),
                                         requires_payment: data.appointment.payment_status !== 'paid',
                                     };
-                                    this.notify(data.status === 'approved' ? '¡Anticipo aprobado! Tu cita quedó confirmada.' : 'Pago en proceso de validación.');
+                                    this.apptOnlinePayExpanded = false;
+                                    this.notify(
+                                        data.status === 'approved'
+                                            ? (isFull ? '¡Pago completo aprobado! Tu cita quedó confirmada y liquidada.' : '¡Anticipo aprobado! Tu cita quedó confirmada.')
+                                            : 'Pago en proceso de validación.'
+                                    );
                                 } else if (kind === 'order' && data.order) {
                                     this.orderReceipt = {
                                         ...this.orderReceipt,
@@ -1887,11 +1963,14 @@ function portal() {
                             });
                         }),
                         onError: (err) => {
+                            this.mpBrickLoading = false;
                             this.mpBrickError = err?.message || 'Revisa los datos de tu tarjeta.';
                         },
                     },
                 });
+                this[prevKey] = controller;
             } catch (error) {
+                this.mpBrickLoading = false;
                 this.mpBrickError = error?.message || 'No se pudo cargar Mercado Pago.';
             }
         },

@@ -262,9 +262,9 @@ final class PageController extends Controller
         if (is_array($tenant) && !empty($tenant['slug'])) {
             $slug = (string) $tenant['slug'];
             if ($onTenantSubdomain) {
-                $startUrl = $isAdminPwa ? "{$prefix}/admin" : ($prefix !== '' ? "{$prefix}/" : '/');
+                $startUrl = $isAdminPwa ? "{$prefix}/admin/" : ($prefix !== '' ? "{$prefix}/" : '/');
             } else {
-                $startUrl = $isAdminPwa ? "{$prefix}/{$slug}/admin" : "{$prefix}/{$slug}";
+                $startUrl = $isAdminPwa ? "{$prefix}/{$slug}/admin/" : "{$prefix}/{$slug}/";
             }
             $scope = $startUrl;
             $rawName = (string) $tenant['name'];
