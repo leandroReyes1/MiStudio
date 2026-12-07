@@ -125,6 +125,7 @@ function portal() {
         installGuideModal: false,
         installBannerOpen: false,
         notifPromptDismissed: false,
+        firstLaunchPermsModal: false,
         appUpdateCount: 0,
         applyingUpdate: false,
         _lastChatUnread: null,
@@ -1241,6 +1242,15 @@ function portal() {
                         this.installBannerOpen = true;
                     }
                 }, 900);
+            } else {
+                // Al abrir la app instalada por primera vez, mostrar modal de permisos de notificaciones y llamadas
+                let alreadyPrompted = false;
+                try { alreadyPrompted = localStorage.getItem(this._storageKey('mistudio_first_perms_prompted_portal')) === '1'; } catch (_) {}
+                if (!alreadyPrompted && window.isSecureContext && 'Notification' in window && Notification.permission === 'default') {
+                    setTimeout(() => {
+                        this.firstLaunchPermsModal = true;
+                    }, 450);
+                }
             }
 
             if (window.AppUpdater) {
@@ -1265,6 +1275,17 @@ function portal() {
 
         dismissNotifPrompt() {
             this.notifPromptDismissed = true;
+        },
+
+        dismissFirstLaunchPerms() {
+            this.firstLaunchPermsModal = false;
+            try { localStorage.setItem(this._storageKey('mistudio_first_perms_prompted_portal'), '1'); } catch (_) {}
+        },
+
+        async acceptFirstLaunchPerms() {
+            this.firstLaunchPermsModal = false;
+            try { localStorage.setItem(this._storageKey('mistudio_first_perms_prompted_portal'), '1'); } catch (_) {}
+            await this.enableDeviceNotifications(true);
         },
 
         async applyAppUpdate() {

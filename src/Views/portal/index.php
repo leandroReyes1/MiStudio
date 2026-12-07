@@ -2154,7 +2154,7 @@
     </div>
 
     <!-- ============================================================ Banner flotante: Permisos de Notificaciones y Llamadas -->
-    <div x-show="notifPermission === 'default' && !notifPromptDismissed && (!installBannerOpen || isStandalone) && !loading && !fatalError && !chatModal && !cartModal && !mobileMenuOpen && !authModal && !profileModal && !notifModal && !installGuideModal && !legalModal && !activePhoto"
+    <div x-show="notifPermission === 'default' && !notifPromptDismissed && !firstLaunchPermsModal && (!installBannerOpen || isStandalone) && !loading && !fatalError && !chatModal && !cartModal && !mobileMenuOpen && !authModal && !profileModal && !notifModal && !installGuideModal && !legalModal && !activePhoto"
          x-transition:enter="transition ease-out duration-300"
          x-transition:enter-start="opacity-0 translate-y-4"
          x-transition:enter-end="opacity-100 translate-y-0"
@@ -2250,6 +2250,46 @@
                         class="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl bg-[#C86D6D] px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#B45A5A] active:scale-95 transition">
                     <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M16 8l2-2m0 0 2-2m-2 2-2-2m2 2 2 2M5 3a2 2 0 0 0-2 2v1c0 8.284 6.716 15 15 15h1a2 2 0 0 0 2-2v-3.28a1 1 0 0 0-.684-.948l-4.493-1.498a1 1 0 0 0-1.21.502l-1.13 2.257a11.042 11.042 0 0 1-5.516-5.517l2.257-1.128a1 1 0 0 0 .502-1.21L9.228 3.683A1 1 0 0 0 8.279 3H5Z"/></svg>
                     Colgar
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================================ Modal inicial al abrir la app instalada: Permisos -->
+    <div x-show="firstLaunchPermsModal" x-transition.opacity
+         class="fixed inset-0 z-[75] flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm">
+        <div class="w-full max-w-sm rounded-3xl bg-white p-6 shadow-2xl space-y-5 text-center ring-1 ring-black/5">
+            <img src="<?= $e($basePath) ?>/assets/brand/app-icon.png" alt="MiStudio" class="mx-auto h-14 w-14 rounded-2xl shadow-md">
+            <div>
+                <h3 class="text-lg font-extrabold text-slate-900">¡Bienvenido a MiStudio!</h3>
+                <p class="mt-1 text-xs leading-relaxed text-slate-500">Activa estos permisos en tu dispositivo para recibir mensajes, avisos de citas y llamadas.</p>
+            </div>
+            <div class="space-y-2.5 text-left text-xs">
+                <div class="flex items-start gap-3 rounded-2xl bg-slate-50 p-3">
+                    <span class="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-soft text-brand-ink">
+                        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 0 0 5.454-1.31A8.967 8.967 0 0 1 18 9.75V9A6 6 0 0 0 6 9v.75a8.967 8.967 0 0 1-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 0 1-5.714 0m5.714 0a3 3 0 1 1-5.714 0"/></svg>
+                    </span>
+                    <div>
+                        <p class="font-bold text-slate-900">Notificaciones</p>
+                        <p class="text-slate-500">Avisos de confirmación de citas, recordatorios y mensajes del estudio.</p>
+                    </div>
+                </div>
+                <div class="flex items-start gap-3 rounded-2xl bg-slate-50 p-3">
+                    <span class="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-soft text-brand-ink">
+                        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18.75a6 6 0 0 0 6-6v-1.5m-6 7.5a6 6 0 0 1-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 0 1-3-3V4.5a3 3 0 1 1 6 0v8.25a3 3 0 0 1-3 3Z"/></svg>
+                    </span>
+                    <div>
+                        <p class="font-bold text-slate-900">Micrófono para llamadas</p>
+                        <p class="text-slate-500">Permite hacer y contestar llamadas de voz con el estudio en la app.</p>
+                    </div>
+                </div>
+            </div>
+            <div class="space-y-2 pt-1">
+                <button type="button" @click="acceptFirstLaunchPerms()" class="btn-primary w-full py-3 text-sm font-extrabold shadow-md">
+                    Permitir notificaciones y llamadas
+                </button>
+                <button type="button" @click="dismissFirstLaunchPerms()" class="w-full rounded-xl py-2 text-xs font-semibold text-slate-500 hover:bg-slate-100 transition">
+                    Ahora no
                 </button>
             </div>
         </div>

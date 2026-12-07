@@ -155,6 +155,12 @@ function admin() {
         call: { status: 'idle', callId: null, clientId: null, peerName: '', peerSubtitle: '', muted: false, durationSec: 0, minimized: false },
         callNotifPermission: ('Notification' in window) ? Notification.permission : 'unsupported',
         permBannerDismissed: false,
+        isStandalone: false,
+        canInstallPwa: false,
+        installBannerOpen: false,
+        installGuideOpen: false,
+        deferredInstallPrompt: null,
+        firstLaunchPermsModal: false,
         appUpdateCount: 0,
         applyingUpdate: false,
         _callMgr: null,
@@ -224,6 +230,9 @@ function admin() {
                 } else if (!this.isStaffRole && this.settings && this.settings.has_seen_welcome === false) {
                     this.modal = 'welcome';
                 }
+                // PWA instalable en Admin + modal automático de permisos al abrir por primera vez instalada
+                this.initAdminPwa();
+
                 // Auto-detección de actualizaciones del VPS
                 if (window.AppUpdater) {
                     this.appUpdateCount = window.AppUpdater.pendingCount || 0;
@@ -1926,6 +1935,92 @@ function admin() {
 
         dismissPermBanner() {
             this.permBannerDismissed = true;
+        },
+
+        _permsPromptKey() {
+            return `mistudio_first_perms_prompted_admin_${window.APP?.tenantSlug || 'default'}`;
+        },
+
+        initAdminPwa() {
+            this.isStandalone = window.matchMedia?.('(display-mode: standalone)').matches
+                || window.navigator.standalone === true;
+
+            if (window.__pwaDeferredPrompt) {
+                this.deferredInstallPrompt = window.__pwaDeferredPrompt;
+                this.canInstallPwa = true;
+            }
+            window.addEventListener('pwa-install-ready', () => {
+                if (window.__pwaDeferredPrompt) {
+                    this.deferredInstallPrompt = window.__pwaDeferredPrompt;
+                    this.canInstallPwa = true;
+                }
+            });
+            window.addEventListener('beforeinstallprompt', (event) => {
+                event.preventDefault();
+                window.__pwaDeferredPrompt = event;
+                this.deferredInstallPrompt = event;
+                this.canInstallPwa = true;
+            });
+            window.addEventListener('appinstalled', () => {
+                this.isStandalone = true;
+                this.canInstallPwa = false;
+                this.installBannerOpen = false;
+                this.installGuideOpen = false;
+                this.deferredInstallPrompt = null;
+                window.__pwaDeferredPrompt = null;
+                this.notify('¡App MiStudio instalada! Ábrela desde tu pantalla de inicio.');
+            });
+
+            if (!this.isStandalone) {
+                setTimeout(() => {
+                    if (!this.isStandalone) this.installBannerOpen = true;
+                }, 900);
+                return;
+            }
+
+            // Al abrir la app instalada por primera vez, mostrar modal de permisos de notificaciones y llamadas
+            let alreadyPrompted = false;
+            try { alreadyPrompted = localStorage.getItem(this._permsPromptKey()) === '1'; } catch (_) {}
+            if (!alreadyPrompted && window.isSecureContext && 'Notification' in window && Notification.permission === 'default') {
+                setTimeout(() => {
+                    this.firstLaunchPermsModal = true;
+                }, 450);
+            }
+        },
+
+        dismissInstallBanner() {
+            this.installBannerOpen = false;
+        },
+
+        async promptInstallPwa() {
+            const promptEvent = this.deferredInstallPrompt || window.__pwaDeferredPrompt;
+            if (promptEvent) {
+                await promptEvent.prompt();
+                try {
+                    const choice = await promptEvent.userChoice;
+                    if (choice?.outcome === 'accepted') {
+                        this.canInstallPwa = false;
+                        this.installBannerOpen = false;
+                        this.notify('Instalando MiStudio…');
+                    }
+                } catch (_) {}
+                this.deferredInstallPrompt = null;
+                window.__pwaDeferredPrompt = null;
+                return;
+            }
+            this.installBannerOpen = false;
+            this.installGuideOpen = true;
+        },
+
+        dismissFirstLaunchPerms() {
+            this.firstLaunchPermsModal = false;
+            try { localStorage.setItem(this._permsPromptKey(), '1'); } catch (_) {}
+        },
+
+        async acceptFirstLaunchPerms() {
+            this.firstLaunchPermsModal = false;
+            try { localStorage.setItem(this._permsPromptKey(), '1'); } catch (_) {}
+            await this.requestDevicePermissions();
         },
 
         async applyAppUpdate() {
