@@ -7,6 +7,7 @@ namespace App\Controllers;
 use App\Repositories\StaffRepository;
 use App\Repositories\TenantRepository;
 use App\Services\IdAuthClient;
+use App\Support\TenantSubscription;
 use DateTimeImmutable;
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
@@ -37,6 +38,7 @@ final class AuthController extends Controller
         private readonly bool $isProd,
         private readonly string $appUrl = '',
         private readonly bool $useSubdomains = false,
+        private readonly string $supportEmail = 'contacto@mistudio.style',
     ) {
     }
 
@@ -56,12 +58,37 @@ final class AuthController extends Controller
 
         $res = $this->idAuth->login($identifier, $password);
         if (!$res['ok']) {
+            // Si el correo corresponde a un estudio suspendido/vencido, mostrar el mensaje específico en vez de error genérico
+            $byEmail = filter_var($identifier, FILTER_VALIDATE_EMAIL) !== false
+                ? $this->tenants->findByOwnerEmail($identifier)
+                : null;
+            if ($byEmail !== null) {
+                $sub = TenantSubscription::evaluate($byEmail);
+                if (!$sub['allowed']) {
+                    return $this->blockedLoginResponse($response, $sub['reason']);
+                }
+            }
+
             return $this->rawJson($response, $res['data'], $res['status']);
         }
 
         $data = $res['data'];
         $user = is_array($data['user'] ?? null) ? $data['user'] : [];
+        $role = (string) ($user['role'] ?? '');
         [$studio, $permissions] = $this->resolveOwnerStudioAndPermissions($user);
+
+        if ($studio !== null && $role !== 'superadmin') {
+            $fullTenant = $this->tenants->findById((int) $studio['id']);
+            if ($fullTenant !== null) {
+                $sub = TenantSubscription::evaluate($fullTenant);
+                if (!$sub['allowed']) {
+                    $this->idAuth->logout((string) ($data['refreshToken'] ?? ''), (string) ($data['token'] ?? ''));
+
+                    return $this->blockedLoginResponse($response, $sub['reason']);
+                }
+            }
+        }
+
         $user['permissions'] = $permissions;
 
         $response = $this->attachSessionCookies($request, $response, $data);
@@ -536,6 +563,25 @@ final class AuthController extends Controller
         }
 
         return implode('; ', $parts);
+    }
+
+    private function blockedLoginResponse(Response $response, string $reason): Response
+    {
+        if ($reason === 'suspended') {
+            return $this->rawJson($response, [
+                'error'         => 'Tu cuenta fue suspendida por el administrador. Comunícate con soporte al correo ' . $this->supportEmail . '.',
+                'code'          => 'ACCOUNT_SUSPENDED',
+                'reason'        => 'suspended',
+                'support_email' => $this->supportEmail,
+            ], 403);
+        }
+
+        return $this->rawJson($response, [
+            'error'     => 'Tu suscripción ha vencido o tiene un pago pendiente. Renueva tu plan en mistudio.style para reactivar tu panel.',
+            'code'      => 'SUBSCRIPTION_EXPIRED',
+            'reason'    => 'expired',
+            'renew_url' => 'https://mistudio.style/#planes',
+        ], 402);
     }
 
     /** @param array<string, mixed> $payload */

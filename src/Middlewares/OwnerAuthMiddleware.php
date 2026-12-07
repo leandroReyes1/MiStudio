@@ -7,6 +7,7 @@ namespace App\Middlewares;
 use App\Repositories\StaffRepository;
 use App\Repositories\TenantRepository;
 use App\Services\IdAuthClient;
+use App\Support\TenantSubscription;
 use DateTimeImmutable;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -37,12 +38,22 @@ final class OwnerAuthMiddleware implements MiddlewareInterface
         private readonly bool $isProd,
         private readonly string $appUrl = '',
         private readonly bool $useSubdomains = false,
+        private readonly string $supportEmail = 'contacto@mistudio.style',
     ) {
     }
 
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
     {
         $isApi = str_starts_with($request->getUri()->getPath(), '/api/');
+
+        // Si el negocio está suspendido o vencido, mostrar bloqueo diferenciado de inmediato
+        $earlyTenant = $request->getAttribute('tenant');
+        if (is_array($earlyTenant)) {
+            $earlySub = TenantSubscription::evaluate($earlyTenant);
+            if (!$earlySub['allowed']) {
+                return $this->blockedSubscriptionResponse($earlyTenant, $earlySub['reason'], $isApi);
+            }
+        }
 
         if (!$this->idAuth->isConfigured()) {
             if ($this->isProd) {
@@ -110,13 +121,12 @@ final class OwnerAuthMiddleware implements MiddlewareInterface
         // Verificar pertenencia al negocio (salvo superadmin) y estado de suscripción
         $tenant = $request->getAttribute('tenant');
         if (is_array($tenant) && $role !== 'superadmin') {
-            $subStatus = (string) ($tenant['subscription_status'] ?? 'active');
-            if (!in_array($subStatus, ['active', 'courtesy'], true)) {
-                $resp = $isApi
-                    ? $this->jsonError(403, 'La suscripción de este negocio está suspendida o pendiente de pago.', 'SUBSCRIPTION_SUSPENDED')
-                    : $this->redirect($this->basePath . '/?suspended=1');
-
-                return $this->applyCookies($resp, $cookiesToSet);
+            $sub = TenantSubscription::evaluate($tenant);
+            if (!$sub['allowed']) {
+                return $this->applyCookies(
+                    $this->blockedSubscriptionResponse($tenant, $sub['reason'], $isApi),
+                    $cookiesToSet,
+                );
             }
 
             if ($role === 'staff') {
@@ -324,6 +334,31 @@ final class OwnerAuthMiddleware implements MiddlewareInterface
     private function redirect(string $location): ResponseInterface
     {
         return $this->responseFactory->createResponse(302)->withHeader('Location', $location);
+    }
+
+    /** @param array<string, mixed> $tenant */
+    private function blockedSubscriptionResponse(array $tenant, string $reason, bool $isApi): ResponseInterface
+    {
+        $status = $reason === 'suspended' ? 403 : 402;
+        if ($isApi) {
+            $code = $reason === 'suspended' ? 'SUBSCRIPTION_SUSPENDED' : 'SUBSCRIPTION_EXPIRED';
+            $msg = $reason === 'suspended'
+                ? 'Tu cuenta fue suspendida por el administrador. Comunícate con soporte al correo ' . $this->supportEmail . '.'
+                : 'Tu suscripción ha vencido o tiene un pago pendiente. Renueva tu plan para reactivar tu panel.';
+
+            return $this->jsonError($status, $msg, $code, [
+                'reason'        => $reason,
+                'support_email' => $this->supportEmail,
+            ])->withHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+        }
+
+        $html = TenantSubscription::renderBlockedHtml($tenant, $reason, 'admin', $this->supportEmail);
+        $response = $this->responseFactory->createResponse($status);
+        $response->getBody()->write($html);
+
+        return $response
+            ->withHeader('Content-Type', 'text/html; charset=utf-8')
+            ->withHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     }
 
     /** @param array<string, mixed> $extra */

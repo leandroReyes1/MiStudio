@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Support\AppVersion;
+use App\Support\TenantSubscription;
 use App\Support\View;
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
@@ -95,9 +96,9 @@ final class PageController extends Controller
             return $this->onboarding($request, $response);
         }
 
-        $subStatus = (string) ($tenant['subscription_status'] ?? 'active');
-        if (in_array($subStatus, ['suspended', 'cancelled'], true)) {
-            return $this->renderSuspendedStudio($response, $tenant);
+        $sub = TenantSubscription::evaluate($tenant);
+        if (!$sub['allowed']) {
+            return $this->renderBlocked($response, $tenant, $sub['reason'], 'portal');
         }
 
         return $this->view->render($response, 'portal/index', $this->shared($request, 'Reserva tu cita', 'portal'));
@@ -150,49 +151,44 @@ final class PageController extends Controller
     }
 
     /** @param array<string, mixed> $tenant */
-    private function renderSuspendedStudio(Response $response, array $tenant): Response
+    private function renderBlocked(Response $response, array $tenant, string $reason, string $audience): Response
     {
-        $studioName = htmlspecialchars((string) ($tenant['name'] ?? 'Este estudio'), ENT_QUOTES, 'UTF-8');
-        $html = <<<HTML
-<!doctype html>
-<html lang="es">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{$studioName} · Temporalmente inactivo</title>
-  <style>
-    body{margin:0;min-height:100vh;display:grid;place-items:center;background:#111113;color:#F5F5F7;font-family:system-ui,-apple-system,sans-serif;padding:24px;}
-    .card{max-width:440px;width:100%;background:#18181B;border:1px solid rgba(255,255,255,.1);border-radius:24px;padding:32px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.45);}
-    .badge{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;background:rgba(197,168,128,.12);border:1px solid rgba(197,168,128,.3);color:#E2CBA6;font-size:12px;font-weight:600;margin-bottom:16px;}
-    h1{margin:0 0 10px;font-size:22px;line-height:1.25;}
-    p{margin:0;color:#A1A1AA;font-size:14px;line-height:1.6;}
-    a{display:inline-block;margin-top:22px;padding:10px 18px;border-radius:999px;background:#C5A880;color:#111113;font-weight:600;font-size:13px;text-decoration:none;}
-  </style>
-</head>
-<body>
-  <main class="card">
-    <span class="badge">MiStudio</span>
-    <h1>{$studioName} no está disponible en este momento</h1>
-    <p>La suscripción de este estudio se encuentra temporalmente inactiva. Si eres el propietario, contacta a soporte para reactivar tu servicio.</p>
-    <a href="https://mistudio.style">Ir a MiStudio</a>
-  </main>
-</body>
-</html>
-HTML;
+        $supportEmail = (string) ($this->settings['mail']['from_address'] ?? 'contacto@mistudio.style');
+        $html = TenantSubscription::renderBlockedHtml($tenant, $reason, $audience, $supportEmail);
+        $status = $reason === 'suspended' ? 403 : 402;
         $response->getBody()->write($html);
 
-        return $response->withStatus(402)->withHeader('Content-Type', 'text/html; charset=utf-8');
+        return $response
+            ->withStatus($status)
+            ->withHeader('Content-Type', 'text/html; charset=utf-8')
+            ->withHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     }
 
     /** GET /admin y /s/{slug}/admin */
     public function admin(Request $request, Response $response): Response
     {
+        $tenant = $request->getAttribute('tenant');
+        if (is_array($tenant)) {
+            $sub = TenantSubscription::evaluate($tenant);
+            if (!$sub['allowed']) {
+                return $this->renderBlocked($response, $tenant, $sub['reason'], 'admin');
+            }
+        }
+
         return $this->view->render($response, 'admin/index', $this->shared($request, 'Panel', 'admin'));
     }
 
     /** GET /login y /s/{slug}/login */
     public function login(Request $request, Response $response): Response
     {
+        $tenant = $request->getAttribute('tenant');
+        if (is_array($tenant)) {
+            $sub = TenantSubscription::evaluate($tenant);
+            if (!$sub['allowed']) {
+                return $this->renderBlocked($response, $tenant, $sub['reason'], 'admin');
+            }
+        }
+
         return $this->view->render($response, 'auth/login', $this->authViewData($request, 'Iniciar sesión · MiStudio'));
     }
 

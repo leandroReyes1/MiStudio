@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Middlewares;
 
 use App\Repositories\TenantRepository;
+use App\Support\TenantSubscription;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -118,6 +119,24 @@ final class MockTenantMiddleware implements MiddlewareInterface
                 $devPermissions = $hdrPerms !== ''
                     ? \App\Repositories\StaffRepository::normalizePermissions(explode(',', $hdrPerms))
                     : \App\Repositories\StaffRepository::DEFAULT_STAFF_PERMISSIONS;
+            }
+        }
+
+        // Si el negocio está suspendido o vencido, bloquear APIs públicas/clientes de inmediato
+        if (str_starts_with($path, '/api/public/') || str_starts_with($path, '/api/client/')) {
+            $sub = TenantSubscription::evaluate($tenant);
+            if (!$sub['allowed']) {
+                $statusCode = $sub['reason'] === 'suspended' ? 403 : 402;
+                $errCode = $sub['reason'] === 'suspended' ? 'STUDIO_SUSPENDED' : 'STUDIO_EXPIRED';
+                $msg = $sub['reason'] === 'suspended'
+                    ? 'Este estudio se encuentra suspendido temporalmente.'
+                    : 'Este estudio no está disponible temporalmente.';
+                $res = $this->responseFactory->createResponse($statusCode);
+                $res->getBody()->write((string) json_encode([
+                    'error' => ['code' => $errCode, 'message' => $msg],
+                ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+
+                return $res->withHeader('Content-Type', 'application/json; charset=utf-8');
             }
         }
 

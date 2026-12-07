@@ -111,6 +111,7 @@ return [
         ($c->get('settings')['app']['env'] ?? 'production') === 'production',
         (string) ($c->get('settings')['app']['url'] ?? ''),
         (bool) ($c->get('settings')['tenant']['use_subdomains'] ?? false),
+        (string) ($c->get('settings')['mail']['from_address'] ?? 'contacto@mistudio.style'),
     ),
 
     OwnerAuthMiddleware::class => static fn (ContainerInterface $c): OwnerAuthMiddleware => new OwnerAuthMiddleware(
@@ -123,6 +124,7 @@ return [
         ($c->get('settings')['app']['env'] ?? 'production') === 'production',
         (string) ($c->get('settings')['app']['url'] ?? ''),
         (bool) ($c->get('settings')['tenant']['use_subdomains'] ?? false),
+        (string) ($c->get('settings')['mail']['from_address'] ?? 'contacto@mistudio.style'),
     ),
 
     SecurityHeadersMiddleware::class => static fn (ContainerInterface $c): SecurityHeadersMiddleware => new SecurityHeadersMiddleware(

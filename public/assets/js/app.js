@@ -52,6 +52,11 @@
             let json = null;
             try { json = await response.json(); } catch (_) { /* respuesta sin JSON */ }
 
+            const errCode = json?.error?.code || json?.code || null;
+            if (['SUBSCRIPTION_SUSPENDED', 'SUBSCRIPTION_EXPIRED', 'STUDIO_SUSPENDED', 'STUDIO_EXPIRED'].includes(errCode)) {
+                window.location.reload();
+            }
+
             if (response.status === 401 && APP.scope === 'admin' && APP.authSource === 'id') {
                 const base = APP.basePath || '';
                 const slug = APP.tenantSlug || '';
