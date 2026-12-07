@@ -26,7 +26,8 @@ $containerBuilder->useAutowiring(true);
 $containerBuilder->addDefinitions(BASE_PATH . '/src/Config/container.php');
 
 if (($_ENV['APP_ENV'] ?? 'production') === 'production') {
-    $containerBuilder->enableCompilation(BASE_PATH . '/var/cache/di');
+    $diHash = substr((string) (@md5_file(BASE_PATH . '/src/Config/container.php') ?: 'v1'), 0, 10);
+    $containerBuilder->enableCompilation(BASE_PATH . '/var/cache/di/' . $diHash);
 }
 
 $container = $containerBuilder->build();
