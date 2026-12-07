@@ -2011,8 +2011,17 @@ function admin() {
         toggleCallMute() { this._callMgr?.toggleMute(); },
         setCallMinimized(val) { this._callMgr?.setMinimized(val); },
 
-        dismissPermBanner() {
+        _markAdminNotifHandled() {
             this.permBannerDismissed = true;
+            this.firstLaunchPermsModal = false;
+            try {
+                localStorage.setItem('mistudio_notif_prompt_handled_admin', '1');
+                localStorage.setItem(this._permsPromptKey(), '1');
+            } catch (_) {}
+        },
+
+        dismissPermBanner() {
+            this._markAdminNotifHandled();
         },
 
         _permsPromptKey() {
@@ -2022,6 +2031,15 @@ function admin() {
         initAdminPwa() {
             this.isStandalone = window.matchMedia?.('(display-mode: standalone)').matches
                 || window.navigator.standalone === true;
+
+            let notifAlreadyHandled = false;
+            try {
+                notifAlreadyHandled = localStorage.getItem('mistudio_notif_prompt_handled_admin') === '1'
+                    || localStorage.getItem(this._permsPromptKey()) === '1';
+            } catch (_) {}
+            if (notifAlreadyHandled || this.callNotifPermission !== 'default') {
+                this.permBannerDismissed = true;
+            }
 
             if (window.__pwaDeferredPrompt) {
                 this.deferredInstallPrompt = window.__pwaDeferredPrompt;
@@ -2060,10 +2078,8 @@ function admin() {
                 return;
             }
 
-            // Al abrir la app instalada por primera vez, mostrar modal de permisos de notificaciones y llamadas
-            let alreadyPrompted = false;
-            try { alreadyPrompted = localStorage.getItem(this._permsPromptKey()) === '1'; } catch (_) {}
-            if (!alreadyPrompted && window.isSecureContext && 'Notification' in window && Notification.permission === 'default') {
+            // Al abrir la app instalada por primera vez, mostrar modal de permisos una sola vez
+            if (!notifAlreadyHandled && window.isSecureContext && 'Notification' in window && Notification.permission === 'default') {
                 setTimeout(() => {
                     this.firstLaunchPermsModal = true;
                 }, 450);
@@ -2095,13 +2111,11 @@ function admin() {
         },
 
         dismissFirstLaunchPerms() {
-            this.firstLaunchPermsModal = false;
-            try { localStorage.setItem(this._permsPromptKey(), '1'); } catch (_) {}
+            this._markAdminNotifHandled();
         },
 
         async acceptFirstLaunchPerms() {
-            this.firstLaunchPermsModal = false;
-            try { localStorage.setItem(this._permsPromptKey(), '1'); } catch (_) {}
+            this._markAdminNotifHandled();
             await this.requestDevicePermissions();
         },
 
@@ -2137,7 +2151,7 @@ function admin() {
             try {
                 const perm = await Notification.requestPermission();
                 this.callNotifPermission = perm;
-                this.permBannerDismissed = true;
+                this._markAdminNotifHandled();
 
                 let micOk = false;
                 if (navigator.mediaDevices?.getUserMedia) {

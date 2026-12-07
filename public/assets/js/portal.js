@@ -1695,6 +1695,15 @@ function portal() {
                 this.notifPermission = Notification.permission;
             }
 
+            let notifAlreadyHandled = false;
+            try {
+                notifAlreadyHandled = localStorage.getItem('mistudio_notif_prompt_handled_portal') === '1'
+                    || localStorage.getItem(this._storageKey('mistudio_first_perms_prompted_portal')) === '1';
+            } catch (_) {}
+            if (notifAlreadyHandled || this.notifPermission !== 'default') {
+                this.notifPromptDismissed = true;
+            }
+
             if (window.__pwaDeferredPrompt) {
                 this.deferredInstallPrompt = window.__pwaDeferredPrompt;
                 this.canInstallPwa = true;
@@ -1730,10 +1739,8 @@ function portal() {
                     }
                 }, 900);
             } else {
-                // Al abrir la app instalada por primera vez, mostrar modal de permisos de notificaciones y llamadas
-                let alreadyPrompted = false;
-                try { alreadyPrompted = localStorage.getItem(this._storageKey('mistudio_first_perms_prompted_portal')) === '1'; } catch (_) {}
-                if (!alreadyPrompted && window.isSecureContext && 'Notification' in window && Notification.permission === 'default') {
+                // Al abrir la app instalada por primera vez, mostrar modal de permisos una sola vez
+                if (!notifAlreadyHandled && window.isSecureContext && 'Notification' in window && Notification.permission === 'default') {
                     setTimeout(() => {
                         this.firstLaunchPermsModal = true;
                     }, 450);
@@ -1760,18 +1767,25 @@ function portal() {
             this.installBannerOpen = false;
         },
 
-        dismissNotifPrompt() {
+        _markNotifPromptHandled() {
             this.notifPromptDismissed = true;
+            this.firstLaunchPermsModal = false;
+            try {
+                localStorage.setItem('mistudio_notif_prompt_handled_portal', '1');
+                localStorage.setItem(this._storageKey('mistudio_first_perms_prompted_portal'), '1');
+            } catch (_) {}
+        },
+
+        dismissNotifPrompt() {
+            this._markNotifPromptHandled();
         },
 
         dismissFirstLaunchPerms() {
-            this.firstLaunchPermsModal = false;
-            try { localStorage.setItem(this._storageKey('mistudio_first_perms_prompted_portal'), '1'); } catch (_) {}
+            this._markNotifPromptHandled();
         },
 
         async acceptFirstLaunchPerms() {
-            this.firstLaunchPermsModal = false;
-            try { localStorage.setItem(this._storageKey('mistudio_first_perms_prompted_portal'), '1'); } catch (_) {}
+            this._markNotifPromptHandled();
             await this.enableDeviceNotifications(true);
         },
 
@@ -1828,7 +1842,7 @@ function portal() {
             try {
                 const result = await Notification.requestPermission();
                 this.notifPermission = result;
-                this.notifPromptDismissed = true;
+                this._markNotifPromptHandled();
 
                 let micGranted = false;
                 if (includeMic && navigator.mediaDevices?.getUserMedia) {
