@@ -49,8 +49,9 @@ use function DI\autowire;
  * resuelve por autowiring a partir de los type-hints del constructor.
  */
 return [
-    'settings'  => require __DIR__ . '/settings.php',
-    'db.config' => require __DIR__ . '/database.php',
+    // Factories para que PHP-DI compilado en producción lea .env en vivo y nunca guarde secretos en var/cache/di.
+    'settings'  => static fn (): array => require __DIR__ . '/settings.php',
+    'db.config' => static fn (): array => require __DIR__ . '/database.php',
 
     // Conexión única por request (lazy: solo se abre cuando alguien la pide).
     PDO::class => static function (ContainerInterface $c): PDO {
