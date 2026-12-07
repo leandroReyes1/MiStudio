@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use App\Support\AppVersion;
 use App\Support\View;
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
@@ -50,8 +51,23 @@ final class PageController extends Controller
                     || str_starts_with((string) ($this->settings['mp']['access_token'] ?? ''), 'TEST-')
                     || (trim((string) ($this->settings['mp']['test_payer_email'] ?? '')) !== ''
                         && !str_starts_with(trim((string) ($this->settings['mp']['test_payer_email'] ?? '')), '<')),
+                'appVersion'     => AppVersion::current()['version'],
+                'appCommitCount' => AppVersion::current()['commit_count'],
             ],
         ]);
+    }
+
+    /** GET /api/app-version (sin caché, para detectar nuevas actualizaciones tras git pull en el VPS) */
+    public function appVersion(Request $request, Response $response): Response
+    {
+        $info = AppVersion::current();
+        $response->getBody()->write((string) json_encode(['data' => $info], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+
+        return $response
+            ->withHeader('Content-Type', 'application/json; charset=utf-8')
+            ->withHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
+            ->withHeader('Pragma', 'no-cache')
+            ->withHeader('Expires', '0');
     }
 
     /** GET / y /s/{slug} */
@@ -361,7 +377,9 @@ final class PageController extends Controller
                     || str_starts_with((string) ($this->settings['mp']['access_token'] ?? ''), 'TEST-')
                     || (trim((string) ($this->settings['mp']['test_payer_email'] ?? '')) !== ''
                         && !str_starts_with(trim((string) ($this->settings['mp']['test_payer_email'] ?? '')), '<')),
-                'isDev'       => ($this->settings['app']['env'] ?? 'production') !== 'production',
+                'isDev'          => ($this->settings['app']['env'] ?? 'production') !== 'production',
+                'appVersion'     => AppVersion::current()['version'],
+                'appCommitCount' => AppVersion::current()['commit_count'],
             ],
         ];
     }

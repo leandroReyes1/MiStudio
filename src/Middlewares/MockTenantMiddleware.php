@@ -50,7 +50,7 @@ final class MockTenantMiddleware implements MiddlewareInterface
     private const PLATFORM_PREFIXES = [
         '/mistudio', '/registro', '/suscripcion',
         '/login', '/change-password', '/forgot-password', '/reset-password',
-        '/auth', '/api/auth', '/api/onboarding', '/api/mp', '/api/platform',
+        '/auth', '/api/auth', '/api/onboarding', '/api/mp', '/api/platform', '/api/app-version',
     ];
 
     public const RESERVED_ROOT_SEGMENTS = [

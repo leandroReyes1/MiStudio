@@ -125,6 +125,8 @@ function portal() {
         installGuideModal: false,
         installBannerOpen: false,
         notifPromptDismissed: false,
+        appUpdateCount: 0,
+        applyingUpdate: false,
         _lastChatUnread: null,
         legalModal: null, // null | 'privacy' | 'terms'
         notifPermission: 'default',
@@ -1241,6 +1243,14 @@ function portal() {
                 }, 900);
             }
 
+            if (window.AppUpdater) {
+                this.appUpdateCount = window.AppUpdater.pendingCount || 0;
+                window.addEventListener('mistudio-update-available', (ev) => {
+                    this.appUpdateCount = Number(ev.detail?.count || 1);
+                });
+                window.AppUpdater.start();
+            }
+
             if ('serviceWorker' in navigator && window.isSecureContext) {
                 const swUrl = (window.APP.basePath || '') + '/sw.js?v=5';
                 navigator.serviceWorker.register(swUrl, { scope: (window.APP.basePath || '') + '/' }).then((reg) => {
@@ -1255,6 +1265,17 @@ function portal() {
 
         dismissNotifPrompt() {
             this.notifPromptDismissed = true;
+        },
+
+        async applyAppUpdate() {
+            if (this.applyingUpdate) return;
+            this.applyingUpdate = true;
+            this.notify('Descargando última actualización de MiStudio…');
+            if (window.AppUpdater) {
+                await window.AppUpdater.applyUpdate();
+            } else {
+                window.location.reload();
+            }
         },
 
         async promptInstallPwa() {

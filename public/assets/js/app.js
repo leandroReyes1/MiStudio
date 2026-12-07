@@ -247,5 +247,101 @@
         };
     };
 
-    Object.assign(window, { Api, Fmt, Theme, Socials, debounce });
+    // ------------------------------------------------------------------ AppUpdater (auto-detección de actualizaciones)
+    const AppUpdater = (() => {
+        const localVersion = String(APP.appVersion || '');
+        const localCount = Number(APP.appCommitCount || 0);
+        let pendingCount = 0;
+        let remoteVersion = localVersion;
+        let lastCheckedAt = 0;
+        let started = false;
+
+        // Limpia parámetro temporal ?_updated=... después de recargar
+        try {
+            const cur = new URL(window.location.href);
+            if (cur.searchParams.has('_updated')) {
+                cur.searchParams.delete('_updated');
+                window.history.replaceState({}, '', cur.pathname + (cur.searchParams.toString() ? '?' + cur.searchParams.toString() : '') + cur.hash);
+            }
+        } catch (_) {}
+
+        async function check(force = false) {
+            if (!localVersion) return 0;
+            const now = Date.now();
+            if (!force && now - lastCheckedAt < 15000) return pendingCount;
+            lastCheckedAt = now;
+
+            try {
+                const url = `${APP.basePath || ''}/api/app-version?_=${now}`;
+                const res = await fetch(url, {
+                    method: 'GET',
+                    credentials: 'same-origin',
+                    cache: 'no-store',
+                    headers: { Accept: 'application/json' },
+                });
+                if (!res.ok) return pendingCount;
+                const json = await res.json();
+                const remote = json?.data || {};
+                const rVer = String(remote.version || '');
+                const rCount = Number(remote.commit_count || 0);
+
+                if (rVer && rVer !== localVersion) {
+                    const diff = (rCount > localCount && localCount > 0) ? (rCount - localCount) : 1;
+                    pendingCount = Math.min(99, Math.max(1, diff));
+                    remoteVersion = rVer;
+                    window.dispatchEvent(new CustomEvent('mistudio-update-available', {
+                        detail: { count: pendingCount, version: remoteVersion },
+                    }));
+                }
+            } catch (_) {
+                // Silencioso si está sin conexión
+            }
+
+            return pendingCount;
+        }
+
+        function start() {
+            if (started || !localVersion) return;
+            started = true;
+            setInterval(() => {
+                if (!document.hidden) check(false);
+            }, 60000);
+            document.addEventListener('visibilitychange', () => {
+                if (!document.hidden) check(false);
+            });
+            window.addEventListener('online', () => check(true));
+            setTimeout(() => check(true), 8000);
+        }
+
+        async function applyUpdate() {
+            try {
+                if ('serviceWorker' in navigator) {
+                    const regs = await navigator.serviceWorker.getRegistrations();
+                    await Promise.all(regs.map((r) => r.update().catch(() => {})));
+                }
+                if ('caches' in window) {
+                    const keys = await caches.keys();
+                    await Promise.all(keys.map((k) => caches.delete(k).catch(() => {})));
+                }
+            } catch (_) {}
+
+            try {
+                const target = new URL(window.location.href);
+                target.searchParams.set('_updated', remoteVersion || String(Date.now()));
+                window.location.replace(target.toString());
+            } catch (_) {
+                window.location.reload();
+            }
+        }
+
+        return {
+            get pendingCount() { return pendingCount; },
+            get remoteVersion() { return remoteVersion; },
+            check,
+            start,
+            applyUpdate,
+        };
+    })();
+
+    Object.assign(window, { Api, Fmt, Theme, Socials, debounce, AppUpdater });
 })();

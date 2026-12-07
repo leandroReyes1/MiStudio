@@ -155,6 +155,8 @@ function admin() {
         call: { status: 'idle', callId: null, clientId: null, peerName: '', peerSubtitle: '', muted: false, durationSec: 0, minimized: false },
         callNotifPermission: ('Notification' in window) ? Notification.permission : 'unsupported',
         permBannerDismissed: false,
+        appUpdateCount: 0,
+        applyingUpdate: false,
         _callMgr: null,
         gallery: { items: [], loading: false, uploading: false, title: '', file: null, preview: null },
         products: { items: [], loading: false },
@@ -222,6 +224,15 @@ function admin() {
                 } else if (!this.isStaffRole && this.settings && this.settings.has_seen_welcome === false) {
                     this.modal = 'welcome';
                 }
+                // Auto-detección de actualizaciones del VPS
+                if (window.AppUpdater) {
+                    this.appUpdateCount = window.AppUpdater.pendingCount || 0;
+                    window.addEventListener('mistudio-update-available', (ev) => {
+                        this.appUpdateCount = Number(ev.detail?.count || 1);
+                    });
+                    window.AppUpdater.start();
+                }
+
                 // Refresco automático cada 10s para mensajes nuevos (también en segundo plano) y agenda en vivo
                 setInterval(() => {
                     if (this.canAccess('clients')) {
@@ -1915,6 +1926,17 @@ function admin() {
 
         dismissPermBanner() {
             this.permBannerDismissed = true;
+        },
+
+        async applyAppUpdate() {
+            if (this.applyingUpdate) return;
+            this.applyingUpdate = true;
+            this.notify('Descargando última actualización de MiStudio…');
+            if (window.AppUpdater) {
+                await window.AppUpdater.applyUpdate();
+            } else {
+                window.location.reload();
+            }
         },
 
         async requestDevicePermissions() {

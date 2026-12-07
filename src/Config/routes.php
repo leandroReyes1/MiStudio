@@ -51,6 +51,7 @@ return static function (App $app): void {
     $app->get('/reset-password[/]', [PageController::class, 'resetPassword']);
     $app->get('/manifest.webmanifest', [PageController::class, 'manifest']);
     $app->get('/pwa-icon/{size:192|512}.png', [PageController::class, 'pwaIcon']);
+    $app->get('/api/app-version', [PageController::class, 'appVersion']);
 
     // ---------------------------------------------------------------------
     // Proxy de Autenticación de Dueños y Staff -> ID (https://id.leanjr.tech)

@@ -23,7 +23,7 @@
 
     <!-- ============================================================ Header One-Page fijo (Glassmorphism) -->
     <header class="glass-header sticky top-0 z-30 border-b shadow-sm">
-        <div class="mx-auto flex max-w-7xl items-center justify-center md:justify-between gap-3 px-4 py-3 md:py-4 sm:px-6 lg:px-8">
+        <div class="relative mx-auto flex max-w-7xl items-center justify-center md:justify-between gap-3 px-4 py-3 md:py-4 sm:px-6 lg:px-8">
             <!-- Marca de plataforma: MiStudio -->
             <button type="button" @click="scrollToSection('inicio')" class="flex items-center shrink-0 text-left focus:outline-none">
                 <?php
@@ -32,6 +32,17 @@
                 $logoIcon = true;
                 include __DIR__ . '/../components/mistudio_logo.php';
                 ?>
+            </button>
+
+            <!-- Botón de actualización disponible (móvil, solo visible si hay cambios nuevos en el servidor) -->
+            <button type="button" x-show="appUpdateCount > 0" @click="applyAppUpdate()"
+                    :disabled="applyingUpdate"
+                    class="md:hidden absolute right-4 top-1/2 -translate-y-1/2 grid h-9 w-9 place-items-center rounded-full bg-emerald-50 text-emerald-700 ring-1 ring-emerald-300 shadow-xs hover:bg-emerald-100 transition"
+                    :title="`Hay ${appUpdateCount} actualización(es) disponible(s). Toca para actualizar.`"
+                    aria-label="Actualizar aplicación">
+                <svg class="h-[18px] w-[18px]" :class="applyingUpdate && 'animate-spin'" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99"/></svg>
+                <span class="absolute -right-1 -top-1 grid min-w-[18px] h-[18px] place-items-center rounded-full bg-emerald-600 px-1 text-[10px] font-extrabold text-white shadow-sm"
+                      x-text="appUpdateCount > 9 ? '9+' : appUpdateCount"></span>
             </button>
 
             <!-- Menú central One-Page (Desktop) -->
@@ -94,6 +105,17 @@
                         </button>
                     </div>
                 </template>
+
+                <!-- Botón de actualización disponible (desktop, solo visible si hay cambios nuevos en el servidor) -->
+                <button type="button" x-show="appUpdateCount > 0" @click="applyAppUpdate()"
+                        :disabled="applyingUpdate"
+                        class="relative grid h-9 w-9 place-items-center rounded-full bg-emerald-50 text-emerald-700 ring-1 ring-emerald-300 hover:bg-emerald-100 transition"
+                        :title="`Hay ${appUpdateCount} actualización(es) disponible(s). Toca para actualizar.`"
+                        aria-label="Actualizar aplicación">
+                    <svg class="h-[18px] w-[18px]" :class="applyingUpdate && 'animate-spin'" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99"/></svg>
+                    <span class="absolute -right-1 -top-1 grid min-w-[18px] h-[18px] place-items-center rounded-full bg-emerald-600 px-1 text-[10px] font-extrabold text-white shadow-sm"
+                          x-text="appUpdateCount > 9 ? '9+' : appUpdateCount"></span>
+                </button>
 
                 <button type="button" @click="toggleTheme()"
                         class="grid h-9 w-9 place-items-center rounded-full bg-slate-100 text-slate-700 hover:bg-slate-200 transition"
@@ -2005,7 +2027,7 @@
                               x-text="unreadNotifications > 9 ? '9+' : unreadNotifications"></span>
                     </button>
                     <!-- Tema claro / nocturno (solo ícono) -->
-                    <button type="button" @click="toggleTheme()"
+                <button type="button" @click="toggleTheme()"
                             class="grid h-9 w-9 place-items-center rounded-xl bg-slate-100 text-slate-700 hover:bg-soft hover:text-soft-contrast transition"
                             :title="darkMode ? 'Cambiar a modo claro' : 'Cambiar a modo nocturno'"
                             :aria-label="darkMode ? 'Cambiar a modo claro' : 'Cambiar a modo nocturno'">
@@ -2237,7 +2259,7 @@
     <div x-show="toast" x-transition class="fixed inset-x-4 bottom-24 md:bottom-4 z-50 mx-auto max-w-md rounded-2xl bg-slate-900 px-4 py-3 text-sm text-white shadow-xl" x-text="toast"></div>
 </div>
 
-<script src="<?= $e($basePath) ?>/assets/js/portal.js?v=43"></script>
+<script src="<?= $e($basePath) ?>/assets/js/portal.js?v=<?= $assetVer ?? '43' ?>"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
 </body>
 </html>
