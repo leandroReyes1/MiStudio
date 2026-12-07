@@ -989,7 +989,14 @@ function portal() {
                 if (error.status === 401) {
                     this.promptCartAuth('login');
                 } else if (error.status === 422) {
-                    this.orderErrors = error.details || {};
+                    const details = error.details || {};
+                    this.orderErrors = { ...details };
+                    const visible = ['client_name', 'client_phone', 'street', 'ext_number', 'property_type', 'neighborhood', 'city', 'state', 'postal_code', 'items', 'pickup_method'];
+                    const hidden = Object.entries(details).filter(([k, m]) => !visible.includes(k) && typeof m === 'string').map(([, m]) => m);
+                    if (hidden.length || !Object.keys(details).length) {
+                        this.orderErrors.general = hidden.length ? hidden.join(' ') : error.message;
+                    }
+                    this.scrollCartTop();
                 } else {
                     this.orderErrors = { general: error.message };
                 }
@@ -2386,7 +2393,12 @@ function portal() {
                                     resolve();
                                 }
                             }).catch((err) => {
-                                const msg = err?.message || 'No se pudo procesar el pago. Intenta de nuevo.';
+                                const detailMsgs = err?.details && typeof err.details === 'object'
+                                    ? Object.values(err.details).filter((m) => typeof m === 'string')
+                                    : [];
+                                const msg = detailMsgs.length
+                                    ? detailMsgs.join(' ')
+                                    : (err?.message || 'No se pudo procesar el pago. Intenta de nuevo.');
                                 this.mpBrickError = msg;
                                 this.notify(msg);
                                 if (kind === 'order') this.scrollCartTop();

@@ -264,11 +264,11 @@ final class MercadoPagoService
         $v = new Validator($input);
         $token = $v->string('token', required: true, min: 6, max: 160);
         $paymentMethodId = $v->string('payment_method_id', required: true, min: 2, max: 50);
-        $installments = $v->int('installments', min: 1, max: 12) ?? 1;
+        $installments = $v->int('installments', min: 1, max: 48) ?? 1;
         $issuerId = $v->string('issuer_id', max: 40);
-        $payerEmail = $v->email('payer_email', required: true);
+        $payerEmail = self::safePayerEmail($input['payer_email'] ?? null, (string) ($appt['client_email'] ?? ''), "appt{$appointmentId}");
         $paymentMode = $v->in('payment_mode', ['deposit', 'full']) ?? 'deposit';
-        $deviceId = $v->string('device_id', max: 200);
+        $deviceId = self::safeDeviceId($input['device_id'] ?? null);
         $v->validate();
 
         $totalPrice = round((float) ($appt['total_price'] ?? 0), 2);
@@ -402,10 +402,10 @@ final class MercadoPagoService
         $v = new Validator($input);
         $token = $v->string('token', required: true, min: 6, max: 160);
         $paymentMethodId = $v->string('payment_method_id', required: true, min: 2, max: 50);
-        $installments = $v->int('installments', min: 1, max: 12) ?? 1;
+        $installments = $v->int('installments', min: 1, max: 48) ?? 1;
         $issuerId = $v->string('issuer_id', max: 40);
-        $payerEmail = $v->email('payer_email', required: true);
-        $deviceId = $v->string('device_id', max: 200);
+        $payerEmail = self::safePayerEmail($input['payer_email'] ?? null, (string) ($order['client_email'] ?? ''), "order{$orderId}");
+        $deviceId = self::safeDeviceId($input['device_id'] ?? null);
         $v->validate();
 
         $amount = (float) $order['total_amount'];
@@ -753,6 +753,28 @@ final class MercadoPagoService
         }
 
         return ['area_code' => '52', 'number' => substr($digits, -10)];
+    }
+
+    private static function safePayerEmail(mixed $raw, string $fallback, string $ref): string
+    {
+        foreach ([$raw, $fallback] as $candidate) {
+            $email = is_scalar($candidate) ? strtolower(trim((string) $candidate)) : '';
+            if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL) !== false) {
+                return $email;
+            }
+        }
+
+        return "cliente.{$ref}@mistudio.style";
+    }
+
+    private static function safeDeviceId(mixed $raw): ?string
+    {
+        if (!is_scalar($raw)) {
+            return null;
+        }
+        $clean = preg_replace('/[^A-Za-z0-9_\-:.]/', '', (string) $raw) ?? '';
+
+        return $clean !== '' ? substr($clean, 0, 200) : null;
     }
 
     private static function statementDescriptor(string $studioName): string
