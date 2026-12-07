@@ -84,6 +84,7 @@ function portal() {
         profileSaving: false,
         profileShowPassword: false,
 
+        bookingModal: false,
         step: 1,
         today: Fmt.today(),
         days: [],
@@ -214,6 +215,7 @@ function portal() {
 
             this.mobileMenuOpen = false;
             this.profileModal = false;
+            this.bookingModal = false;
             this.chatModal = false;
             this.cartModal = false;
             this.notifModal = false;
@@ -279,7 +281,7 @@ function portal() {
 
         syncBodyScroll() {
             const locked = Boolean(
-                this.cartModal || this.notifModal || this.chatModal ||
+                this.bookingModal || this.cartModal || this.notifModal || this.chatModal ||
                 this.installGuideModal || this.authModal || this.profileModal ||
                 this.mobileMenuOpen || this.activePhoto || this.legalModal || this.switchingStudio
             );
@@ -370,9 +372,75 @@ function portal() {
             this.days = Array.from({ length: total + 1 }, (_, i) => Fmt.addDays(this.today, i));
         },
 
-        // -------------------------------------------------------------- Navegación One-Page
+        // -------------------------------------------------------------- Navegación One-Page + Modal de Agendar
+        scrollBookingTop() {
+            this.$nextTick(() => {
+                if (this.$refs.bookingModalBody) this.$refs.bookingModalBody.scrollTop = 0;
+            });
+        },
+
+        resetBookingState() {
+            if (this._apptBrick?.unmount) {
+                try { this._apptBrick.unmount(); } catch (_) {}
+                this._apptBrick = null;
+            }
+            this.selection = { service: null, staff: null, staffChosen: false, date: null, slot: null };
+            this.bookingCategory = null;
+            this.form.notes = '';
+            this.receipt = null;
+            this.errors = {};
+            this.slots = [];
+            this.mpBrickError = null;
+            this.apptOnlinePayExpanded = false;
+            this.apptPaymentMode = 'deposit';
+            this.step = 1;
+        },
+
+        openBookingModal({ resetIfFinished = true } = {}) {
+            this.mobileMenuOpen = false;
+            this.profileModal = false;
+            this.chatModal = false;
+            this.cartModal = false;
+            this.notifModal = false;
+            if (resetIfFinished && this.step === 6) {
+                this.resetBookingState();
+            }
+            this.bookingModal = true;
+            this.syncBodyScroll();
+            this.scrollBookingTop();
+        },
+
+        closeBookingModal() {
+            if (this.step === 5 && this.receipt && this.receipt.requires_payment && this.receipt.payment_status !== 'paid') {
+                if (!window.confirm('¿Salir antes de completar tu pago? Tu cita quedará pendiente hasta realizar el pago.')) {
+                    return;
+                }
+            }
+            if (this._apptBrick?.unmount) {
+                try { this._apptBrick.unmount(); } catch (_) {}
+                this._apptBrick = null;
+            }
+            this.bookingModal = false;
+            this.syncBodyScroll();
+        },
+
+        bookingBack() {
+            if (this.step === 2) this.goTo(1);
+            else if (this.step === 3) this.goTo(2);
+            else if (this.step === 4) this.goTo(3);
+            else if (this.step === 5 && this.apptOnlinePayExpanded && !this.receipt?.requires_payment) {
+                this.apptOnlinePayExpanded = false;
+                this.step = 6;
+                this.scrollBookingTop();
+            }
+        },
+
         scrollToSection(id) {
             this.mobileMenuOpen = false;
+            if (id === 'agendar') {
+                this.openBookingModal();
+                return;
+            }
             this.activeSection = id;
             const el = document.getElementById(id);
             if (!el) return;
@@ -388,7 +456,7 @@ function portal() {
 
         initScrollSpy() {
             const update = () => {
-                const ids = this.showProducts ? ['inicio', 'servicios', 'productos', 'agendar'] : ['inicio', 'servicios', 'agendar'];
+                const ids = this.showProducts ? ['inicio', 'servicios', 'productos'] : ['inicio', 'servicios'];
                 let current = 'inicio';
                 const marker = window.scrollY + 180;
                 for (const id of ids) {
@@ -414,12 +482,14 @@ function portal() {
         },
 
         bookServiceFromCatalog(service) {
+            if (this.step >= 5) this.resetBookingState();
             if (service?.category) this.bookingCategory = service.category;
             this.chooseService(service);
-            this.$nextTick(() => this.scrollToSection('agendar'));
+            this.openBookingModal({ resetIfFinished: false });
         },
 
         bookStaffFromCatalog(member) {
+            if (this.step >= 5) this.resetBookingState();
             this.selection.staff = member;
             this.selection.staffChosen = true;
             this.selection.slot = null;
@@ -429,7 +499,7 @@ function portal() {
             } else {
                 this.step = 1;
             }
-            this.$nextTick(() => this.scrollToSection('agendar'));
+            this.openBookingModal({ resetIfFinished: false });
         },
 
         scheduleForDay(dow) {
@@ -846,7 +916,6 @@ function portal() {
                 if (response.data?.tracking_token) {
                     this.saveTrackingToken(response.data.tracking_token);
                 }
-                this.step = 5;
                 this.apptOnlinePayExpanded = false;
                 const hasSplitDeposit = Number(this.receipt?.deposit_amount || 0) > 0
                     && Number(this.receipt?.deposit_amount || 0) < Number(this.receipt?.total_price || 0);
@@ -854,12 +923,17 @@ function portal() {
                 if (this.client) this.loadMyAppointments();
                 this.pollNotifications({ silentInitial: false });
                 if (this.receipt?.requires_payment && this.config.mp_enabled) {
+                    // Paso 5 exclusivo: solo se muestra la pasarela de pago hasta que se confirme el pago
+                    this.step = 5;
                     const initialAmt = this.apptPaymentMode === 'full'
                         ? Number(this.receipt.total_price || 0)
                         : Number(this.receipt.deposit_amount || this.receipt.total_price || 0);
                     this.$nextTick(() => this.mountStudioBrick('appointment', this.receipt.id, initialAmt, this.receipt.client?.email || this.form.email || this.client?.email || ''));
+                } else {
+                    // Sin pago requerido: directo al paso final (Paso 6 · Ficha de tu cita)
+                    this.step = 6;
                 }
-                this.$nextTick(() => this.scrollToSection('agendar'));
+                this.scrollBookingTop();
             } catch (error) {
                 if (error.status === 422) {
                     this.errors = error.details;
@@ -956,14 +1030,10 @@ function portal() {
         },
 
         reset() {
-            this.selection = { service: null, staff: null, staffChosen: false, date: null, slot: null };
-            this.bookingCategory = null;
-            this.form.notes = '';
-            this.receipt = null;
-            this.errors = {};
-            this.slots = [];
-            this.step = 1;
-            this.scrollToSection('agendar');
+            this.resetBookingState();
+            this.bookingModal = true;
+            this.syncBodyScroll();
+            this.scrollBookingTop();
         },
 
         // -------------------------------------------------------------- Cuenta de Cliente + Mi Perfil, Mis Citas y Mis Compras
@@ -1882,6 +1952,8 @@ function portal() {
             if (!this.receipt || !this.config.mp_enabled) return;
             this.apptPaymentMode = 'full';
             this.apptOnlinePayExpanded = true;
+            this.step = 5;
+            this.scrollBookingTop();
             this.$nextTick(() => {
                 this.mountStudioBrick(
                     'appointment',
@@ -1948,6 +2020,14 @@ function portal() {
                                         requires_payment: data.appointment.payment_status !== 'paid',
                                     };
                                     this.apptOnlinePayExpanded = false;
+                                    if (this._apptBrick?.unmount) {
+                                        try { this._apptBrick.unmount(); } catch (_) {}
+                                        this._apptBrick = null;
+                                    }
+                                    if (this.client) this.loadMyAppointments();
+                                    // Pago confirmado -> avanza automáticamente al paso final (Ficha de tu cita)
+                                    this.step = 6;
+                                    this.scrollBookingTop();
                                     this.notify(
                                         data.status === 'approved'
                                             ? (isFull ? '¡Pago completo aprobado! Tu cita quedó confirmada y liquidada.' : '¡Anticipo aprobado! Tu cita quedó confirmada.')

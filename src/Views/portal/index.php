@@ -499,490 +499,512 @@
             </aside>
         </div>
 
-        <!-- ======================================================== SECCIÓN 4 · AGENDAR CITA -->
-        <section id="agendar" class="scroll-mt-28 border-t border-slate-200/80 pt-10">
-            <div class="mb-6 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-                <div>
-                    <h2 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">Agendar cita</h2>
-                    <p class="text-sm text-slate-500">Elige tu servicio, horario y confirma en segundos.</p>
+        <!-- ======================================================== CTA COMPACTO: AGENDAR CITA (abre ventana dedicada) -->
+        <section id="agendar" class="scroll-mt-28 border-t border-slate-200/80 pt-8">
+            <div class="rounded-3xl border border-brand/30 bg-white p-6 sm:p-8 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                <div class="min-w-0">
+                    <span class="inline-flex items-center gap-1.5 rounded-full bg-soft px-3 py-1 text-[11px] font-bold text-soft-contrast">Reserva en segundos</span>
+                    <h2 class="mt-2 text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">¿Listo para tu próxima cita?</h2>
+                    <p class="mt-1 text-sm text-slate-500">Elige tu servicio, horario disponible y confirma sin salir de la app.</p>
                 </div>
-                <div class="text-xs">
-                    <span x-show="client" class="inline-flex items-center gap-2 rounded-full bg-soft px-3 py-1.5 font-semibold text-soft-contrast">
-                        Reservando como <strong x-text="client?.name"></strong>
-                    </span>
-                    <button type="button" x-show="!client" @click="openAuth('login')" class="font-semibold text-brand hover:underline">
-                        ¿Tienes cuenta? Inicia sesión para llevar control de tus citas →
-                    </button>
-                </div>
-            </div>
-
-            <div class="lg:grid lg:grid-cols-12 lg:gap-8 items-start">
-
-                <!-- COLUMNA IZQUIERDA: Stepper + 4 pasos + Comprobante -->
-                <div class="lg:col-span-8">
-
-                    <!-- Stepper -->
-                    <nav x-show="step <= 4" class="sticky top-[4.15rem] md:top-[4.75rem] z-20 mb-5 sm:mb-6 rounded-2xl border border-slate-200/90 bg-white/95 px-3 py-2.5 sm:px-4 sm:py-3 shadow-sm backdrop-blur" id="stepper">
-                        <ol class="flex gap-1.5 sm:gap-3">
-                            <template x-for="(label, index) in stepLabels" :key="index">
-                                <li class="min-w-0 flex-1">
-                                    <button type="button" class="w-full text-left disabled:cursor-default" @click="goTo(index + 1)" :disabled="!canGoTo(index + 1)">
-                                        <span class="block h-1.5 rounded-full transition-colors" :class="step >= index + 1 ? 'bg-brand' : 'bg-slate-200'"></span>
-                                        <span class="mt-1.5 block truncate text-[10px] sm:text-xs font-semibold uppercase tracking-wide"
-                                              :class="step === index + 1 ? 'text-slate-900' : 'text-slate-400'" x-text="(index + 1) + '. ' + label"></span>
-                                    </button>
-                                </li>
-                            </template>
-                        </ol>
-                    </nav>
-
-                    <!-- Paso 1 · Categorías -> Servicios de la categoría elegida -->
-                    <div x-show="step === 1" x-transition.opacity class="rounded-3xl border border-slate-200/80 bg-white p-5 sm:p-7 shadow-sm">
-                        <div class="mb-5">
-                            <div class="flex flex-wrap items-center justify-between gap-2">
-                                <h3 class="text-xl font-extrabold text-slate-900">1. ¿Qué servicio deseas reservar?</h3>
-                                <button type="button" x-show="bookingCategory" @click="bookingCategory = null"
-                                        class="inline-flex items-center gap-1 rounded-full bg-soft px-3 py-1 text-xs font-bold text-soft-contrast hover:opacity-85 transition">
-                                    <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="m15 19-7-7 7-7"/></svg>
-                                    Cambiar categoría
-                                </button>
-                            </div>
-                            <p class="mt-0.5 text-sm text-slate-500"
-                               x-text="bookingCategory ? ('Elige un servicio de «' + bookingCategory + '».') : 'Elige primero una categoría para ver sus servicios.'"></p>
-                        </div>
-
-                        <!-- Vista A: Selección de categoría -->
-                        <div x-show="!bookingCategory && sortedCategories.length" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <template x-for="group in sortedCategories" :key="group.category">
-                                <button type="button" @click="bookingCategory = group.category"
-                                        class="group flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-left transition hover:border-brand/70 hover:bg-soft/45 hover:shadow-md active:scale-[.99]">
-                                    <div class="flex items-center gap-3 min-w-0">
-                                        <span class="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-soft text-soft-contrast font-extrabold uppercase transition group-hover:bg-brand group-hover:text-brand-contrast"
-                                              x-text="Fmt.initials(group.category)"></span>
-                                        <div class="min-w-0">
-                                            <p class="truncate font-bold text-slate-900 capitalize" x-text="group.category"></p>
-                                            <p class="text-xs text-slate-500" x-text="group.services.length + (group.services.length === 1 ? ' servicio disponible' : ' servicios disponibles')"></p>
-                                        </div>
-                                    </div>
-                                    <svg class="h-4 w-4 shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-brand" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="m9 5 7 7-7 7"/></svg>
-                                </button>
-                            </template>
-                        </div>
-
-                        <!-- Vista B: Servicios de la categoría seleccionada -->
-                        <div x-show="bookingCategory" x-transition.opacity>
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                                <template x-for="service in bookingCategoryServices" :key="service.id">
-                                    <button type="button" @click="chooseService(service)"
-                                            class="rounded-2xl border p-4 text-left transition hover:border-brand/70 hover:shadow-md active:scale-[.99] flex flex-col justify-between"
-                                            :class="selection.service?.id === service.id ? 'border-brand bg-soft/50 ring-2 ring-brand/20' : 'border-slate-200 bg-white'">
-                                        <div>
-                                            <div class="flex items-start justify-between gap-2">
-                                                <p class="font-bold text-slate-900 leading-snug" x-text="service.name"></p>
-                                                <span class="whitespace-nowrap text-base font-extrabold text-brand" x-text="Fmt.money(service.price)"></span>
-                                            </div>
-                                            <p x-show="service.description" class="mt-1 text-xs text-slate-500 line-clamp-2" x-text="service.description"></p>
-                                        </div>
-                                        <div class="mt-3 pt-2 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-                                            <span class="inline-flex items-center gap-1 font-medium">
-                                                <svg class="h-3.5 w-3.5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" d="M12 7v5l3 2"/></svg>
-                                                <span x-text="Fmt.duration(service.duration_minutes)"></span>
-                                            </span>
-                                            <span class="font-semibold text-brand text-[11px]">Elegir →</span>
-                                        </div>
-                                    </button>
-                                </template>
-                            </div>
-                        </div>
-
-                        <div x-show="!categories.length" class="rounded-2xl bg-slate-50 p-8 text-center text-sm text-slate-500">
-                            Este negocio aún no tiene servicios disponibles para reservar.
-                        </div>
-                    </div>
-
-                    <!-- Paso 2 · Profesional -->
-                    <div x-show="step === 2" x-transition.opacity class="rounded-3xl border border-slate-200/80 bg-white p-5 sm:p-7 shadow-sm">
-                        <button type="button" @click="goTo(1)" class="mb-4 inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-slate-500 hover:text-slate-800">
-                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m15 19-7-7 7-7"/></svg>
-                            Cambiar servicio
-                        </button>
-
-                        <h3 class="text-xl font-extrabold text-slate-900">2. Elige a tu <span x-text="staffLabel.toLowerCase()"></span></h3>
-                        <p class="mb-6 text-sm text-slate-500">Para el servicio: <strong class="text-slate-800" x-text="selection.service?.name"></strong> (<span x-text="Fmt.money(selection.service?.price)"></span>)</p>
-
-                        <button type="button" @click="chooseStaff(null)"
-                                class="mb-4 flex w-full items-center gap-4 rounded-2xl border p-4 text-left transition hover:border-brand/60 hover:shadow-md"
-                                :class="selection.staffChosen && !selection.staff ? 'border-brand bg-soft/50 ring-2 ring-brand/20' : 'border-slate-200 bg-white'">
-                            <span class="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-brand text-brand-contrast">
-                                <svg class="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 0 0-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 0 1 5.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 0 1 9.288 0M15 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/></svg>
-                            </span>
-                            <div>
-                                <span class="block font-bold text-slate-900">Cualquier <span x-text="staffLabel.toLowerCase()"></span> disponible</span>
-                                <span class="block text-xs text-slate-500">Te mostraremos todos los horarios libres más próximos de nuestro equipo</span>
-                            </div>
-                        </button>
-
-                        <div class="grid grid-cols-2 sm:grid-cols-3 gap-3.5">
-                            <template x-for="member in staff" :key="member.id">
-                                <div @click="chooseStaff(member)" role="button" tabindex="0" @keydown.enter="chooseStaff(member)"
-                                     class="cursor-pointer rounded-2xl border p-4 text-center transition hover:border-brand/60 hover:shadow-md flex flex-col items-center"
-                                     :class="selection.staff?.id === member.id ? 'border-brand bg-soft/50 ring-2 ring-brand/20' : 'border-slate-200 bg-white'">
-                                    <img x-show="member.avatar_url" :src="member.avatar_url" alt="" class="mx-auto h-20 w-20 rounded-full object-cover ring-4 ring-slate-100">
-                                    <span x-show="!member.avatar_url" class="mx-auto grid h-20 w-20 place-items-center rounded-full bg-soft text-xl font-bold text-soft-contrast" x-text="Fmt.initials(member.name)"></span>
-                                    <span class="mt-3 block font-bold leading-tight text-slate-900" x-text="member.name"></span>
-                                    <ul x-show="Fmt.list(member.specialty).length" class="mt-1.5 w-full space-y-0.5 text-left text-xs text-slate-500">
-                                        <template x-for="(spec, idx) in Fmt.list(member.specialty)" :key="idx">
-                                            <li class="flex items-start gap-1.5">
-                                                <span class="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-brand/70"></span>
-                                                <span x-text="spec"></span>
-                                            </li>
-                                        </template>
-                                    </ul>
-                                    <span x-show="!Fmt.list(member.specialty).length" class="mt-1 block text-xs text-slate-500" x-text="staffLabel"></span>
-                                    <div x-show="Socials.from(member).length" class="mt-3 flex flex-wrap items-center justify-center gap-1.5">
-                                        <template x-for="social in Socials.from(member)" :key="social.id">
-                                            <a :href="social.url" target="_blank" rel="noopener" @click.stop :title="social.label" :aria-label="social.label"
-                                               class="grid h-7 w-7 place-items-center rounded-full transition" :class="social.cls" x-html="social.icon"></a>
-                                        </template>
-                                    </div>
-                                </div>
-                            </template>
-                        </div>
-                    </div>
-
-                    <!-- Paso 3 · Fecha y Hora -->
-                    <div x-show="step === 3" x-transition.opacity class="rounded-3xl border border-slate-200/80 bg-white p-5 sm:p-7 shadow-sm">
-                        <button type="button" @click="goTo(2)" class="mb-4 inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-slate-500 hover:text-slate-800">
-                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m15 19-7-7 7-7"/></svg>
-                            Cambiar <span x-text="staffLabel.toLowerCase()"></span>
-                        </button>
-
-                        <h3 class="text-xl font-extrabold text-slate-900">3. ¿Cuándo te esperamos?</h3>
-                        <p class="mb-4 text-sm text-slate-500">
-                            <span x-text="selection.service?.name"></span> ·
-                            <span class="font-medium text-slate-800" x-text="selection.staff ? selection.staff.name : 'Cualquier ' + staffLabel.toLowerCase()"></span>
-                        </p>
-
-                        <label class="label">Elige la fecha</label>
-                        <div class="no-scrollbar flex gap-2 overflow-x-auto pb-2" x-ref="days">
-                            <template x-for="day in days" :key="day">
-                                <button type="button" @click="selectDate(day)"
-                                        class="flex w-16 shrink-0 flex-col items-center rounded-2xl border py-3 transition"
-                                        :class="selection.date === day ? 'border-brand bg-brand text-brand-contrast shadow-md' : 'border-slate-200 bg-white hover:border-brand/50'">
-                                    <span class="text-[11px] font-semibold uppercase opacity-85" x-text="day === today ? 'Hoy' : Fmt.weekdayShort(day)"></span>
-                                    <span class="text-xl font-extrabold leading-tight my-0.5" x-text="Number(day.slice(8))"></span>
-                                    <span class="text-[11px] opacity-85" x-text="Fmt.monthShort(day)"></span>
-                                </button>
-                            </template>
-                        </div>
-
-                        <div class="mt-6 pt-5 border-t border-slate-100">
-                            <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-                                <p class="text-sm font-bold text-slate-800" x-text="Fmt.dateLong(selection.date)"></p>
-                                <span x-show="slots.length" class="text-xs text-slate-500" x-text="slots.length + ' horario(s) disponible(s)'"></span>
-                            </div>
-
-                            <p x-show="closure && selection.date === closure.date && slots.length" class="mb-3 rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">
-                                Mostrando horarios disponibles a partir de las <strong x-text="closure?.time"></strong> (hora de reapertura).
-                            </p>
-
-                            <div x-show="slotsLoading" class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2.5">
-                                <template x-for="i in 10" :key="i"><div class="h-11 animate-pulse rounded-xl bg-slate-100"></div></template>
-                            </div>
-
-                            <p x-show="slotsError" class="rounded-2xl bg-rose-50 p-4 text-sm text-rose-700" x-text="slotsError"></p>
-
-                            <div x-show="!slotsLoading && !slotsError && slots.length" class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2.5">
-                                <template x-for="slot in slots" :key="slot.start">
-                                    <button type="button" @click="chooseSlot(slot)"
-                                            class="rounded-xl border py-2.5 text-sm font-semibold transition hover:border-brand hover:bg-soft/50 active:scale-95"
-                                            :class="selection.slot?.start === slot.start ? 'border-brand bg-brand text-brand-contrast shadow-sm' : 'border-slate-200 text-slate-800 bg-white'">
-                                        <span x-text="slot.start"></span>
-                                    </button>
-                                </template>
-                            </div>
-
-                            <div x-show="!slotsLoading && !slotsError && !slots.length" class="rounded-2xl bg-slate-50 p-8 text-center">
-                                <p class="font-bold text-slate-700" x-text="isSelectedDateClosed ? 'Cerrado temporalmente este día' : 'Sin horarios disponibles este día'"></p>
-                                <p x-show="isSelectedDateClosed" class="mt-1 text-sm text-slate-500">
-                                    El servicio se reanuda <strong x-text="closureReopenText"></strong>. Puedes elegir una fecha a partir de la reapertura.
-                                </p>
-                                <p x-show="!isSelectedDateClosed" class="mt-1 text-sm text-slate-500">Prueba con otra fecha<span x-show="selection.staff"> o con otro <span x-text="staffLabel.toLowerCase()"></span></span>.</p>
-                                <button type="button" x-show="isSelectedDateClosed" class="btn-primary mt-4" @click="jumpToReopenDate()">Ir al día de reapertura →</button>
-                                <button type="button" x-show="!isSelectedDateClosed" class="btn-light mt-4" @click="nextDay()">Ver el día siguiente →</button>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Paso 4 · Confirmar -->
-                    <div x-show="step === 4" x-transition.opacity class="rounded-3xl border border-slate-200/80 bg-white p-5 sm:p-7 shadow-sm">
-                        <button type="button" @click="goTo(3)" class="mb-4 inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-slate-500 hover:text-slate-800">
-                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m15 19-7-7 7-7"/></svg>
-                            Cambiar fecha u hora
-                        </button>
-
-                        <h3 class="text-xl font-extrabold text-slate-900">4. Completa tus datos para confirmar</h3>
-                        <p class="text-sm text-slate-500">Puedes continuar como invitado o iniciar sesión para guardar tu historial.</p>
-
-                        <!-- Resumen visible en móvil -->
-                        <div class="lg:hidden mt-4 rounded-2xl bg-soft/60 p-4 text-sm">
-                            <dl class="space-y-2">
-                                <div class="flex justify-between gap-4"><dt class="text-slate-500">Servicio</dt><dd class="text-right font-semibold text-slate-900" x-text="selection.service?.name"></dd></div>
-                                <div class="flex justify-between gap-4"><dt class="text-slate-500" x-text="staffLabel"></dt><dd class="text-right font-semibold text-slate-900" x-text="selection.staff ? selection.staff.name : 'Se asignará automáticamente'"></dd></div>
-                                <div class="flex justify-between gap-4"><dt class="text-slate-500">Fecha</dt><dd class="text-right font-semibold text-slate-900" x-text="Fmt.dateLong(selection.date)"></dd></div>
-                                <div class="flex justify-between gap-4"><dt class="text-slate-500">Hora</dt><dd class="text-right font-semibold text-slate-900" x-text="selection.slot ? selection.slot.start + ' – ' + selection.slot.end : ''"></dd></div>
-                                <div class="flex justify-between gap-4 border-t border-black/5 pt-2"><dt class="text-slate-500">Total</dt><dd class="text-right text-base font-extrabold text-slate-900" x-text="Fmt.money(selection.service?.price)"></dd></div>
-                            </dl>
-                        </div>
-
-                        <form class="mt-6 space-y-4" @submit.prevent="submit()">
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                <div>
-                                    <label class="label" for="client_name">Tu nombre completo</label>
-                                    <input id="client_name" type="text" class="input py-3" x-model="form.name" autocomplete="name" placeholder="¿Cómo te llamas?" required maxlength="120">
-                                    <p class="field-error" x-show="errors.client_name" x-text="errors.client_name"></p>
-                                </div>
-                                <div>
-                                    <label class="label" for="client_phone">WhatsApp de contacto</label>
-                                    <input id="client_phone" type="tel" class="input py-3" x-model="form.phone" autocomplete="tel" inputmode="tel" placeholder="10 dígitos (ej. 55 1234 5678)" required>
-                                    <p class="field-error" x-show="errors.client_phone" x-text="errors.client_phone"></p>
-                                </div>
-                            </div>
-
-                            <div>
-                                <label class="label" for="client_email">Correo electrónico para comprobante <span class="normal-case text-slate-400" x-text="config.deposit_enabled ? '(recomendado para recibo)' : '(opcional)'"></span></label>
-                                <input id="client_email" type="email" class="input py-2.5" x-model="form.email" autocomplete="email" placeholder="tu@correo.com">
-                                <p class="field-error" x-show="errors.client_email" x-text="errors.client_email"></p>
-                            </div>
-
-                            <div>
-                                <label class="label" for="client_notes">Notas o indicaciones especiales <span class="normal-case text-slate-400">(opcional)</span></label>
-                                <textarea id="client_notes" rows="2" class="input" x-model="form.notes" maxlength="500" placeholder="¿Tienes alguna preferencia o detalle para tu servicio?"></textarea>
-                                <p class="field-error" x-show="errors.client_notes" x-text="errors.client_notes"></p>
-                            </div>
-
-                            <div x-show="config.booking_notice" class="flex gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-                                <svg class="mt-0.5 h-5 w-5 shrink-0 text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"/></svg>
-                                <div class="text-xs sm:text-sm">
-                                    <p class="font-bold">Información importante:</p>
-                                    <p class="whitespace-pre-line mt-0.5" x-text="config.booking_notice"></p>
-                                </div>
-                            </div>
-
-                            <div class="flex items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-600">
-                                <svg class="h-4 w-4 shrink-0 text-brand" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0 1 18 14.158V11a6.002 6.002 0 0 0-4-5.659V5a2 2 0 1 0-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 1 1-6 0v-1m6 0H9"/></svg>
-                                <span x-show="config.deposit_enabled && config.mp_enabled">Este estudio solicita un anticipo del <strong x-text="config.deposit_percent + '%'"></strong> con Mercado Pago (o podrás elegir pagar el monto completo) para confirmar tu cita automáticamente.</span>
-                                <span x-show="!(config.deposit_enabled && config.mp_enabled) && config.auto_confirm_appointments">Confirmación inmediata: tu horario queda reservado y confirmado al instante.</span>
-                                <span x-show="!(config.deposit_enabled && config.mp_enabled) && !config.auto_confirm_appointments">Confirmación por el local: enviaremos tu solicitud y te notificaremos en cuanto quede confirmada.</span>
-                            </div>
-
-                            <button type="submit" class="btn-primary w-full py-4 text-base font-bold shadow-md" :disabled="submitting">
-                                <svg x-show="submitting" class="h-5 w-5 animate-spin" fill="none" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" class="opacity-25"/><path fill="currentColor" d="M4 12a8 8 0 0 1 8-8v3a5 5 0 0 0-5 5H4Z" class="opacity-75"/></svg>
-                                <span x-text="submitting ? 'Reservando tu cita…' : (config.auto_confirm_appointments ? 'Confirmar y agendar cita' : 'Solicitar cita')"></span>
-                            </button>
-                        </form>
-                    </div>
-
-                    <!-- Paso 5 · Comprobante dinámico (Confirmada / En espera de confirmación) + Notificaciones + PWA -->
-                    <div x-show="step === 5 && receipt" x-transition.opacity class="rounded-3xl border border-slate-200/80 bg-white px-3.5 py-6 sm:p-10 shadow-sm text-center">
-                        <!-- Icono según estado real -->
-                        <div class="mx-auto grid h-16 w-16 place-items-center rounded-full shadow-inner"
-                             :class="['confirmed', 'completed'].includes(receipt?.status) ? 'bg-emerald-100 text-emerald-600' : (receipt?.status === 'in_progress' ? 'bg-soft text-soft-contrast' : (receipt?.status === 'cancelled' ? 'bg-rose-100 text-rose-600' : 'bg-amber-100 text-amber-600'))">
-                            <svg x-show="['confirmed', 'completed'].includes(receipt?.status)" class="h-9 w-9" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7"/></svg>
-                            <svg x-show="receipt?.status === 'pending' || receipt?.status === 'in_progress'" class="h-9 w-9" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"/></svg>
-                            <svg x-show="receipt?.status === 'cancelled'" class="h-9 w-9" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
-                        </div>
-
-                        <h3 class="mt-4 text-2xl font-extrabold text-slate-900"
-                            x-text="receipt?.status === 'confirmed' ? '¡Cita confirmada!' : (receipt?.status === 'in_progress' ? 'Tu cita está en proceso' : (receipt?.status === 'completed' ? '¡Cita completada!' : (receipt?.status === 'cancelled' ? 'Cita cancelada' : 'Se confirmará tu cita en un momento')))"></h3>
-                        <p class="mx-auto mt-1.5 max-w-md text-sm text-slate-500">
-                            <template x-if="receipt?.status === 'confirmed'">
-                                <span>Te esperamos con gusto, <strong class="text-slate-800" x-text="receipt?.client.name"></strong>. Te enviaremos un recordatorio <strong>2 horas</strong> y <strong>15 minutos</strong> antes de tu cita.</span>
-                            </template>
-                            <template x-if="receipt?.status === 'in_progress'">
-                                <span>Tu servicio está actualmente <strong>en proceso</strong>. ¡Disfruta tu visita, <strong class="text-slate-800" x-text="receipt?.client.name"></strong>!</span>
-                            </template>
-                            <template x-if="receipt?.status === 'completed'">
-                                <span>¡Gracias por visitarnos, <strong class="text-slate-800" x-text="receipt?.client.name"></strong>! Tu cita ha sido completada.</span>
-                            </template>
-                            <template x-if="receipt?.status === 'pending'">
-                                <span>Gracias, <strong class="text-slate-800" x-text="receipt?.client.name"></strong>. Tu solicitud ya llegó al encargado; te enviaremos una notificación en cuanto quede confirmada y esta tarjeta se actualizará sola.</span>
-                            </template>
-                            <template x-if="receipt?.status === 'cancelled'">
-                                <span>Esta cita fue cancelada. Puedes elegir otro horario disponible cuando gustes.</span>
-                            </template>
-                        </p>
-
-                        <!-- Opción voluntaria de pago en línea cuando MP está conectado pero el anticipo no es obligatorio -->
-                        <div x-show="!receipt?.requires_payment && !apptOnlinePayExpanded && receipt?.payment_status !== 'paid' && config.mp_enabled && !['cancelled', 'completed'].includes(receipt?.status)"
-                             class="mx-auto mt-5 max-w-lg rounded-2xl border border-brand/35 bg-soft/45 p-3.5 sm:p-4 text-left">
-                            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                                <div class="min-w-0">
-                                    <p class="text-sm font-extrabold text-slate-900">¿Quieres pagar tu servicio en línea?</p>
-                                    <p class="text-xs text-slate-500">Paga de forma segura con tarjeta vía Mercado Pago (<strong x-text="Fmt.money(receipt?.total_price || 0)"></strong>).</p>
-                                </div>
-                                <button type="button" @click="openOptionalApptOnlinePay()"
-                                        class="btn-primary w-full sm:w-auto shrink-0 px-4 py-2.5 text-xs font-bold">
-                                    Pagar en línea
-                                </button>
-                            </div>
-                        </div>
-
-                        <!-- Cobro de anticipo o pago completo con Mercado Pago (100% responsive en cualquier dispositivo) -->
-                        <div x-show="(receipt?.requires_payment || apptOnlinePayExpanded) && receipt?.payment_status !== 'paid' && config.mp_enabled"
-                             class="mx-auto mt-5 w-full max-w-lg overflow-hidden rounded-2xl sm:rounded-3xl border border-brand/40 bg-white p-3.5 sm:p-5 text-left shadow-sm">
-                            <div class="mb-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                                <div class="min-w-0">
-                                    <p class="text-sm font-extrabold text-slate-900"
-                                       x-text="apptPaymentMode === 'full' ? 'Pagar servicio completo' : 'Pagar anticipo para confirmar'"></p>
-                                    <p class="text-xs text-slate-500">Pago seguro procesado directamente para <strong x-text="config.name"></strong>.</p>
-                                </div>
-                                <div class="flex items-baseline sm:flex-col sm:items-end justify-between gap-2 rounded-xl bg-soft/55 px-3 py-1.5 sm:bg-transparent sm:p-0">
-                                    <span class="text-[11px] font-semibold text-slate-500 sm:hidden">Monto a pagar</span>
-                                    <span class="text-lg sm:text-xl font-extrabold text-brand-ink" x-text="Fmt.money(apptPayAmount)"></span>
-                                </div>
-                            </div>
-
-                            <!-- Selector: Anticipo vs Pago completo -->
-                            <div x-show="apptHasDepositChoice" class="mb-3.5 grid grid-cols-2 gap-2">
-                                <button type="button" @click="setApptPaymentMode('deposit')"
-                                        class="rounded-2xl border p-2.5 sm:p-3 text-left transition"
-                                        :class="apptPaymentMode === 'deposit'
-                                            ? 'border-brand bg-soft/75 ring-1 ring-brand/40'
-                                            : 'border-slate-200 bg-slate-50/70 hover:border-slate-300'">
-                                    <div class="flex items-center justify-between gap-1">
-                                        <span class="text-xs font-extrabold text-slate-900">Anticipo</span>
-                                        <span class="rounded-full bg-white px-1.5 py-0.5 text-[10px] font-bold text-brand-ink ring-1 ring-black/5" x-text="(config.deposit_percent || 50) + '%'"></span>
-                                    </div>
-                                    <p class="mt-1 text-sm sm:text-base font-extrabold text-slate-900" x-text="Fmt.money(receipt?.deposit_amount || 0)"></p>
-                                    <p class="mt-0.5 text-[10px] leading-tight text-slate-500">Resta <span class="font-semibold" x-text="Fmt.money(Math.max(0, (receipt?.total_price || 0) - (receipt?.deposit_amount || 0)))"></span> en sucursal</p>
-                                </button>
-                                <button type="button" @click="setApptPaymentMode('full')"
-                                        class="rounded-2xl border p-2.5 sm:p-3 text-left transition"
-                                        :class="apptPaymentMode === 'full'
-                                            ? 'border-brand bg-soft/75 ring-1 ring-brand/40'
-                                            : 'border-slate-200 bg-slate-50/70 hover:border-slate-300'">
-                                    <div class="flex items-center justify-between gap-1">
-                                        <span class="text-xs font-extrabold text-slate-900">Pago completo</span>
-                                        <span class="rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">100%</span>
-                                    </div>
-                                    <p class="mt-1 text-sm sm:text-base font-extrabold text-slate-900" x-text="Fmt.money(receipt?.total_price || 0)"></p>
-                                    <p class="mt-0.5 text-[10px] leading-tight text-slate-500">Sin saldo pendiente en sucursal</p>
-                                </button>
-                            </div>
-
-                            <p x-show="mpBrickError" class="mb-3 rounded-xl bg-rose-50 p-2.5 text-xs font-semibold text-rose-700" x-text="mpBrickError"></p>
-                            <div x-show="mpBrickLoading" class="mb-2 flex items-center justify-center gap-2 rounded-xl bg-slate-50 py-6 text-xs font-medium text-slate-500">
-                                <span class="h-4 w-4 animate-spin rounded-full border-2 border-brand/30 border-t-brand"></span>
-                                <span>Cargando formulario de pago…</span>
-                            </div>
-                            <div id="mp-appt-brick" class="w-full min-w-0 max-w-full overflow-x-hidden"></div>
-                        </div>
-
-                        <div class="relative mx-auto mt-5 max-w-lg overflow-hidden rounded-2xl sm:rounded-3xl border border-dashed border-slate-300 bg-soft/40 p-4 sm:p-6 text-left text-sm">
-                            <div class="mb-4 flex items-center justify-between border-b border-black/5 pb-3">
-                                <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Folio de reserva</span>
-                                <span class="font-mono text-lg font-extrabold text-slate-900" x-text="receipt?.code"></span>
-                            </div>
-                            <dl class="space-y-3">
-                                <div class="flex justify-between gap-4"><dt class="text-slate-500">Servicio</dt><dd class="text-right font-bold text-slate-900" x-text="receipt?.service.name"></dd></div>
-                                <div class="flex justify-between gap-4"><dt class="text-slate-500" x-text="staffLabel"></dt><dd class="text-right font-semibold text-slate-900" x-text="receipt?.staff.name"></dd></div>
-                                <div class="flex justify-between gap-4"><dt class="text-slate-500">Fecha</dt><dd class="text-right font-semibold text-slate-900" x-text="Fmt.dateLong(receipt?.date)"></dd></div>
-                                <div class="flex justify-between gap-4"><dt class="text-slate-500">Horario</dt><dd class="text-right font-semibold text-slate-900" x-text="receipt ? receipt.start_time + ' – ' + receipt.end_time : ''"></dd></div>
-                                <div class="flex justify-between gap-4">
-                                    <dt class="text-slate-500">Estado</dt>
-                                    <dd class="text-right">
-                                        <span class="badge"
-                                              :class="STATUS_BADGE[receipt?.status] || 'bg-amber-100 text-amber-800'"
-                                              x-text="receipt?.status_label"></span>
-                                    </dd>
-                                </div>
-                                <div class="flex justify-between gap-4 border-t border-black/5 pt-3"><dt class="text-slate-600 font-semibold">Total a pagar</dt><dd class="text-right text-lg font-extrabold text-slate-900" x-text="Fmt.money(receipt?.total_price)"></dd></div>
-                            </dl>
-                        </div>
-
-                        <div class="mx-auto mt-6 max-w-lg space-y-2.5">
-                            <a :href="googleCalendarUrl(receipt)" target="_blank" rel="noopener" class="btn-light w-full py-3 text-xs sm:text-sm">
-                                <svg class="h-4 w-4 text-brand" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2Z"/></svg>
-                                Agregar al calendario
-                            </a>
-                            <button type="button" x-show="!client" class="btn-light w-full py-3 text-xs" @click="openAuth('register')">
-                                Crear cuenta gratis para ver y controlar todas mis citas
-                            </button>
-                            <button type="button" x-show="client" class="btn-light w-full py-3 text-xs" @click="openMyAppointments()">
-                                Mis citas
-                            </button>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- COLUMNA DERECHA DE AGENDAR: Resumen lateral FIJO (sticky dentro de #agendar) -->
-                <aside class="hidden lg:block lg:col-span-4 lg:sticky lg:top-24 max-h-[calc(100vh-7rem)] overflow-y-auto no-scrollbar">
-                    <div class="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-sm">
-                        <div class="flex items-center justify-between border-b border-slate-100 pb-4">
-                            <h3 class="font-extrabold text-slate-900">Tu Cita</h3>
-                            <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600" x-text="step <= 4 ? ('Paso ' + step + ' de 4') : (receipt?.status_label || 'Registrada')"></span>
-                        </div>
-
-                        <div class="mt-4 space-y-4 text-sm">
-                            <div>
-                                <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Servicio</span>
-                                <div x-show="selection.service" class="mt-1 flex items-start justify-between gap-2">
-                                    <div>
-                                        <p class="font-bold text-slate-900" x-text="selection.service?.name"></p>
-                                        <p class="text-xs text-slate-500" x-text="Fmt.duration(selection.service?.duration_minutes)"></p>
-                                    </div>
-                                    <span class="font-extrabold text-slate-900" x-text="Fmt.money(selection.service?.price)"></span>
-                                </div>
-                                <p x-show="!selection.service" class="mt-1 text-xs text-slate-400 italic">Aún no seleccionado</p>
-                            </div>
-
-                            <div class="border-t border-slate-100 pt-3">
-                                <span class="text-xs font-bold uppercase tracking-wider text-slate-400" x-text="staffLabel"></span>
-                                <div x-show="selection.staffChosen" class="mt-1 flex items-center gap-2.5">
-                                    <div class="h-8 w-8 rounded-full overflow-hidden bg-slate-100 shrink-0">
-                                        <img x-show="selection.staff?.avatar_url" :src="selection.staff?.avatar_url" alt="" class="h-full w-full object-cover">
-                                        <div x-show="!selection.staff?.avatar_url" class="h-full w-full grid place-items-center bg-soft text-xs font-bold text-soft-contrast" x-text="selection.staff ? Fmt.initials(selection.staff.name) : '★'"></div>
-                                    </div>
-                                    <div>
-                                        <p class="font-semibold text-slate-900" x-text="selection.staff ? selection.staff.name : 'Cualquiera disponible'"></p>
-                                        <p x-show="selection.staff?.specialty" class="text-xs text-slate-500" x-text="Fmt.list(selection.staff?.specialty).join(' · ')"></p>
-                                    </div>
-                                </div>
-                                <p x-show="!selection.staffChosen" class="mt-1 text-xs text-slate-400 italic">Pendiente de elegir</p>
-                            </div>
-
-                            <div class="border-t border-slate-100 pt-3">
-                                <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Horario</span>
-                                <div x-show="selection.slot" class="mt-1">
-                                    <p class="font-semibold text-slate-900" x-text="Fmt.dateLong(selection.date)"></p>
-                                    <p class="text-xs font-bold text-emerald-700" x-text="selection.slot?.start + ' a ' + selection.slot?.end"></p>
-                                </div>
-                                <p x-show="!selection.slot" class="mt-1 text-xs text-slate-400 italic">Pendiente de elegir</p>
-                            </div>
-
-                            <div class="border-t border-slate-100 pt-3 flex items-baseline justify-between">
-                                <span class="font-bold text-slate-700">Total a pagar:</span>
-                                <span class="text-2xl font-extrabold text-slate-900" x-text="selection.service ? Fmt.money(selection.service.price) : '—'"></span>
-                            </div>
-                        </div>
-
-                        <div class="mt-6 border-t border-slate-100 pt-4 text-xs text-slate-500 space-y-2">
-                            <div x-show="config.address" class="flex items-start gap-2">
-                                <svg class="h-4 w-4 shrink-0 text-slate-400 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657 13.414 20.9a2 2 0 0 1-2.827 0l-4.244-4.243a8 8 0 1 1 11.314 0Z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/></svg>
-                                <span x-text="config.address"></span>
-                            </div>
-                            <div x-show="config.whatsapp_number" class="flex items-center gap-2">
-                                <svg class="h-4 w-4 shrink-0 text-emerald-600" viewBox="0 0 24 24" fill="currentColor"><path d="M17.47 14.38c-.3-.15-1.75-.86-2.02-.96-.27-.1-.47-.15-.67.15-.2.3-.77.96-.94 1.16-.17.2-.35.22-.64.07-.3-.15-1.25-.46-2.38-1.47-.88-.79-1.47-1.76-1.65-2.06-.17-.3-.02-.46.13-.6.13-.14.3-.35.45-.52.15-.18.2-.3.3-.5.1-.2.05-.37-.03-.52-.07-.15-.67-1.61-.92-2.2-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.79.37-.27.3-1.04 1.02-1.04 2.48s1.07 2.88 1.21 3.08c.15.2 2.1 3.2 5.08 4.49.71.31 1.26.49 1.7.63.71.22 1.36.19 1.87.12.57-.09 1.75-.72 2-1.41.25-.69.25-1.29.17-1.41-.07-.12-.27-.2-.57-.35ZM12.04 21.5h-.01a9.5 9.5 0 0 1-4.84-1.33l-.35-.2-3.6.94.96-3.5-.23-.36a9.46 9.46 0 0 1-1.45-5.05c0-5.24 4.27-9.5 9.52-9.5a9.46 9.46 0 0 1 6.72 2.79 9.43 9.43 0 0 1 2.78 6.72c0 5.24-4.27 9.5-9.5 9.5Z"/></svg>
-                                <span x-text="Fmt.phone(config.whatsapp_number)"></span>
-                            </div>
-                        </div>
-                    </div>
-                </aside>
+                <button type="button" @click="openBookingModal()"
+                        class="btn-primary w-full sm:w-auto shrink-0 px-7 py-3.5 text-sm sm:text-base font-extrabold shadow-md">
+                    Agendar cita ahora →
+                </button>
             </div>
         </section>
     </main>
     </template>
+
+    <!-- ============================================================ MODAL DEDICADO: Agendar cita (Pasos 1-4 -> Paso 5 Pago Exclusivo -> Paso 6 Ficha Final) -->
+    <div x-show="bookingModal" x-cloak x-transition.opacity
+         class="fixed inset-0 z-50 flex flex-col sm:items-center sm:justify-center bg-[#FAF8F5] sm:bg-[#121214]/70 sm:p-4 sm:backdrop-blur-sm"
+         @click.self="closeBookingModal()" @keydown.escape.window="if (bookingModal) closeBookingModal()">
+        <div class="flex h-full w-full flex-col overflow-hidden bg-[#FAF8F5] sm:h-auto sm:max-h-[92vh] sm:rounded-3xl sm:shadow-2xl"
+             :class="step <= 4 ? 'sm:max-w-5xl' : 'sm:max-w-2xl'">
+
+            <!-- Cabecera fija de la ventana de reserva -->
+            <div class="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200/80 bg-white/95 px-4 py-3 sm:px-6 sm:py-4 backdrop-blur-md"
+                 style="padding-top: calc(0.75rem + env(safe-area-inset-top, 0px));">
+                <div class="flex min-w-0 items-center gap-2.5">
+                    <button type="button"
+                            x-show="(step >= 2 && step <= 4) || (step === 5 && apptOnlinePayExpanded && !receipt?.requires_payment)"
+                            @click="bookingBack()"
+                            class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 transition"
+                            aria-label="Paso anterior">
+                        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4"><path stroke-linecap="round" stroke-linejoin="round" d="m15 19-7-7 7-7"/></svg>
+                    </button>
+                    <div x-show="step === 1 || step === 6 || (step === 5 && receipt?.requires_payment)"
+                         class="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-xl bg-soft text-xs font-extrabold text-soft-contrast ring-1 ring-black/5">
+                        <img x-show="config.logo_url" :src="config.logo_url" alt="" class="h-full w-full object-cover">
+                        <span x-show="!config.logo_url" x-text="Fmt.initials(config.name || 'MS')"></span>
+                    </div>
+                    <div class="min-w-0">
+                        <h2 class="truncate text-base sm:text-lg font-extrabold text-slate-900"
+                            x-text="step <= 4 ? 'Agendar cita' : (step === 5 ? 'Pago seguro' : 'Ficha de tu cita')"></h2>
+                        <p class="truncate text-[11px] sm:text-xs text-slate-500"
+                           x-text="step <= 4 ? ('Paso ' + step + ' de 4 · ' + (config.name || 'MiStudio')) : (step === 5 ? ('Completa tu pago para confirmar · ' + (config.name || '')) : (config.name || 'MiStudio'))"></p>
+                    </div>
+                </div>
+
+                <div class="flex shrink-0 items-center gap-2">
+                    <span x-show="client && step <= 4" class="hidden sm:inline-flex items-center rounded-full bg-soft px-3 py-1 text-[11px] font-semibold text-soft-contrast">
+                        <span x-text="client?.name"></span>
+                    </span>
+                    <button type="button" @click="closeBookingModal()"
+                            class="grid h-9 w-9 place-items-center rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition"
+                            aria-label="Cerrar ventana de reserva">
+                        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Cuerpo scrollable de la ventana de reserva -->
+            <div x-ref="bookingModalBody" class="flex-1 overflow-y-auto px-3 py-4 sm:px-6 sm:py-6"
+                 style="padding-bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));">
+
+                <!-- ==================== PASOS 1 A 4: SELECCIÓN Y DATOS ==================== -->
+                <div x-show="step <= 4" class="lg:grid lg:grid-cols-12 lg:gap-6 items-start">
+                    <div class="lg:col-span-8">
+                        <!-- Stepper -->
+                        <nav class="mb-4 sm:mb-5 rounded-2xl border border-slate-200/90 bg-white px-3 py-2.5 sm:px-4 sm:py-3 shadow-xs" id="stepper">
+                            <ol class="flex gap-1.5 sm:gap-3">
+                                <template x-for="(label, index) in stepLabels" :key="index">
+                                    <li class="min-w-0 flex-1">
+                                        <button type="button" class="w-full text-left disabled:cursor-default" @click="goTo(index + 1); scrollBookingTop()" :disabled="!canGoTo(index + 1)">
+                                            <span class="block h-1.5 rounded-full transition-colors" :class="step >= index + 1 ? 'bg-brand' : 'bg-slate-200'"></span>
+                                            <span class="mt-1.5 block truncate text-[10px] sm:text-xs font-semibold uppercase tracking-wide"
+                                                  :class="step === index + 1 ? 'text-slate-900' : 'text-slate-400'" x-text="(index + 1) + '. ' + label"></span>
+                                        </button>
+                                    </li>
+                                </template>
+                            </ol>
+                        </nav>
+
+                        <!-- Paso 1 · Categorías -> Servicios -->
+                        <div x-show="step === 1" x-transition.opacity class="rounded-3xl border border-slate-200/80 bg-white p-4 sm:p-6 shadow-xs">
+                            <div class="mb-4">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <h3 class="text-lg sm:text-xl font-extrabold text-slate-900">1. ¿Qué servicio deseas reservar?</h3>
+                                    <button type="button" x-show="bookingCategory" @click="bookingCategory = null"
+                                            class="inline-flex items-center gap-1 rounded-full bg-soft px-3 py-1 text-xs font-bold text-soft-contrast hover:opacity-85 transition">
+                                        <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="m15 19-7-7 7-7"/></svg>
+                                        Cambiar categoría
+                                    </button>
+                                </div>
+                                <p class="mt-0.5 text-xs sm:text-sm text-slate-500"
+                                   x-text="bookingCategory ? ('Elige un servicio de «' + bookingCategory + '».') : 'Elige primero una categoría para ver sus servicios.'"></p>
+                            </div>
+
+                            <div x-show="!bookingCategory && sortedCategories.length" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <template x-for="group in sortedCategories" :key="group.category">
+                                    <button type="button" @click="bookingCategory = group.category"
+                                            class="group flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4 text-left transition hover:border-brand/70 hover:bg-soft/45 hover:shadow-md active:scale-[.99]">
+                                        <div class="flex items-center gap-3 min-w-0">
+                                            <span class="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-soft text-soft-contrast font-extrabold uppercase transition group-hover:bg-brand group-hover:text-brand-contrast"
+                                                  x-text="Fmt.initials(group.category)"></span>
+                                            <div class="min-w-0">
+                                                <p class="truncate font-bold text-slate-900 capitalize" x-text="group.category"></p>
+                                                <p class="text-xs text-slate-500" x-text="group.services.length + (group.services.length === 1 ? ' servicio disponible' : ' servicios disponibles')"></p>
+                                            </div>
+                                        </div>
+                                        <svg class="h-4 w-4 shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-brand" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="m9 5 7 7-7 7"/></svg>
+                                    </button>
+                                </template>
+                            </div>
+
+                            <div x-show="bookingCategory" x-transition.opacity>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <template x-for="service in bookingCategoryServices" :key="service.id">
+                                        <button type="button" @click="chooseService(service); scrollBookingTop()"
+                                                class="rounded-2xl border p-4 text-left transition hover:border-brand/70 hover:shadow-md active:scale-[.99] flex flex-col justify-between"
+                                                :class="selection.service?.id === service.id ? 'border-brand bg-soft/50 ring-2 ring-brand/20' : 'border-slate-200 bg-white'">
+                                            <div>
+                                                <div class="flex items-start justify-between gap-2">
+                                                    <p class="font-bold text-slate-900 leading-snug" x-text="service.name"></p>
+                                                    <span class="whitespace-nowrap text-base font-extrabold text-brand" x-text="Fmt.money(service.price)"></span>
+                                                </div>
+                                                <p x-show="service.description" class="mt-1 text-xs text-slate-500 line-clamp-2" x-text="service.description"></p>
+                                            </div>
+                                            <div class="mt-3 pt-2 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+                                                <span class="inline-flex items-center gap-1 font-medium">
+                                                    <svg class="h-3.5 w-3.5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" d="M12 7v5l3 2"/></svg>
+                                                    <span x-text="Fmt.duration(service.duration_minutes)"></span>
+                                                </span>
+                                                <span class="font-semibold text-brand text-[11px]">Elegir →</span>
+                                            </div>
+                                        </button>
+                                    </template>
+                                </div>
+                            </div>
+
+                            <div x-show="!categories.length" class="rounded-2xl bg-slate-50 p-8 text-center text-sm text-slate-500">
+                                Este negocio aún no tiene servicios disponibles para reservar.
+                            </div>
+                        </div>
+
+                        <!-- Paso 2 · Profesional -->
+                        <div x-show="step === 2" x-transition.opacity class="rounded-3xl border border-slate-200/80 bg-white p-4 sm:p-6 shadow-xs">
+                            <h3 class="text-lg sm:text-xl font-extrabold text-slate-900">2. Elige a tu <span x-text="staffLabel.toLowerCase()"></span></h3>
+                            <p class="mb-5 text-xs sm:text-sm text-slate-500">Para el servicio: <strong class="text-slate-800" x-text="selection.service?.name"></strong> (<span x-text="Fmt.money(selection.service?.price)"></span>)</p>
+
+                            <button type="button" @click="chooseStaff(null); scrollBookingTop()"
+                                    class="mb-4 flex w-full items-center gap-3.5 rounded-2xl border p-3.5 sm:p-4 text-left transition hover:border-brand/60 hover:shadow-md"
+                                    :class="selection.staffChosen && !selection.staff ? 'border-brand bg-soft/50 ring-2 ring-brand/20' : 'border-slate-200 bg-white'">
+                                <span class="grid h-12 w-12 sm:h-14 sm:w-14 shrink-0 place-items-center rounded-2xl bg-brand text-brand-contrast">
+                                    <svg class="h-6 w-6 sm:h-7 sm:w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 0 0-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 0 1 5.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 0 1 9.288 0M15 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/></svg>
+                                </span>
+                                <div class="min-w-0">
+                                    <span class="block text-sm sm:text-base font-bold text-slate-900">Cualquier <span x-text="staffLabel.toLowerCase()"></span> disponible</span>
+                                    <span class="block text-xs text-slate-500">Te mostraremos todos los horarios libres más próximos de nuestro equipo</span>
+                                </div>
+                            </button>
+
+                            <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                                <template x-for="member in staff" :key="member.id">
+                                    <div @click="chooseStaff(member); scrollBookingTop()" role="button" tabindex="0" @keydown.enter="chooseStaff(member); scrollBookingTop()"
+                                         class="cursor-pointer rounded-2xl border p-3.5 sm:p-4 text-center transition hover:border-brand/60 hover:shadow-md flex flex-col items-center"
+                                         :class="selection.staff?.id === member.id ? 'border-brand bg-soft/50 ring-2 ring-brand/20' : 'border-slate-200 bg-white'">
+                                        <img x-show="member.avatar_url" :src="member.avatar_url" alt="" class="mx-auto h-16 w-16 sm:h-20 sm:w-20 rounded-full object-cover ring-4 ring-slate-100">
+                                        <span x-show="!member.avatar_url" class="mx-auto grid h-16 w-16 sm:h-20 sm:w-20 place-items-center rounded-full bg-soft text-lg sm:text-xl font-bold text-soft-contrast" x-text="Fmt.initials(member.name)"></span>
+                                        <span class="mt-2.5 block text-sm font-bold leading-tight text-slate-900" x-text="member.name"></span>
+                                        <ul x-show="Fmt.list(member.specialty).length" class="mt-1.5 w-full space-y-0.5 text-left text-[11px] text-slate-500">
+                                            <template x-for="(spec, idx) in Fmt.list(member.specialty)" :key="idx">
+                                                <li class="flex items-start gap-1.5">
+                                                    <span class="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-brand/70"></span>
+                                                    <span x-text="spec"></span>
+                                                </li>
+                                            </template>
+                                        </ul>
+                                        <span x-show="!Fmt.list(member.specialty).length" class="mt-1 block text-xs text-slate-500" x-text="staffLabel"></span>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+
+                        <!-- Paso 3 · Fecha y Hora -->
+                        <div x-show="step === 3" x-transition.opacity class="rounded-3xl border border-slate-200/80 bg-white p-4 sm:p-6 shadow-xs">
+                            <h3 class="text-lg sm:text-xl font-extrabold text-slate-900">3. ¿Cuándo te esperamos?</h3>
+                            <p class="mb-4 text-xs sm:text-sm text-slate-500">
+                                <span x-text="selection.service?.name"></span> ·
+                                <span class="font-medium text-slate-800" x-text="selection.staff ? selection.staff.name : 'Cualquier ' + staffLabel.toLowerCase()"></span>
+                            </p>
+
+                            <label class="label">Elige la fecha</label>
+                            <div class="no-scrollbar flex gap-2 overflow-x-auto pb-2" x-ref="days">
+                                <template x-for="day in days" :key="day">
+                                    <button type="button" @click="selectDate(day)"
+                                            class="flex w-16 shrink-0 flex-col items-center rounded-2xl border py-2.5 transition"
+                                            :class="selection.date === day ? 'border-brand bg-brand text-brand-contrast shadow-md' : 'border-slate-200 bg-white hover:border-brand/50'">
+                                        <span class="text-[11px] font-semibold uppercase opacity-85" x-text="day === today ? 'Hoy' : Fmt.weekdayShort(day)"></span>
+                                        <span class="text-xl font-extrabold leading-tight my-0.5" x-text="Number(day.slice(8))"></span>
+                                        <span class="text-[11px] opacity-85" x-text="Fmt.monthShort(day)"></span>
+                                    </button>
+                                </template>
+                            </div>
+
+                            <div class="mt-5 pt-4 border-t border-slate-100">
+                                <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+                                    <p class="text-sm font-bold text-slate-800" x-text="Fmt.dateLong(selection.date)"></p>
+                                    <span x-show="slots.length" class="text-xs text-slate-500" x-text="slots.length + ' horario(s) disponible(s)'"></span>
+                                </div>
+
+                                <p x-show="closure && selection.date === closure.date && slots.length" class="mb-3 rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">
+                                    Mostrando horarios disponibles a partir de las <strong x-text="closure?.time"></strong> (hora de reapertura).
+                                </p>
+
+                                <div x-show="slotsLoading" class="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
+                                    <template x-for="i in 9" :key="i"><div class="h-11 animate-pulse rounded-xl bg-slate-100"></div></template>
+                                </div>
+
+                                <p x-show="slotsError" class="rounded-2xl bg-rose-50 p-4 text-sm text-rose-700" x-text="slotsError"></p>
+
+                                <div x-show="!slotsLoading && !slotsError && slots.length" class="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
+                                    <template x-for="slot in slots" :key="slot.start">
+                                        <button type="button" @click="chooseSlot(slot); scrollBookingTop()"
+                                                class="rounded-xl border py-2.5 text-sm font-semibold transition hover:border-brand hover:bg-soft/50 active:scale-95"
+                                                :class="selection.slot?.start === slot.start ? 'border-brand bg-brand text-brand-contrast shadow-sm' : 'border-slate-200 text-slate-800 bg-white'">
+                                            <span x-text="slot.start"></span>
+                                        </button>
+                                    </template>
+                                </div>
+
+                                <div x-show="!slotsLoading && !slotsError && !slots.length" class="rounded-2xl bg-slate-50 p-6 text-center">
+                                    <p class="font-bold text-slate-700" x-text="isSelectedDateClosed ? 'Cerrado temporalmente este día' : 'Sin horarios disponibles este día'"></p>
+                                    <p x-show="isSelectedDateClosed" class="mt-1 text-xs sm:text-sm text-slate-500">
+                                        El servicio se reanuda <strong x-text="closureReopenText"></strong>. Puedes elegir una fecha a partir de la reapertura.
+                                    </p>
+                                    <p x-show="!isSelectedDateClosed" class="mt-1 text-xs sm:text-sm text-slate-500">Prueba con otra fecha<span x-show="selection.staff"> o con otro <span x-text="staffLabel.toLowerCase()"></span></span>.</p>
+                                    <button type="button" x-show="isSelectedDateClosed" class="btn-primary mt-4" @click="jumpToReopenDate()">Ir al día de reapertura →</button>
+                                    <button type="button" x-show="!isSelectedDateClosed" class="btn-light mt-4" @click="nextDay()">Ver el día siguiente →</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Paso 4 · Tus datos y confirmación -->
+                        <div x-show="step === 4" x-transition.opacity class="rounded-3xl border border-slate-200/80 bg-white p-4 sm:p-6 shadow-xs">
+                            <h3 class="text-lg sm:text-xl font-extrabold text-slate-900">4. Completa tus datos</h3>
+                            <p class="text-xs sm:text-sm text-slate-500">Verifica tu resumen y continúa para <span x-text="(config.deposit_enabled && config.mp_enabled) ? 'realizar tu pago seguro.' : 'confirmar tu cita.'"></span></p>
+
+                            <!-- Resumen visible en móvil -->
+                            <div class="lg:hidden mt-4 rounded-2xl bg-soft/60 p-3.5 text-xs sm:text-sm">
+                                <dl class="space-y-1.5">
+                                    <div class="flex justify-between gap-3"><dt class="text-slate-500">Servicio</dt><dd class="text-right font-semibold text-slate-900" x-text="selection.service?.name"></dd></div>
+                                    <div class="flex justify-between gap-3"><dt class="text-slate-500" x-text="staffLabel"></dt><dd class="text-right font-semibold text-slate-900" x-text="selection.staff ? selection.staff.name : 'Se asignará automáticamente'"></dd></div>
+                                    <div class="flex justify-between gap-3"><dt class="text-slate-500">Fecha</dt><dd class="text-right font-semibold text-slate-900" x-text="Fmt.dateLong(selection.date)"></dd></div>
+                                    <div class="flex justify-between gap-3"><dt class="text-slate-500">Hora</dt><dd class="text-right font-semibold text-slate-900" x-text="selection.slot ? selection.slot.start + ' – ' + selection.slot.end : ''"></dd></div>
+                                    <div class="flex justify-between gap-3 border-t border-black/5 pt-2"><dt class="text-slate-600 font-semibold">Total</dt><dd class="text-right text-base font-extrabold text-slate-900" x-text="Fmt.money(selection.service?.price)"></dd></div>
+                                </dl>
+                            </div>
+
+                            <form class="mt-5 space-y-4" @submit.prevent="submit()">
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                                    <div>
+                                        <label class="label" for="client_name">Tu nombre completo</label>
+                                        <input id="client_name" type="text" class="input py-2.5" x-model="form.name" autocomplete="name" placeholder="¿Cómo te llamas?" required maxlength="120">
+                                        <p class="field-error" x-show="errors.client_name" x-text="errors.client_name"></p>
+                                    </div>
+                                    <div>
+                                        <label class="label" for="client_phone">WhatsApp de contacto</label>
+                                        <input id="client_phone" type="tel" class="input py-2.5" x-model="form.phone" autocomplete="tel" inputmode="tel" placeholder="10 dígitos (ej. 55 1234 5678)" required>
+                                        <p class="field-error" x-show="errors.client_phone" x-text="errors.client_phone"></p>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label class="label" for="client_email">Correo electrónico para comprobante <span class="normal-case text-slate-400" x-text="config.deposit_enabled ? '(recomendado para recibo)' : '(opcional)'"></span></label>
+                                    <input id="client_email" type="email" class="input py-2.5" x-model="form.email" autocomplete="email" placeholder="tu@correo.com">
+                                    <p class="field-error" x-show="errors.client_email" x-text="errors.client_email"></p>
+                                </div>
+
+                                <div>
+                                    <label class="label" for="client_notes">Notas o indicaciones especiales <span class="normal-case text-slate-400">(opcional)</span></label>
+                                    <textarea id="client_notes" rows="2" class="input" x-model="form.notes" maxlength="500" placeholder="¿Tienes alguna preferencia o detalle para tu servicio?"></textarea>
+                                    <p class="field-error" x-show="errors.client_notes" x-text="errors.client_notes"></p>
+                                </div>
+
+                                <div x-show="config.booking_notice" class="flex gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-xs sm:text-sm text-amber-900">
+                                    <svg class="mt-0.5 h-5 w-5 shrink-0 text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"/></svg>
+                                    <div>
+                                        <p class="font-bold">Información importante:</p>
+                                        <p class="whitespace-pre-line mt-0.5" x-text="config.booking_notice"></p>
+                                    </div>
+                                </div>
+
+                                <div class="flex items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600">
+                                    <svg class="h-4 w-4 shrink-0 text-brand" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0 1 18 14.158V11a6.002 6.002 0 0 0-4-5.659V5a2 2 0 1 0-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 1 1-6 0v-1m6 0H9"/></svg>
+                                    <span x-show="config.deposit_enabled && config.mp_enabled">En el siguiente paso podrás elegir pagar un anticipo del <strong x-text="config.deposit_percent + '%'"></strong> o el <strong>monto completo</strong> con Mercado Pago.</span>
+                                    <span x-show="!(config.deposit_enabled && config.mp_enabled) && config.auto_confirm_appointments">Confirmación inmediata: tu horario queda reservado y confirmado al instante.</span>
+                                    <span x-show="!(config.deposit_enabled && config.mp_enabled) && !config.auto_confirm_appointments">Confirmación por el local: enviaremos tu solicitud y te notificaremos en cuanto quede confirmada.</span>
+                                </div>
+
+                                <button type="submit" class="btn-primary w-full py-3.5 text-base font-bold shadow-md" :disabled="submitting">
+                                    <svg x-show="submitting" class="h-5 w-5 animate-spin" fill="none" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" class="opacity-25"/><path fill="currentColor" d="M4 12a8 8 0 0 1 8-8v3a5 5 0 0 0-5 5H4Z" class="opacity-75"/></svg>
+                                    <span x-text="submitting ? 'Preparando tu reserva…' : ((config.deposit_enabled && config.mp_enabled) ? 'Continuar al pago →' : (config.auto_confirm_appointments ? 'Confirmar y agendar cita' : 'Solicitar cita'))"></span>
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- Resumen lateral desktop (solo Pasos 1-4) -->
+                    <aside class="hidden lg:block lg:col-span-4">
+                        <div class="rounded-3xl border border-slate-200/90 bg-white p-5 shadow-xs">
+                            <div class="flex items-center justify-between border-b border-slate-100 pb-3.5">
+                                <h3 class="font-extrabold text-slate-900">Tu Cita</h3>
+                                <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600" x-text="'Paso ' + step + ' de 4'"></span>
+                            </div>
+                            <div class="mt-4 space-y-3.5 text-sm">
+                                <div>
+                                    <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Servicio</span>
+                                    <div x-show="selection.service" class="mt-1 flex items-start justify-between gap-2">
+                                        <div>
+                                            <p class="font-bold text-slate-900" x-text="selection.service?.name"></p>
+                                            <p class="text-xs text-slate-500" x-text="Fmt.duration(selection.service?.duration_minutes)"></p>
+                                        </div>
+                                        <span class="font-extrabold text-slate-900" x-text="Fmt.money(selection.service?.price)"></span>
+                                    </div>
+                                    <p x-show="!selection.service" class="mt-1 text-xs text-slate-400 italic">Aún no seleccionado</p>
+                                </div>
+                                <div class="border-t border-slate-100 pt-3">
+                                    <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400" x-text="staffLabel"></span>
+                                    <p x-show="selection.staffChosen" class="mt-1 font-semibold text-slate-900" x-text="selection.staff ? selection.staff.name : 'Cualquiera disponible'"></p>
+                                    <p x-show="!selection.staffChosen" class="mt-1 text-xs text-slate-400 italic">Pendiente de elegir</p>
+                                </div>
+                                <div class="border-t border-slate-100 pt-3">
+                                    <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Horario</span>
+                                    <div x-show="selection.slot" class="mt-1">
+                                        <p class="font-semibold text-slate-900" x-text="Fmt.dateLong(selection.date)"></p>
+                                        <p class="text-xs font-bold text-emerald-700" x-text="selection.slot?.start + ' a ' + selection.slot?.end"></p>
+                                    </div>
+                                    <p x-show="!selection.slot" class="mt-1 text-xs text-slate-400 italic">Pendiente de elegir</p>
+                                </div>
+                                <div class="border-t border-slate-100 pt-3 flex items-baseline justify-between">
+                                    <span class="font-bold text-slate-700">Total:</span>
+                                    <span class="text-xl font-extrabold text-slate-900" x-text="selection.service ? Fmt.money(selection.service.price) : '—'"></span>
+                                </div>
+                            </div>
+                        </div>
+                    </aside>
+                </div>
+
+                <!-- ==================== PASO 5 EXCLUSIVO: SOLO PAGO CON TARJETA (sin ficha hasta confirmar pago) ==================== -->
+                <div x-show="step === 5 && receipt" x-transition.opacity class="mx-auto w-full max-w-lg space-y-4">
+                    <div class="rounded-2xl border border-slate-200/80 bg-white px-4 py-3 text-left shadow-xs flex items-center justify-between gap-3">
+                        <div class="min-w-0">
+                            <p class="truncate text-xs sm:text-sm font-extrabold text-slate-900" x-text="receipt?.service?.name"></p>
+                            <p class="truncate text-[11px] text-slate-500"
+                               x-text="Fmt.dateLong(receipt?.date) + ' · ' + (receipt?.start_time || '')"></p>
+                        </div>
+                        <div class="shrink-0 text-right">
+                            <p class="text-[10px] font-semibold uppercase tracking-wide text-slate-400">A pagar ahora</p>
+                            <p class="text-lg font-extrabold text-brand-ink" x-text="Fmt.money(apptPayAmount)"></p>
+                        </div>
+                    </div>
+
+                    <div class="w-full overflow-hidden rounded-3xl border border-brand/40 bg-white p-3.5 sm:p-5 text-left shadow-sm">
+                        <div class="mb-3 flex items-center justify-between gap-2">
+                            <div class="min-w-0">
+                                <p class="text-sm sm:text-base font-extrabold text-slate-900"
+                                   x-text="apptPaymentMode === 'full' ? 'Pago completo del servicio' : 'Pago de anticipo'"></p>
+                                <p class="text-xs text-slate-500">Al aprobarse tu pago verás de inmediato la ficha de tu cita.</p>
+                            </div>
+                            <span class="shrink-0 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-700">Pago seguro</span>
+                        </div>
+
+                        <!-- Selector: Anticipo vs Pago completo -->
+                        <div x-show="apptHasDepositChoice" class="mb-4 grid grid-cols-2 gap-2">
+                            <button type="button" @click="setApptPaymentMode('deposit')"
+                                    class="rounded-2xl border p-2.5 sm:p-3 text-left transition"
+                                    :class="apptPaymentMode === 'deposit'
+                                        ? 'border-brand bg-soft/75 ring-1 ring-brand/40'
+                                        : 'border-slate-200 bg-slate-50/70 hover:border-slate-300'">
+                                <div class="flex items-center justify-between gap-1">
+                                    <span class="text-xs font-extrabold text-slate-900">Anticipo</span>
+                                    <span class="rounded-full bg-white px-1.5 py-0.5 text-[10px] font-bold text-brand-ink ring-1 ring-black/5" x-text="(config.deposit_percent || 50) + '%'"></span>
+                                </div>
+                                <p class="mt-1 text-sm sm:text-base font-extrabold text-slate-900" x-text="Fmt.money(receipt?.deposit_amount || 0)"></p>
+                                <p class="mt-0.5 text-[10px] leading-tight text-slate-500">Resta <span class="font-semibold" x-text="Fmt.money(Math.max(0, (receipt?.total_price || 0) - (receipt?.deposit_amount || 0)))"></span> en sucursal</p>
+                            </button>
+                            <button type="button" @click="setApptPaymentMode('full')"
+                                    class="rounded-2xl border p-2.5 sm:p-3 text-left transition"
+                                    :class="apptPaymentMode === 'full'
+                                        ? 'border-brand bg-soft/75 ring-1 ring-brand/40'
+                                        : 'border-slate-200 bg-slate-50/70 hover:border-slate-300'">
+                                <div class="flex items-center justify-between gap-1">
+                                    <span class="text-xs font-extrabold text-slate-900">Pago completo</span>
+                                    <span class="rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">100%</span>
+                                </div>
+                                <p class="mt-1 text-sm sm:text-base font-extrabold text-slate-900" x-text="Fmt.money(receipt?.total_price || 0)"></p>
+                                <p class="mt-0.5 text-[10px] leading-tight text-slate-500">Sin saldo pendiente en sucursal</p>
+                            </button>
+                        </div>
+
+                        <p x-show="mpBrickError" class="mb-3 rounded-xl bg-rose-50 p-2.5 text-xs font-semibold text-rose-700" x-text="mpBrickError"></p>
+                        <div x-show="mpBrickLoading" class="mb-2 flex items-center justify-center gap-2 rounded-xl bg-slate-50 py-8 text-xs font-medium text-slate-500">
+                            <span class="h-4 w-4 animate-spin rounded-full border-2 border-brand/30 border-t-brand"></span>
+                            <span>Cargando formulario seguro de Mercado Pago…</span>
+                        </div>
+                        <div id="mp-appt-brick" class="w-full min-w-0 max-w-full overflow-x-hidden"></div>
+                    </div>
+                </div>
+
+                <!-- ==================== PASO 6 FINAL: FICHA DE TU CITA (solo tras confirmar cita / aprobar pago) ==================== -->
+                <div x-show="step === 6 && receipt" x-transition.opacity class="mx-auto w-full max-w-lg rounded-3xl border border-slate-200/80 bg-white px-4 py-6 sm:p-8 shadow-xs text-center">
+                    <div class="mx-auto grid h-16 w-16 place-items-center rounded-full shadow-inner"
+                         :class="['confirmed', 'completed'].includes(receipt?.status) ? 'bg-emerald-100 text-emerald-600' : (receipt?.status === 'in_progress' ? 'bg-soft text-soft-contrast' : (receipt?.status === 'cancelled' ? 'bg-rose-100 text-rose-600' : 'bg-amber-100 text-amber-600'))">
+                        <svg x-show="['confirmed', 'completed'].includes(receipt?.status)" class="h-9 w-9" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7"/></svg>
+                        <svg x-show="receipt?.status === 'pending' || receipt?.status === 'in_progress'" class="h-9 w-9" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"/></svg>
+                        <svg x-show="receipt?.status === 'cancelled'" class="h-9 w-9" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
+                    </div>
+
+                    <h3 class="mt-4 text-xl sm:text-2xl font-extrabold text-slate-900"
+                        x-text="receipt?.status === 'confirmed' ? '¡Cita confirmada!' : (receipt?.status === 'in_progress' ? 'Tu cita está en proceso' : (receipt?.status === 'completed' ? '¡Cita completada!' : (receipt?.status === 'cancelled' ? 'Cita cancelada' : '¡Solicitud recibida!')))"></h3>
+                    <p class="mx-auto mt-1.5 max-w-md text-xs sm:text-sm text-slate-500">
+                        <template x-if="receipt?.status === 'confirmed'">
+                            <span>Te esperamos con gusto, <strong class="text-slate-800" x-text="receipt?.client.name"></strong>. Te enviaremos un recordatorio <strong>2 horas</strong> y <strong>15 minutos</strong> antes de tu cita.</span>
+                        </template>
+                        <template x-if="receipt?.status === 'pending'">
+                            <span>Gracias, <strong class="text-slate-800" x-text="receipt?.client.name"></strong>. Tu solicitud ya llegó al encargado; te avisaremos en cuanto quede confirmada.</span>
+                        </template>
+                        <template x-if="receipt?.status === 'cancelled'">
+                            <span>Esta cita fue cancelada. Puedes elegir otro horario disponible cuando gustes.</span>
+                        </template>
+                    </p>
+
+                    <!-- Ficha / Folio de la cita -->
+                    <div class="relative mt-5 overflow-hidden rounded-2xl sm:rounded-3xl border border-dashed border-slate-300 bg-soft/45 p-4 sm:p-5 text-left text-sm">
+                        <div class="mb-3.5 flex items-center justify-between border-b border-black/5 pb-3">
+                            <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Folio de reserva</span>
+                            <span class="font-mono text-lg font-extrabold text-slate-900" x-text="receipt?.code"></span>
+                        </div>
+                        <dl class="space-y-2.5 text-xs sm:text-sm">
+                            <div class="flex justify-between gap-3"><dt class="text-slate-500">Servicio</dt><dd class="text-right font-bold text-slate-900" x-text="receipt?.service.name"></dd></div>
+                            <div class="flex justify-between gap-3"><dt class="text-slate-500" x-text="staffLabel"></dt><dd class="text-right font-semibold text-slate-900" x-text="receipt?.staff.name"></dd></div>
+                            <div class="flex justify-between gap-3"><dt class="text-slate-500">Fecha</dt><dd class="text-right font-semibold text-slate-900" x-text="Fmt.dateLong(receipt?.date)"></dd></div>
+                            <div class="flex justify-between gap-3"><dt class="text-slate-500">Horario</dt><dd class="text-right font-semibold text-slate-900" x-text="receipt ? receipt.start_time + ' – ' + receipt.end_time : ''"></dd></div>
+                            <div class="flex justify-between gap-3">
+                                <dt class="text-slate-500">Estado</dt>
+                                <dd class="text-right">
+                                    <span class="badge"
+                                          :class="STATUS_BADGE[receipt?.status] || 'bg-amber-100 text-amber-800'"
+                                          x-text="receipt?.status_label"></span>
+                                </dd>
+                            </div>
+                            <template x-if="receipt?.payment_status === 'paid'">
+                                <div class="flex justify-between gap-3 border-t border-black/5 pt-2.5">
+                                    <dt class="text-emerald-700 font-semibold">Pagado en línea</dt>
+                                    <dd class="text-right font-extrabold text-emerald-700" x-text="Fmt.money(receipt?.deposit_amount || receipt?.total_price)"></dd>
+                                </div>
+                            </template>
+                            <template x-if="receipt?.payment_status === 'paid' && Number(receipt?.total_price || 0) > Number(receipt?.deposit_amount || 0)">
+                                <div class="flex justify-between gap-3">
+                                    <dt class="text-slate-500">Resta en sucursal</dt>
+                                    <dd class="text-right font-bold text-slate-900" x-text="Fmt.money(Math.max(0, Number(receipt?.total_price || 0) - Number(receipt?.deposit_amount || 0)))"></dd>
+                                </div>
+                            </template>
+                            <div class="flex justify-between gap-3 border-t border-black/5 pt-2.5">
+                                <dt class="text-slate-600 font-semibold">Total del servicio</dt>
+                                <dd class="text-right text-base sm:text-lg font-extrabold text-slate-900" x-text="Fmt.money(receipt?.total_price)"></dd>
+                            </div>
+                        </dl>
+                    </div>
+
+                    <!-- Pago voluntario en línea si el estudio acepta MP sin anticipo obligatorio -->
+                    <div x-show="!receipt?.requires_payment && receipt?.payment_status !== 'paid' && config.mp_enabled && !['cancelled', 'completed'].includes(receipt?.status)"
+                         class="mt-4 rounded-2xl border border-brand/35 bg-soft/45 p-3.5 text-left">
+                        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+                            <div class="min-w-0">
+                                <p class="text-xs sm:text-sm font-extrabold text-slate-900">¿Deseas pagar tu servicio en línea?</p>
+                                <p class="text-[11px] text-slate-500">Liquida ahora con Mercado Pago (<strong x-text="Fmt.money(receipt?.total_price || 0)"></strong>).</p>
+                            </div>
+                            <button type="button" @click="openOptionalApptOnlinePay()"
+                                    class="btn-primary w-full sm:w-auto shrink-0 px-4 py-2 text-xs font-bold">
+                                Ir a pagar
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="mt-5 space-y-2.5">
+                        <a :href="googleCalendarUrl(receipt)" target="_blank" rel="noopener" class="btn-light w-full py-3 text-xs sm:text-sm">
+                            <svg class="h-4 w-4 text-brand" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2Z"/></svg>
+                            Agregar al calendario
+                        </a>
+                        <div class="grid grid-cols-2 gap-2">
+                            <button type="button" x-show="client" class="btn-light py-2.5 text-xs" @click="closeBookingModal(); openMyAppointments()">
+                                Ver mis citas
+                            </button>
+                            <button type="button" x-show="!client" class="btn-light py-2.5 text-xs" @click="closeBookingModal(); openAuth('register')">
+                                Crear cuenta
+                            </button>
+                            <button type="button" class="btn-primary py-2.5 text-xs font-bold" @click="closeBookingModal()">
+                                Listo
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
 
     <!-- ============================================================ MODAL: Carrito de compras y Pedido -->
     <div x-show="cartModal" x-transition.opacity class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#121214]/65 p-0 sm:p-4 backdrop-blur-sm" @click.self="closeCart()" @keydown.escape.window="closeCart()">
@@ -1804,7 +1826,7 @@
 
     <!-- Botón flotante: Subir hasta arriba (aparece al llegar al footer, nunca encima de modales) -->
     <button type="button"
-            x-show="footerInView && !loading && !fatalError && !chatModal && !cartModal && !mobileMenuOpen && !authModal && !profileModal && !notifModal && !installGuideModal && !legalModal && !activePhoto"
+            x-show="footerInView && !loading && !fatalError && !bookingModal && !chatModal && !cartModal && !mobileMenuOpen && !authModal && !profileModal && !notifModal && !installGuideModal && !legalModal && !activePhoto"
             x-transition:enter="transition ease-out duration-200"
             x-transition:enter-start="opacity-0 scale-75 translate-y-2"
             x-transition:enter-end="opacity-100 scale-100 translate-y-0"
@@ -1849,7 +1871,7 @@
 
     <!-- ============================================================ MÓVIL: Botón flotante de Chat sobre la barra de menú -->
     <button type="button"
-            x-show="!footerInView && !loading && !fatalError && !chatModal && !cartModal && !mobileMenuOpen && !authModal && !profileModal && !notifModal && !installGuideModal && !legalModal && !activePhoto"
+            x-show="!footerInView && !loading && !fatalError && !bookingModal && !chatModal && !cartModal && !mobileMenuOpen && !authModal && !profileModal && !notifModal && !installGuideModal && !legalModal && !activePhoto"
             x-transition:enter="transition ease-out duration-200"
             x-transition:enter-start="opacity-0 scale-75 translate-y-2"
             x-transition:enter-end="opacity-100 scale-100 translate-y-0"
@@ -1967,7 +1989,7 @@
 
     <!-- ============================================================ MÓVIL: Barra flotante inferior (se oculta al tocar el footer o al abrir un modal) -->
     <nav class="fixed inset-x-3 z-40 transition-all duration-300 ease-out md:hidden"
-         :class="(footerInView || chatModal || cartModal || mobileMenuOpen || authModal || profileModal || notifModal || installGuideModal || legalModal || activePhoto) ? 'translate-y-28 opacity-0 pointer-events-none' : 'translate-y-0 opacity-100'"
+         :class="(footerInView || bookingModal || chatModal || cartModal || mobileMenuOpen || authModal || profileModal || notifModal || installGuideModal || legalModal || activePhoto) ? 'translate-y-28 opacity-0 pointer-events-none' : 'translate-y-0 opacity-100'"
          style="bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));" aria-label="Navegación móvil">
         <div class="mobile-dock mx-auto flex max-w-md items-center justify-around gap-0.5 rounded-3xl px-1.5 py-2">
             <!-- Inicio -->
@@ -2192,7 +2214,7 @@
     </div>
 
     <!-- ============================================================ Banner flotante: Instalar App (PWA) -->
-    <div x-show="installBannerOpen && !loading && !fatalError && !isStandalone && !chatModal && !cartModal && !mobileMenuOpen && !authModal && !profileModal && !notifModal && !installGuideModal && !legalModal && !activePhoto"
+    <div x-show="installBannerOpen && !loading && !fatalError && !isStandalone && !bookingModal && !chatModal && !cartModal && !mobileMenuOpen && !authModal && !profileModal && !notifModal && !installGuideModal && !legalModal && !activePhoto"
          x-transition:enter="transition ease-out duration-300"
          x-transition:enter-start="opacity-0 translate-y-4"
          x-transition:enter-end="opacity-100 translate-y-0"
@@ -2226,7 +2248,7 @@
     </div>
 
     <!-- ============================================================ Banner flotante: Permisos de Notificaciones y Llamadas (arriba, sin tapar el menú inferior) -->
-    <div x-show="client && notifPermission === 'default' && !notifPromptDismissed && !firstLaunchPermsModal && (!installBannerOpen || isStandalone) && !loading && !fatalError && !chatModal && !cartModal && !mobileMenuOpen && !authModal && !profileModal && !notifModal && !installGuideModal && !legalModal && !activePhoto"
+    <div x-show="client && notifPermission === 'default' && !notifPromptDismissed && !firstLaunchPermsModal && (!installBannerOpen || isStandalone) && !loading && !fatalError && !bookingModal && !chatModal && !cartModal && !mobileMenuOpen && !authModal && !profileModal && !notifModal && !installGuideModal && !legalModal && !activePhoto"
          x-transition:enter="transition ease-out duration-300"
          x-transition:enter-start="opacity-0 -translate-y-4"
          x-transition:enter-end="opacity-100 translate-y-0"
