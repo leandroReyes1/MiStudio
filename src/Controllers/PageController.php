@@ -164,9 +164,10 @@ final class PageController extends Controller
             $description = 'Agenda, citas y tienda en línea para estudios y salones';
         }
 
-        // La PWA siempre se instala con el nombre y logo oficial de MiStudio.
-        $name = 'MiStudio';
-        $shortName = 'MiStudio';
+        // Las 2 apps instalables siempre llevan el logo oficial de MiStudio y un `id` único
+        // para poder instalar ambas por separado en el mismo celular (Cliente y Admin).
+        $name = $isAdminPwa ? 'MiStudio Admin' : 'MiStudio';
+        $shortName = $isAdminPwa ? 'MiStudio Admin' : 'MiStudio';
         $scope = $prefix . '/';
         $baseAssets = $prefix . '/assets';
         $icon192 = "{$baseAssets}/brand/app-icon-192.png";

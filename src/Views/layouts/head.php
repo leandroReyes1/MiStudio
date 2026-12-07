@@ -18,19 +18,17 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="MiStudio">
+<meta name="apple-mobile-web-app-title" content="<?= ($appConfig['scope'] ?? 'portal') === 'admin' ? 'MiStudio Admin' : 'MiStudio' ?>">
 <?php
     $pwaScope = (string) ($appConfig['scope'] ?? 'portal');
     $pwaSlug = (string) ($appConfig['tenantSlug'] ?? '');
-    if (in_array($pwaScope, ['portal', 'admin', 'onboarding'], true)) {
-        $mParams = [];
-        if ($pwaSlug !== '' && $pwaScope !== 'onboarding') {
-            $mParams['tenant'] = $pwaSlug;
-        }
+    // Solo las 2 apps son instalables como PWA: Portal del Cliente ('portal') y Panel Admin ('admin').
+    if (in_array($pwaScope, ['portal', 'admin'], true) && $pwaSlug !== '') {
+        $mParams = ['tenant' => $pwaSlug];
         if ($pwaScope === 'admin') {
             $mParams['scope'] = 'admin';
         }
-        $mQuery = $mParams ? ('?' . http_build_query($mParams)) : '';
+        $mQuery = '?' . http_build_query($mParams);
 ?>
 <link rel="manifest" href="<?= $e($basePath) ?>/manifest.webmanifest<?= $e($mQuery) ?>">
 <?php } ?>
