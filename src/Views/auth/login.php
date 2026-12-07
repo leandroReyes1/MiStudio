@@ -27,7 +27,7 @@
 
 <div class="mx-auto w-full max-w-md">
     <div class="mb-6 flex justify-center">
-        <a href="<?= $e($basePath) ?>/mistudio" class="focus:outline-none">
+        <a href="<?= $e($basePath) ?>/" class="focus:outline-none">
             <?php
             $logoVariant = 'dark';
             $logoSize = 'lg';
@@ -79,7 +79,7 @@
 
         <div class="mt-6 border-t border-slate-100 pt-4 text-center text-xs text-slate-500">
             ¿Aún no tienes tu estudio en MiStudio?
-            <a href="<?= $e($basePath) ?>/mistudio" class="font-bold text-brand-ink hover:underline">Únete ahora</a>
+            <a href="<?= $e($basePath) ?>/" class="font-bold text-brand-ink hover:underline">Únete ahora</a>
         </div>
     </div>
 </div>

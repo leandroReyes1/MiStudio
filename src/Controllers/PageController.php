@@ -19,10 +19,21 @@ final class PageController extends Controller
     ) {
     }
 
-    /** GET /registro y /suscripcion (Onboarding B2B de MiStudio) */
+    /** GET / (en producción) y alias /mistudio, /registro, /suscripcion */
     public function onboarding(Request $request, Response $response): Response
     {
         $basePath = (string) ($this->settings['app']['base_path'] ?? '');
+        $isProd = ($this->settings['app']['env'] ?? 'production') === 'production';
+        $reqPath = rtrim($request->getUri()->getPath(), '/');
+
+        // En producción el panel principal vive únicamente en https://mistudio.style/
+        if ($isProd && in_array($reqPath, ['/mistudio', '/registro', '/suscripcion'], true)) {
+            $q = $request->getUri()->getQuery();
+            $target = ($basePath !== '' ? rtrim($basePath, '/') : '') . '/' . ($q !== '' ? '?' . $q : '');
+
+            return $response->withStatus(301)->withHeader('Location', $target);
+        }
+
         $appUrl = (string) ($this->settings['app']['url'] ?? '');
 
         return $this->view->render($response, 'onboarding/index', [

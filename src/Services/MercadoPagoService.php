@@ -68,8 +68,8 @@ final class MercadoPagoService
 
         $rawBackUrl = is_string($input['back_url'] ?? null) ? trim((string) $input['back_url']) : '';
         if ($rawBackUrl === '') {
-            $candidate = rtrim($this->appUrl, '/') . $this->basePath . '/registro';
-            $rawBackUrl = str_starts_with($candidate, 'https://') ? $candidate : 'https://mistudio.style/registro';
+            $candidate = rtrim($this->appUrl, '/') . $this->basePath . '/';
+            $rawBackUrl = str_starts_with($candidate, 'https://') ? $candidate : 'https://mistudio.style/';
         }
 
         $synced = [];

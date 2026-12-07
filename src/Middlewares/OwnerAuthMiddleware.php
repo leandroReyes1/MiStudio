@@ -112,7 +112,7 @@ final class OwnerAuthMiddleware implements MiddlewareInterface
             if (!in_array($subStatus, ['active', 'courtesy'], true)) {
                 $resp = $isApi
                     ? $this->jsonError(403, 'La suscripción de este negocio está suspendida o pendiente de pago.', 'SUBSCRIPTION_SUSPENDED')
-                    : $this->redirect($this->basePath . '/registro?suspended=1');
+                    : $this->redirect($this->basePath . '/?suspended=1');
 
                 return $this->applyCookies($resp, $cookiesToSet);
             }
