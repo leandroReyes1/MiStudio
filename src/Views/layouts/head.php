@@ -22,6 +22,16 @@
 <?php
     $pwaScope = (string) ($appConfig['scope'] ?? 'portal');
     $pwaSlug = (string) ($appConfig['tenantSlug'] ?? '');
+    $studioLogo = trim((string) ($tenant['logo_url'] ?? ''));
+    $hasStudioRasterLogo = $pwaSlug !== ''
+        && $pwaScope !== 'onboarding'
+        && $studioLogo !== ''
+        && str_starts_with(ltrim($studioLogo, '/'), 'uploads/')
+        && in_array(strtolower(pathinfo(explode('?', $studioLogo, 2)[0], PATHINFO_EXTENSION)), ['jpg', 'jpeg', 'png', 'webp'], true);
+    $faviconUrl = $hasStudioRasterLogo
+        ? ($basePath . '/pwa-icon/512.png?tenant=' . rawurlencode($pwaSlug) . '&v=' . substr(md5($studioLogo), 0, 8))
+        : ($basePath . '/assets/brand/app-icon.png?v=2');
+
     if (in_array($pwaScope, ['portal', 'admin', 'onboarding'], true)) {
         $mParams = [];
         if ($pwaSlug !== '' && $pwaScope !== 'onboarding') {
@@ -34,9 +44,9 @@
 ?>
 <link rel="manifest" href="<?= $e($basePath) ?>/manifest.webmanifest<?= $e($mQuery) ?>">
 <?php } ?>
-<link rel="icon" type="image/png" sizes="512x512" href="<?= $e($basePath) ?>/assets/brand/app-icon.png?v=2">
-<link rel="shortcut icon" type="image/png" href="<?= $e($basePath) ?>/assets/brand/app-icon.png?v=2">
-<link rel="apple-touch-icon" href="<?= $e($basePath) ?>/assets/brand/app-icon.png?v=2">
+<link rel="icon" type="image/png" sizes="512x512" href="<?= $e($faviconUrl) ?>">
+<link rel="shortcut icon" type="image/png" href="<?= $e($faviconUrl) ?>">
+<link rel="apple-touch-icon" href="<?= $e($faviconUrl) ?>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;700&display=swap" rel="stylesheet">

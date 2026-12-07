@@ -81,9 +81,9 @@ final class MockTenantMiddleware implements MiddlewareInterface
         if ($tenant === null) {
             // En producción (sin subdominio ni tenant por defecto):
             // - "/" abre el panel principal de suscripción (MiStudio)
-            // - "/manifest.webmanifest" sirve el manifest general de MiStudio
+            // - "/manifest.webmanifest" y "/pwa-icon/*" sirven el manifest/ícono general de MiStudio
             // - "/admin" redirige al inicio de sesión global (/login)
-            if ($slug === null && ($path === '/' || $path === '/manifest.webmanifest')) {
+            if ($slug === null && ($path === '/' || $path === '/manifest.webmanifest' || str_starts_with($path, '/pwa-icon/'))) {
                 return $handler->handle($request);
             }
             if ($slug === null && ($path === '/admin' || $path === '/admin/')) {
@@ -166,8 +166,8 @@ final class MockTenantMiddleware implements MiddlewareInterface
             }
         }
 
-        // Manifest PWA: permite ?tenant={slug} en producción para instalar cualquier negocio como app.
-        if ($path === '/manifest.webmanifest') {
+        // Manifest e ícono PWA: permite ?tenant={slug} en producción para instalar cualquier negocio con su propio logo.
+        if ($path === '/manifest.webmanifest' || str_starts_with($path, '/pwa-icon/')) {
             $qSlug = $request->getQueryParams()['tenant'] ?? '';
             $qSlug = is_string($qSlug) ? strtolower(trim($qSlug)) : '';
             if ($qSlug !== '' && preg_match('/^[a-z0-9][a-z0-9-]{0,62}$/', $qSlug) === 1) {

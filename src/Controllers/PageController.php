@@ -154,12 +154,25 @@ final class PageController extends Controller
 
         $scope = $prefix . '/';
         $baseAssets = $prefix . '/assets';
+
+        // Si el estudio tiene logo propio subido, servimos íconos PNG exactos 192x192 y 512x512 generados desde su logo.
+        $logoFile = is_array($tenant) ? $this->resolveTenantRasterLogoPath($tenant) : null;
+        if ($logoFile !== null && is_array($tenant) && !empty($tenant['slug'])) {
+            $slug = (string) $tenant['slug'];
+            $v = substr(md5((string) $tenant['logo_url'] . '|' . (string) (@filemtime($logoFile) ?: '')), 0, 10);
+            $icon192 = "{$prefix}/pwa-icon/192.png?tenant=" . rawurlencode($slug) . "&v={$v}";
+            $icon512 = "{$prefix}/pwa-icon/512.png?tenant=" . rawurlencode($slug) . "&v={$v}";
+        } else {
+            $icon192 = "{$baseAssets}/brand/app-icon-192.png";
+            $icon512 = "{$baseAssets}/brand/app-icon-512.png";
+        }
+
         // Íconos PNG con dimensiones reales exactas (192x192 y 512x512) requeridos por Chrome/Edge/Android para instalar PWA.
         $icons = [
-            ['src' => "{$baseAssets}/brand/app-icon-192.png", 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'any'],
-            ['src' => "{$baseAssets}/brand/app-icon-192.png", 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'maskable'],
-            ['src' => "{$baseAssets}/brand/app-icon-512.png", 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'any'],
-            ['src' => "{$baseAssets}/brand/app-icon-512.png", 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'maskable'],
+            ['src' => $icon192, 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'any'],
+            ['src' => $icon192, 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'maskable'],
+            ['src' => $icon512, 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'any'],
+            ['src' => $icon512, 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'maskable'],
         ];
 
         $manifest = [
@@ -183,6 +196,141 @@ final class PageController extends Controller
         return $response
             ->withHeader('Content-Type', 'application/manifest+json; charset=utf-8')
             ->withHeader('Cache-Control', 'no-cache');
+    }
+
+    /**
+     * GET /pwa-icon/{size:192|512}.png?tenant={slug}
+     * Genera y cachea un ícono PNG cuadrado exacto (192x192 o 512x512) a partir del logo del estudio.
+     *
+     * @param array<string, string> $args
+     */
+    public function pwaIcon(Request $request, Response $response, array $args): Response
+    {
+        $size = ((int) ($args['size'] ?? 512)) === 192 ? 192 : 512;
+        $publicRoot = rtrim((string) ($this->settings['paths']['public'] ?? dirname(__DIR__, 2) . '/public'), '/\\');
+        $fallback = $publicRoot . "/assets/brand/app-icon-{$size}.png";
+
+        $tenant = $request->getAttribute('tenant');
+        $logoPath = is_array($tenant) ? $this->resolveTenantRasterLogoPath($tenant) : null;
+
+        $pngBytes = null;
+        if ($logoPath !== null && function_exists('imagecreatetruecolor')) {
+            $cacheDir = dirname(__DIR__, 2) . '/var/cache/pwa';
+            $cacheKey = md5($logoPath . '|' . (string) (@filemtime($logoPath) ?: '') . "|{$size}");
+            $cacheFile = "{$cacheDir}/{$cacheKey}.png";
+
+            if (is_file($cacheFile)) {
+                $cached = @file_get_contents($cacheFile);
+                if (is_string($cached) && $cached !== '') {
+                    $pngBytes = $cached;
+                }
+            }
+
+            if ($pngBytes === null) {
+                $pngBytes = $this->renderSquareLogoPng($logoPath, $size);
+                if ($pngBytes !== null) {
+                    if (!is_dir($cacheDir)) {
+                        @mkdir($cacheDir, 0775, true);
+                    }
+                    @file_put_contents($cacheFile, $pngBytes);
+                }
+            }
+        }
+
+        if ($pngBytes === null && is_file($fallback)) {
+            $pngBytes = @file_get_contents($fallback) ?: '';
+        }
+
+        $response->getBody()->write((string) $pngBytes);
+
+        return $response
+            ->withHeader('Content-Type', 'image/png')
+            ->withHeader('Cache-Control', 'public, max-age=86400');
+    }
+
+    /** @param array<string, mixed> $tenant */
+    private function resolveTenantRasterLogoPath(array $tenant): ?string
+    {
+        $logoUrl = trim((string) ($tenant['logo_url'] ?? ''));
+        if ($logoUrl === '' || str_starts_with($logoUrl, 'http://') || str_starts_with($logoUrl, 'https://')) {
+            return null;
+        }
+
+        $cleanRel = ltrim(explode('?', $logoUrl, 2)[0], '/');
+        $basePath = ltrim(rtrim((string) ($this->settings['app']['base_path'] ?? ''), '/'), '/');
+        if ($basePath !== '' && str_starts_with($cleanRel, $basePath . '/')) {
+            $cleanRel = substr($cleanRel, strlen($basePath) + 1);
+        }
+        if (!str_starts_with($cleanRel, 'uploads/')) {
+            return null;
+        }
+
+        $ext = strtolower(pathinfo($cleanRel, PATHINFO_EXTENSION));
+        if (!in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)) {
+            return null;
+        }
+
+        $publicRoot = realpath((string) ($this->settings['paths']['public'] ?? dirname(__DIR__, 2) . '/public'));
+        if ($publicRoot === false) {
+            return null;
+        }
+
+        $full = realpath($publicRoot . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $cleanRel));
+        if ($full === false || !str_starts_with($full, $publicRoot) || !is_file($full)) {
+            return null;
+        }
+
+        return $full;
+    }
+
+    private function renderSquareLogoPng(string $filePath, int $size): ?string
+    {
+        $raw = @file_get_contents($filePath);
+        if (!is_string($raw) || $raw === '') {
+            return null;
+        }
+
+        $src = @imagecreatefromstring($raw);
+        if (!$src instanceof \GdImage) {
+            return null;
+        }
+
+        $srcW = imagesx($src);
+        $srcH = imagesy($src);
+        if ($srcW <= 0 || $srcH <= 0) {
+            imagedestroy($src);
+            return null;
+        }
+
+        $canvas = imagecreatetruecolor($size, $size);
+        if (!$canvas instanceof \GdImage) {
+            imagedestroy($src);
+            return null;
+        }
+
+        // Fondo limpio (#FFFFFF) + ajuste centrado con margen seguro del 10% (compatible con íconos maskable en Android/iOS)
+        $bg = imagecolorallocate($canvas, 255, 255, 255);
+        imagefill($canvas, 0, 0, $bg);
+        imagealphablending($canvas, true);
+        imagesavealpha($canvas, true);
+
+        $pad = (int) round($size * 0.10);
+        $maxInner = $size - ($pad * 2);
+        $scale = min($maxInner / $srcW, $maxInner / $srcH);
+        $dstW = max(1, (int) round($srcW * $scale));
+        $dstH = max(1, (int) round($srcH * $scale));
+        $dstX = (int) round(($size - $dstW) / 2);
+        $dstY = (int) round(($size - $dstH) / 2);
+
+        imagecopyresampled($canvas, $src, $dstX, $dstY, 0, 0, $dstW, $dstH, $srcW, $srcH);
+        imagedestroy($src);
+
+        ob_start();
+        imagepng($canvas, null, 6);
+        $bytes = ob_get_clean();
+        imagedestroy($canvas);
+
+        return is_string($bytes) && $bytes !== '' ? $bytes : null;
     }
 
     /** @return array<string, mixed> */
