@@ -3079,11 +3079,14 @@
         </div>
     </div>
 
-    <!-- ================================================================ Toasts -->
-    <div class="pointer-events-none fixed inset-x-4 bottom-4 z-[60] flex flex-col items-center gap-2 sm:left-auto sm:right-6 sm:items-end">
+    <!-- ================================================================ Toasts (parte superior para nunca tapar botones inferiores) -->
+    <div class="pointer-events-none fixed inset-x-4 z-[80] flex flex-col items-center gap-2 sm:left-auto sm:right-6 sm:items-end"
+         style="top: calc(0.75rem + env(safe-area-inset-top, 0px));">
         <template x-for="t in toasts" :key="t.id">
-            <div x-transition class="pointer-events-auto max-w-sm rounded-2xl px-4 py-3 text-sm font-medium text-white shadow-xl"
-                 :class="t.type === 'error' ? 'bg-rose-600' : 'bg-slate-900'" x-text="t.message"></div>
+            <div x-transition
+                 @click="toasts = toasts.filter((x) => x.id !== t.id)"
+                 class="pointer-events-auto cursor-pointer max-w-sm rounded-2xl px-4 py-2.5 text-sm font-medium text-white shadow-2xl ring-1 ring-white/10 backdrop-blur-md"
+                 :class="t.type === 'error' ? 'bg-rose-600/95' : 'bg-[#1E1E1E]/95'" x-text="t.message"></div>
         </template>
     </div>
 </div>

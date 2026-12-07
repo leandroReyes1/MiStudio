@@ -65,6 +65,7 @@ function portal() {
         myOrders: [],
         myOrdersLoading: false,
         myStudios: [],
+        _orderStatusMap: null,
         authModal: false,
         authTab: 'login', // 'login' | 'register' | 'google_phone' | 'forgot' | 'reset'
         authSaving: false,
@@ -1161,6 +1162,17 @@ function portal() {
             }
         },
 
+        studioHref(s) {
+            if (!s) return '#';
+            // Dentro de la app instalada (standalone), navega por ruta /{slug} en el mismo origen
+            // para cambiar de negocio sin abrir la barra de navegador (Chrome Custom Tab).
+            if (this.isStandalone && s.slug) {
+                const base = (window.APP?.basePath || '').replace(/\/+$/, '');
+                return `${base}/${s.slug}`;
+            }
+            return s.url || '#';
+        },
+
         async loadMyStudios() {
             if (!this.client) return;
             try {
@@ -1262,7 +1274,7 @@ function portal() {
             }
 
             if ('serviceWorker' in navigator && window.isSecureContext) {
-                const swUrl = (window.APP.basePath || '') + '/sw.js?v=5';
+                const swUrl = (window.APP.basePath || '') + '/sw.js?v=6';
                 navigator.serviceWorker.register(swUrl, { scope: (window.APP.basePath || '') + '/' }).then((reg) => {
                     this.swRegistration = reg;
                 }).catch(() => {});
@@ -1448,19 +1460,56 @@ function portal() {
                 this.notifications = list;
                 this.unreadNotifications = data?.unread_count || 0;
                 if (!this.chatModal) this.pollChatUnread();
+                if (this.showProducts) this.pollOrderStatuses({ silentInitial });
 
-                // Dispara alertas nativas y toast solo para notificaciones nuevas sin leer
+                // Dispara 1 alerta nativa limpia (agrupada si llegan varias juntas para evitar alertas de spam en Chrome)
                 const alerted = new Set(this.getAlertedNotifIds());
                 const fresh = list.filter((n) => !n.is_read && !alerted.has(n.id));
                 if (fresh.length) {
                     this.markAlertedNotifIds(fresh.map((n) => n.id));
                     if (!silentInitial) {
-                        fresh.forEach((n) => this.dispatchDeviceNotification(n));
-                        this.notify(`${fresh[0].title} · ${fresh[0].body}`);
+                        const first = fresh[0];
+                        if (fresh.length === 1) {
+                            this.dispatchDeviceNotification(first);
+                        } else {
+                            this.dispatchDeviceNotification({
+                                id: `batch-${first.id}`,
+                                title: `${fresh.length} avisos nuevos · ${this.config.name || 'MiStudio'}`,
+                                body: `${first.title}: ${first.body}`,
+                            });
+                        }
+                        this.notify(`${first.title} · ${first.body}`);
                     }
                 }
             } catch (_) {
                 // Silencioso en polling de fondo
+            }
+        },
+
+        async pollOrderStatuses({ silentInitial = false } = {}) {
+            if (!this.client) return;
+            try {
+                const { data } = await Api.get('/api/public/me/orders');
+                const orders = Array.isArray(data) ? data : [];
+                const nextMap = {};
+                orders.forEach((o) => { nextMap[o.id] = o.status; });
+
+                if (this._orderStatusMap !== null && !silentInitial) {
+                    const changed = orders.find((o) => this._orderStatusMap[o.id] && this._orderStatusMap[o.id] !== o.status);
+                    if (changed) {
+                        const label = changed.status_label || changed.status;
+                        this.dispatchDeviceNotification({
+                            id: `order-${changed.id}-${changed.status}`,
+                            title: `Pedido ${changed.order_code || ('#' + changed.id)} · ${this.config.name || 'MiStudio'}`,
+                            body: `Tu pedido ahora está: ${label}.`,
+                        });
+                        this.notify(`Pedido ${changed.order_code || ('#' + changed.id)}: ${label}.`);
+                        this.myOrders = orders;
+                    }
+                }
+                this._orderStatusMap = nextMap;
+            } catch (_) {
+                // Silencioso
             }
         },
 
@@ -1566,9 +1615,6 @@ function portal() {
         async openChat() {
             this.mobileMenuOpen = false;
             this.chatModal = true;
-            if (this.notifPermission === 'default' && window.isSecureContext && 'Notification' in window) {
-                Notification.requestPermission().then((r) => { this.notifPermission = r; }).catch(() => {});
-            }
             if (!this.client) return;
 
             this.stopChatPoll();

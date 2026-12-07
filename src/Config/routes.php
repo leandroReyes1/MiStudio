@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Controllers\Admin\AlertsController;
 use App\Controllers\Admin\AppointmentController;
 use App\Controllers\Admin\CallController as AdminCallController;
 use App\Controllers\Admin\ChatController as AdminChatController;
@@ -41,8 +42,12 @@ return static function (App $app): void {
     // ---------------------------------------------------------------------
     $app->get('/', [PageController::class, 'portal']);
     $app->get('/admin[/]', [PageController::class, 'admin'])->add(OwnerAuthMiddleware::class);
+    $app->get('/admin/login[/]', [PageController::class, 'login']);
+    $app->get('/admin/change-password[/]', [PageController::class, 'changePassword'])->add(OwnerAuthMiddleware::class);
     $app->get('/s/{slug:[a-z0-9][a-z0-9-]*}[/]', [PageController::class, 'portal']);
     $app->get('/s/{slug:[a-z0-9][a-z0-9-]*}/admin[/]', [PageController::class, 'admin'])->add(OwnerAuthMiddleware::class);
+    $app->get('/s/{slug:[a-z0-9][a-z0-9-]*}/admin/login[/]', [PageController::class, 'login']);
+    $app->get('/s/{slug:[a-z0-9][a-z0-9-]*}/admin/change-password[/]', [PageController::class, 'changePassword'])->add(OwnerAuthMiddleware::class);
     $app->get('/s/{slug:[a-z0-9][a-z0-9-]*}/login[/]', [PageController::class, 'login']);
     $app->get('/mistudio[/]', [PageController::class, 'onboarding']);
     $app->get('/registro[/]', [PageController::class, 'onboarding']);
@@ -185,6 +190,7 @@ return static function (App $app): void {
             $base->get('/service-categories', [ServiceController::class, 'categories']);
             $base->get('/staff', [StaffController::class, 'index']);
             $base->get('/staff/{id:[0-9]+}', [StaffController::class, 'show']);
+            $base->get('/alerts/poll', [AlertsController::class, 'poll']);
         })->add(new RoleMiddleware($staffAndAdminRoles));
 
         // Módulo: Agenda y citas (permiso 'agenda')
@@ -287,5 +293,7 @@ return static function (App $app): void {
     // ---------------------------------------------------------------------
     $app->get('/{slug:[a-z0-9][a-z0-9-]*}[/]', [PageController::class, 'portal']);
     $app->get('/{slug:[a-z0-9][a-z0-9-]*}/admin[/]', [PageController::class, 'admin'])->add(OwnerAuthMiddleware::class);
+    $app->get('/{slug:[a-z0-9][a-z0-9-]*}/admin/login[/]', [PageController::class, 'login']);
+    $app->get('/{slug:[a-z0-9][a-z0-9-]*}/admin/change-password[/]', [PageController::class, 'changePassword'])->add(OwnerAuthMiddleware::class);
     $app->get('/{slug:[a-z0-9][a-z0-9-]*}/login[/]', [PageController::class, 'login']);
 };

@@ -1439,7 +1439,7 @@
                     </div>
                     <div class="no-scrollbar flex items-center gap-2 overflow-x-auto pb-0.5">
                         <template x-for="s in myStudios" :key="s.tenant_id">
-                            <a :href="s.url"
+                            <a :href="studioHref(s)"
                                @click="if (s.is_current) $event.preventDefault()"
                                class="inline-flex shrink-0 items-center gap-2 rounded-xl px-2.5 py-1.5 text-xs transition"
                                :class="s.is_current ? 'bg-soft text-soft-contrast ring-1 ring-brand/50 font-bold cursor-default' : 'bg-slate-100 text-slate-700 hover:bg-soft/70 hover:text-soft-contrast font-semibold'">
@@ -2092,7 +2092,7 @@
                     </div>
                     <div class="space-y-1.5">
                         <template x-for="s in myStudios" :key="'mob-' + s.tenant_id">
-                            <a :href="s.url"
+                            <a :href="studioHref(s)"
                                @click="if (s.is_current) { $event.preventDefault(); mobileMenuOpen = false; }"
                                class="flex items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5 text-sm transition"
                                :class="s.is_current ? 'bg-soft/80 text-soft-contrast ring-1 ring-brand/40 font-bold' : 'bg-slate-50 text-slate-800 hover:bg-soft/60 font-semibold'">
@@ -2160,16 +2160,16 @@
         </div>
     </div>
 
-    <!-- ============================================================ Banner flotante: Permisos de Notificaciones y Llamadas -->
-    <div x-show="notifPermission === 'default' && !notifPromptDismissed && !firstLaunchPermsModal && (!installBannerOpen || isStandalone) && !loading && !fatalError && !chatModal && !cartModal && !mobileMenuOpen && !authModal && !profileModal && !notifModal && !installGuideModal && !legalModal && !activePhoto"
+    <!-- ============================================================ Banner flotante: Permisos de Notificaciones y Llamadas (arriba, sin tapar el menú inferior) -->
+    <div x-show="client && notifPermission === 'default' && !notifPromptDismissed && !firstLaunchPermsModal && (!installBannerOpen || isStandalone) && !loading && !fatalError && !chatModal && !cartModal && !mobileMenuOpen && !authModal && !profileModal && !notifModal && !installGuideModal && !legalModal && !activePhoto"
          x-transition:enter="transition ease-out duration-300"
-         x-transition:enter-start="opacity-0 translate-y-4"
+         x-transition:enter-start="opacity-0 -translate-y-4"
          x-transition:enter-end="opacity-100 translate-y-0"
          x-transition:leave="transition ease-in duration-200"
          x-transition:leave-start="opacity-100 translate-y-0"
-         x-transition:leave-end="opacity-0 translate-y-4"
-         class="fixed inset-x-3 bottom-[5.75rem] md:bottom-5 z-40 mx-auto max-w-md pointer-events-none"
-         style="margin-bottom: env(safe-area-inset-bottom, 0px);">
+         x-transition:leave-end="opacity-0 -translate-y-4"
+         class="fixed inset-x-3 z-40 mx-auto max-w-md pointer-events-none"
+         style="top: calc(4.35rem + env(safe-area-inset-top, 0px));">
         <div class="pointer-events-auto flex items-center gap-3 rounded-[26px] bg-[#1E1E1E]/95 px-3.5 py-3 text-[#FAF8F5] shadow-2xl ring-1 ring-[#C5A880]/35 backdrop-blur-md">
             <div class="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-[#C5A880]/20 text-[#C5A880]">
                 <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 0 0 5.454-1.31A8.967 8.967 0 0 1 18 9.75V9A6 6 0 0 0 6 9v.75a8.967 8.967 0 0 1-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 0 1-5.714 0m5.714 0a3 3 0 1 1-5.714 0"/></svg>
@@ -2302,8 +2302,20 @@
         </div>
     </div>
 
-    <!-- Toast -->
-    <div x-show="toast" x-transition class="fixed inset-x-4 bottom-24 md:bottom-4 z-50 mx-auto max-w-md rounded-2xl bg-slate-900 px-4 py-3 text-sm text-white shadow-xl" x-text="toast"></div>
+    <!-- Toast (parte superior para nunca tapar el menú ni botones inferiores) -->
+    <div x-show="toast"
+         x-transition:enter="transition ease-out duration-200"
+         x-transition:enter-start="opacity-0 -translate-y-3"
+         x-transition:enter-end="opacity-100 translate-y-0"
+         x-transition:leave="transition ease-in duration-150"
+         x-transition:leave-start="opacity-100 translate-y-0"
+         x-transition:leave-end="opacity-0 -translate-y-3"
+         class="pointer-events-none fixed inset-x-4 z-[80] flex justify-center md:left-auto md:right-5 md:justify-end"
+         style="top: calc(0.75rem + env(safe-area-inset-top, 0px));">
+        <div @click="toast = ''"
+             class="pointer-events-auto cursor-pointer max-w-md rounded-2xl bg-[#1E1E1E]/95 px-4 py-2.5 text-sm font-medium text-white shadow-2xl ring-1 ring-white/10 backdrop-blur-md"
+             x-text="toast"></div>
+    </div>
 </div>
 
 <script src="<?= $e($basePath) ?>/assets/js/portal.js?v=<?= $assetVer ?? '43' ?>"></script>

@@ -61,7 +61,7 @@
                 const base = APP.basePath || '';
                 const slug = APP.tenantSlug || '';
                 const onSub = Boolean(APP.useSubdomains && APP.baseDomain && window.location.hostname.toLowerCase().endsWith('.' + APP.baseDomain.toLowerCase()));
-                const loginUrl = onSub ? `${base}/login` : (slug ? `${base}/${slug}/login` : `${base}/login`);
+                const loginUrl = onSub ? `${base}/admin/login` : (slug ? `${base}/${slug}/admin/login` : `${base}/admin/login`);
                 window.location.replace(loginUrl);
             }
 

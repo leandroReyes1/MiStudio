@@ -67,7 +67,7 @@ window.CallManager = (() => {
 
         // Registra SW para alertas nativas (también en /admin)
         if ('serviceWorker' in navigator && window.isSecureContext) {
-            navigator.serviceWorker.register((window.APP?.basePath || '') + '/sw.js?v=5', { scope: (window.APP?.basePath || '') + '/' })
+            navigator.serviceWorker.register((window.APP?.basePath || '') + '/sw.js?v=6', { scope: (window.APP?.basePath || '') + '/' })
                 .then((r) => { swReg = r; })
                 .catch(() => {});
             navigator.serviceWorker.addEventListener('message', (ev) => {

@@ -150,6 +150,9 @@ function admin() {
         clients: { q: '', page: 1, items: [], meta: {}, loading: false },
         chatUnreadTotal: 0,
         _lastChatUnreadTotal: null,
+        _lastApptAlertId: null,
+        _lastOrderAlertId: null,
+        _lastChatAlertId: null,
         chatUnreadByClient: {},
         chat: { client: null, messages: [], loading: false, draft: '', sending: false, retentionDays: 7, _timer: null },
         call: { status: 'idle', callId: null, clientId: null, peerName: '', peerSubtitle: '', muted: false, durationSec: 0, minimized: false },
@@ -242,8 +245,10 @@ function admin() {
                     window.AppUpdater.start();
                 }
 
-                // Refresco automático cada 10s para mensajes nuevos (también en segundo plano) y agenda en vivo
+                // Refresco automático cada 10s para citas, pedidos, mensajes nuevos (también en segundo plano) y agenda en vivo
+                this.pollAdminAlerts({ silentInitial: true });
                 setInterval(() => {
+                    this.pollAdminAlerts({ silentInitial: false });
                     if (this.canAccess('clients')) {
                         this.loadChatUnread();
                     }
@@ -251,6 +256,9 @@ function admin() {
                         this.loadAgenda({ silent: true });
                     }
                 }, 10000);
+                document.addEventListener('visibilitychange', () => {
+                    if (!document.hidden) this.pollAdminAlerts({ silentInitial: false });
+                });
             } catch (error) {
                 this.notify(error.message, 'error');
             } finally {
@@ -1739,18 +1747,19 @@ function admin() {
             }
         },
 
-        // ============================================================ Chat directo con clientes
-        dispatchDeviceNotification({ title, body, tag }) {
+        // ============================================================ Alertas y notificaciones del dispositivo
+        dispatchDeviceNotification({ title, body, tag, url }) {
             if (!window.isSecureContext || !('Notification' in window) || Notification.permission !== 'granted') return;
             const icon = (window.APP?.basePath || '') + '/assets/brand/app-icon-192.png';
+            const targetUrl = url || window.location.href;
             const payload = {
                 type: 'SHOW_NOTIFICATION',
-                title: title || 'MiStudio',
+                title: title || 'MiStudio Admin',
                 body: body || '',
                 icon,
                 badge: icon,
                 tag: tag || ('mistudio-admin-' + Date.now()),
-                url: window.location.href,
+                url: targetUrl,
             };
             try {
                 if (navigator.serviceWorker?.controller) {
@@ -1764,7 +1773,8 @@ function admin() {
                             icon: payload.icon,
                             badge: payload.badge,
                             tag: payload.tag,
-                            renotify: true,
+                            renotify: false,
+                            silent: false,
                             data: { url: payload.url },
                         });
                     }
@@ -1774,18 +1784,78 @@ function admin() {
             }
         },
 
+        async pollAdminAlerts({ silentInitial = false } = {}) {
+            try {
+                const { data } = await Api.get('/api/admin/alerts/poll');
+                if (!data) return;
+
+                const studio = this.settings?.name || 'MiStudio';
+                const baseAdminUrl = window.location.origin + window.location.pathname;
+
+                // 1. Nueva cita reservada
+                const appt = data.latest_appointment;
+                if (appt && appt.id) {
+                    if (this._lastApptAlertId !== null && appt.id > this._lastApptAlertId && !silentInitial && this.canAccess('agenda')) {
+                        this.dispatchDeviceNotification({
+                            title: `Nueva cita · ${studio}`,
+                            body: `${appt.client_name} · ${appt.service_name} (${appt.appointment_date} ${appt.start_time})`,
+                            tag: `mistudio-appt-${appt.id}`,
+                            url: `${baseAdminUrl}#agenda`,
+                        });
+                        if (this.section === 'agenda' && !this.modal) this.loadAgenda({ silent: true });
+                    }
+                    this._lastApptAlertId = Math.max(this._lastApptAlertId || 0, appt.id);
+                } else if (this._lastApptAlertId === null) {
+                    this._lastApptAlertId = 0;
+                }
+
+                // 2. Nuevo pedido de tienda
+                const order = data.latest_order;
+                if (order && order.id) {
+                    if (this._lastOrderAlertId !== null && order.id > this._lastOrderAlertId && !silentInitial && this.canAccess('orders')) {
+                        this.dispatchDeviceNotification({
+                            title: `Nuevo pedido ${order.order_code}`,
+                            body: `${order.client_name} · ${Fmt.money(order.total_amount)}`,
+                            tag: `mistudio-order-${order.id}`,
+                            url: `${baseAdminUrl}#orders`,
+                        });
+                        this.loadOrders({ silent: true });
+                    }
+                    this._lastOrderAlertId = Math.max(this._lastOrderAlertId || 0, order.id);
+                } else if (this._lastOrderAlertId === null) {
+                    this._lastOrderAlertId = 0;
+                }
+
+                // 3. Nuevo mensaje de cliente en chat
+                const chat = data.latest_chat;
+                if (chat && chat.id) {
+                    const readingSameClient = !document.hidden && this.modal === 'chat' && Number(this.chat?.client?.id) === Number(chat.client_id);
+                    if (this._lastChatAlertId !== null && chat.id > this._lastChatAlertId && !silentInitial && this.canAccess('clients') && !readingSameClient) {
+                        this.dispatchDeviceNotification({
+                            title: `Mensaje de ${chat.client_name}`,
+                            body: chat.message || 'Nuevo mensaje en el chat.',
+                            tag: `mistudio-chat-${chat.id}`,
+                            url: `${baseAdminUrl}#clients`,
+                        });
+                    }
+                    this._lastChatAlertId = Math.max(this._lastChatAlertId || 0, chat.id);
+                } else if (this._lastChatAlertId === null) {
+                    this._lastChatAlertId = 0;
+                }
+
+                if (typeof data.chat_unread_total === 'number') {
+                    this.chatUnreadTotal = data.chat_unread_total;
+                    this._lastChatUnreadTotal = data.chat_unread_total;
+                }
+            } catch (_) {
+                // Silencioso en polling de fondo
+            }
+        },
+
         async loadChatUnread() {
             try {
                 const { data } = await Api.get('/api/admin/chat/unread');
                 const nextTotal = Number(data?.total || 0);
-                if (this._lastChatUnreadTotal !== null && nextTotal > this._lastChatUnreadTotal && (this.modal !== 'chat' || document.hidden)) {
-                    const diff = nextTotal - this._lastChatUnreadTotal;
-                    this.dispatchDeviceNotification({
-                        title: 'Nuevo mensaje de cliente · MiStudio',
-                        body: diff > 1 ? `Tienes ${diff} mensajes nuevos sin leer.` : 'Un cliente te envió un mensaje en el chat.',
-                        tag: 'mistudio-chat-' + Date.now(),
-                    });
-                }
                 this._lastChatUnreadTotal = nextTotal;
                 this.chatUnreadTotal = nextTotal;
                 this.chatUnreadByClient = data?.by_client || {};
@@ -1816,9 +1886,6 @@ function admin() {
 
         async openClientChat(client) {
             this.stopAdminChatPoll();
-            if (this.callNotifPermission === 'default' && window.isSecureContext && 'Notification' in window) {
-                Notification.requestPermission().then((p) => { this.callNotifPermission = p; }).catch(() => {});
-            }
             this.errors = {};
             this.chat.client = {
                 id: client.id,
@@ -1978,6 +2045,10 @@ function admin() {
                 window.__pwaDeferredPrompt = null;
                 this.notify('¡App MiStudio instalada! Ábrela desde tu pantalla de inicio.');
             });
+
+            if ('serviceWorker' in navigator && window.isSecureContext) {
+                navigator.serviceWorker.register((window.APP?.basePath || '') + '/sw.js?v=6', { scope: (window.APP?.basePath || '') + '/' }).catch(() => {});
+            }
 
             if (!this.isStandalone) {
                 setTimeout(() => {

@@ -1,5 +1,5 @@
 /* Service Worker · MiStudio (PWA instalable + Notificaciones y Llamadas) */
-const SW_VERSION = 'mistudio-pwa-v5';
+const SW_VERSION = 'mistudio-pwa-v6';
 
 self.addEventListener('install', (event) => {
     self.skipWaiting();
@@ -30,8 +30,9 @@ self.addEventListener('message', (event) => {
             body: data.body || '',
             icon: data.icon || '/assets/brand/app-icon-192.png',
             badge: data.badge || '/assets/brand/app-icon-192.png',
-            tag: data.tag || 'citas-notif',
-            renotify: true,
+            tag: data.tag || ('mistudio-notif-' + Date.now()),
+            renotify: false,
+            silent: false,
             data: { url: data.url || '/' },
         };
         event.waitUntil(self.registration.showNotification(data.title, options));
@@ -98,6 +99,13 @@ self.addEventListener('notificationclick', (event) => {
                     if (data.callId) {
                         client.postMessage({ type: 'FOCUS_CALL', callId: data.callId });
                     }
+                    try {
+                        const target = new URL(targetUrl, self.location.origin);
+                        const current = new URL(client.url);
+                        if (target.origin === current.origin && target.href !== current.href && 'navigate' in client) {
+                            return client.navigate(target.href).then((c) => (c ? c.focus() : client.focus())).catch(() => client.focus());
+                        }
+                    } catch (_) {}
                     return client.focus();
                 }
             }

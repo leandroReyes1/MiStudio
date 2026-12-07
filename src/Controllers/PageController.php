@@ -302,6 +302,8 @@ final class PageController extends Controller
             'start_url'                   => $startUrl,
             'scope'                       => $scope,
             'display'                     => 'standalone',
+            'display_override'            => ['standalone', 'minimal-ui'],
+            'launch_handler'              => ['client_mode' => ['navigate-existing', 'auto']],
             'orientation'                 => 'portrait-primary',
             'theme_color'                 => '#1E1E1E',
             'background_color'            => '#FAF8F5',

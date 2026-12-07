@@ -107,7 +107,7 @@ final class OwnerAuthMiddleware implements MiddlewareInterface
         if (!empty($user['mustChangePassword']) && !$isChangePwRoute) {
             $resp = $isApi
                 ? $this->jsonError(403, 'Debes cambiar tu contraseña primero.', 'MUST_CHANGE_PASSWORD', ['mustChangePassword' => true])
-                : $this->redirect($this->basePath . '/change-password?required=1&next=' . rawurlencode($this->currentPathWithQuery($request)));
+                : $this->redirect($this->changePasswordUrlFor($request));
 
             return $this->applyCookies($resp, $cookiesToSet);
         }
@@ -312,15 +312,33 @@ final class OwnerAuthMiddleware implements MiddlewareInterface
         if ($this->useSubdomains && $slug !== '') {
             $host = strtolower($request->getUri()->getHost());
             $suffix = '.' . strtolower(ltrim($this->baseDomain, '.'));
-            // Si ya estamos en {slug}.mistudio.style, el login vive en /login del mismo subdominio.
+            // Mantiene el login dentro del scope /admin para que la PWA MiStudio Admin no abra Chrome Custom Tabs.
             $loginPath = ($suffix !== '.' && str_ends_with($host, $suffix))
-                ? "{$this->basePath}/login"
-                : \App\Support\StudioUrl::loginUrl($slug, $this->appUrl, $this->basePath, $this->baseDomain, true);
+                ? "{$this->basePath}/admin/login"
+                : \App\Support\StudioUrl::adminUrl($slug, $this->appUrl, $this->basePath, $this->baseDomain, true) . '/login';
         } else {
-            $loginPath = $slug !== '' ? "{$this->basePath}/{$slug}/login" : "{$this->basePath}/login";
+            $loginPath = $slug !== '' ? "{$this->basePath}/{$slug}/admin/login" : "{$this->basePath}/admin/login";
         }
 
         return $loginPath . '?next=' . rawurlencode($this->currentPathWithQuery($request));
+    }
+
+    private function changePasswordUrlFor(ServerRequestInterface $request): string
+    {
+        $tenant = $request->getAttribute('tenant');
+        $slug = is_array($tenant) && !empty($tenant['slug']) ? (string) $tenant['slug'] : '';
+
+        if ($this->useSubdomains && $slug !== '') {
+            $host = strtolower($request->getUri()->getHost());
+            $suffix = '.' . strtolower(ltrim($this->baseDomain, '.'));
+            $cpPath = ($suffix !== '.' && str_ends_with($host, $suffix))
+                ? "{$this->basePath}/admin/change-password"
+                : \App\Support\StudioUrl::adminUrl($slug, $this->appUrl, $this->basePath, $this->baseDomain, true) . '/change-password';
+        } else {
+            $cpPath = $slug !== '' ? "{$this->basePath}/{$slug}/admin/change-password" : "{$this->basePath}/admin/change-password";
+        }
+
+        return $cpPath . '?required=1&next=' . rawurlencode($this->currentPathWithQuery($request));
     }
 
     private function currentPathWithQuery(ServerRequestInterface $request): string

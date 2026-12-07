@@ -165,7 +165,11 @@
                     : (studioSlug ? (base + '/' + studioSlug + '/admin') : (base + '/admin')));
 
             if (data.mustChangePassword) {
-                window.location.replace(base + '/change-password?first=1&required=1&next=' + encodeURIComponent(targetAdmin));
+                const inAdminScope = /\/admin\/login\/?$/.test(window.location.pathname);
+                const cpPath = inAdminScope
+                    ? window.location.pathname.replace(/\/login\/?$/, '/change-password')
+                    : (base + '/change-password');
+                window.location.replace(cpPath + '?first=1&required=1&next=' + encodeURIComponent(targetAdmin));
                 return;
             }
             window.location.replace(targetAdmin);

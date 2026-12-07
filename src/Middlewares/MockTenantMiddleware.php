@@ -100,7 +100,7 @@ final class MockTenantMiddleware implements MiddlewareInterface
             if ($slug === null && ($path === '/' || $path === '/manifest.webmanifest' || str_starts_with($path, '/pwa-icon/'))) {
                 return $handler->handle($request);
             }
-            if ($slug === null && ($path === '/admin' || $path === '/admin/')) {
+            if ($slug === null && in_array(rtrim($path, '/'), ['/admin', '/admin/login'], true)) {
                 return $this->responseFactory->createResponse(302)->withHeader('Location', '/login');
             }
 
@@ -159,8 +159,8 @@ final class MockTenantMiddleware implements MiddlewareInterface
             return strtolower($m[1]);
         }
 
-        // Rutas limpias sin /s/: /{slug}, /{slug}/admin, /{slug}/login
-        if (preg_match('#^/([a-z0-9][a-z0-9-]*)(?:/(?:admin|login))?/?$#i', $path, $m)) {
+        // Rutas limpias sin /s/: /{slug}, /{slug}/admin, /{slug}/admin/login, /{slug}/admin/change-password, /{slug}/login
+        if (preg_match('#^/([a-z0-9][a-z0-9-]*)(?:/(?:admin(?:/(?:login|change-password))?|login))?/?$#i', $path, $m)) {
             $candidate = strtolower($m[1]);
             if (!in_array($candidate, self::RESERVED_ROOT_SEGMENTS, true)) {
                 return $candidate;
@@ -175,6 +175,16 @@ final class MockTenantMiddleware implements MiddlewareInterface
             }
         }
 
+        // En llamadas /api/* del SPA, X-Tenant-Slug tiene prioridad sobre el subdominio
+        // para permitir cambiar entre estudios dentro de la misma PWA instalada (/{slug} same-origin)
+        // sin abrir barras de navegador (Chrome Custom Tabs). OwnerAuthMiddleware valida pertenencia en /api/admin/*.
+        if (str_starts_with($path, '/api/')) {
+            $hdrSlug = strtolower(trim($request->getHeaderLine('X-Tenant-Slug')));
+            if ($hdrSlug !== '' && preg_match('/^[a-z0-9][a-z0-9-]{0,62}$/', $hdrSlug) === 1) {
+                return $hdrSlug;
+            }
+        }
+
         $host = strtolower($request->getUri()->getHost());
         $suffix = '.' . $this->config['base_domain'];
 
@@ -185,16 +195,6 @@ final class MockTenantMiddleware implements MiddlewareInterface
 
             if ($slug !== '' && !in_array($slug, $this->config['reserved_subdomains'], true)) {
                 return $slug;
-            }
-        }
-
-        // En producción con rutas /{slug} sobre el dominio raíz (mistudio.style/negocio),
-        // el SPA envía X-Tenant-Slug en cada llamada a /api/* (y OwnerAuthMiddleware valida
-        // pertenencia del dueño/staff en /api/admin/*).
-        if (str_starts_with($path, '/api/')) {
-            $hdrSlug = strtolower(trim($request->getHeaderLine('X-Tenant-Slug')));
-            if ($hdrSlug !== '' && preg_match('/^[a-z0-9][a-z0-9-]{0,62}$/', $hdrSlug) === 1) {
-                return $hdrSlug;
             }
         }
 
