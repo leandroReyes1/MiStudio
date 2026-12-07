@@ -159,6 +159,10 @@ return static function (App $app): void {
         $group->patch('/me/appointments/{id:[0-9]+}/cancel', [ClientAuthController::class, 'cancelAppointment']);
         $group->get('/me/orders', [ClientAuthController::class, 'orders']);
         $group->patch('/me/orders/{id:[0-9]+}/cancel', [ClientAuthController::class, 'cancelOrder']);
+        $group->get('/me/addresses', [ClientAuthController::class, 'addresses']);
+        $group->post('/me/addresses', [ClientAuthController::class, 'storeAddress']);
+        $group->patch('/me/addresses/{id:[0-9]+}/default', [ClientAuthController::class, 'setDefaultAddress']);
+        $group->delete('/me/addresses/{id:[0-9]+}', [ClientAuthController::class, 'deleteAddress']);
         $group->get('/me/chat', [ClientAuthController::class, 'chat']);
         $group->post('/me/chat', [ClientAuthController::class, 'sendChat']);
         $group->get('/me/calls/poll', [ClientAuthController::class, 'pollCall']);

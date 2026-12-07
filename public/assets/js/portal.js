@@ -109,6 +109,12 @@ function portal() {
         cart: [],
         cartModal: false,
         cartStep: 'cart', // 'cart' | 'pay' | 'receipt'
+        myAddresses: [],
+        myAddressesLoading: false,
+        selectedAddressId: null,
+        addingNewAddress: false,
+        savingAddress: false,
+        openCartAfterAuth: false,
         orderForm: {
             name: '',
             phone: '',
@@ -116,6 +122,7 @@ function portal() {
             notes: '',
             pickup_method: 'branch_pickup',
             delivery_address: {
+                label: '',
                 property_type: 'casa',
                 street: '',
                 ext_number: '',
@@ -686,6 +693,176 @@ function portal() {
             this.persistCart();
         },
 
+        emptyDeliveryAddress() {
+            return {
+                label: '',
+                property_type: 'casa',
+                street: '',
+                ext_number: '',
+                int_number: '',
+                neighborhood: '',
+                cross_streets: '',
+                city: '',
+                state: '',
+                postal_code: '',
+            };
+        },
+
+        promptCartAuth(tab = 'register') {
+            this.openCartAfterAuth = true;
+            this.cartModal = false;
+            this.openAuth(tab);
+        },
+
+        async loadMyAddresses() {
+            if (!this.client) {
+                this.myAddresses = [];
+                this.selectedAddressId = null;
+                this.addingNewAddress = false;
+                return;
+            }
+            this.myAddressesLoading = true;
+            try {
+                const { data } = await Api.get('/api/public/me/addresses');
+                this.myAddresses = Array.isArray(data) ? data : [];
+                if (this.myAddresses.length > 0) {
+                    const current = this.myAddresses.find((a) => Number(a.id) === Number(this.selectedAddressId))
+                        || this.myAddresses.find((a) => a.is_default)
+                        || this.myAddresses[0];
+                    if (current && !this.addingNewAddress) {
+                        this.selectSavedAddress(current);
+                    }
+                } else {
+                    this.selectedAddressId = null;
+                    this.addingNewAddress = true;
+                }
+            } catch (_) {
+                this.myAddresses = [];
+            } finally {
+                this.myAddressesLoading = false;
+            }
+        },
+
+        selectSavedAddress(addr) {
+            if (!addr) return;
+            this.selectedAddressId = Number(addr.id);
+            this.addingNewAddress = false;
+            this.orderForm.delivery_address = {
+                label: addr.label || '',
+                property_type: addr.property_type || 'casa',
+                street: addr.street || '',
+                ext_number: addr.ext_number || '',
+                int_number: addr.int_number || '',
+                neighborhood: addr.neighborhood || '',
+                cross_streets: addr.cross_streets || '',
+                city: addr.city || '',
+                state: addr.state || '',
+                postal_code: addr.postal_code || '',
+            };
+            this.orderErrors = {};
+        },
+
+        startNewAddress() {
+            this.addingNewAddress = true;
+            this.selectedAddressId = null;
+            this.orderForm.delivery_address = this.emptyDeliveryAddress();
+            this.orderErrors = {};
+        },
+
+        cancelNewAddress() {
+            if (!this.myAddresses.length) return;
+            this.addingNewAddress = false;
+            const preferred = this.myAddresses.find((a) => a.is_default) || this.myAddresses[0];
+            if (preferred) this.selectSavedAddress(preferred);
+        },
+
+        validateDeliveryAddressFields() {
+            const addr = this.orderForm.delivery_address || {};
+            const errs = {};
+            if (!(addr.street || '').trim()) errs.street = 'Ingresa la calle.';
+            if (!(addr.ext_number || '').trim()) errs.ext_number = 'Ingresa el número exterior.';
+            if (!(addr.property_type || '').trim()) errs.property_type = 'Selecciona el tipo de inmueble.';
+            if (!(addr.neighborhood || '').trim()) errs.neighborhood = 'Ingresa la colonia o fraccionamiento.';
+            if (!(addr.city || '').trim()) errs.city = 'Ingresa el municipio o ciudad.';
+            if (!(addr.state || '').trim()) errs.state = 'Ingresa el estado.';
+            if (!(addr.postal_code || '').trim() || (addr.postal_code || '').trim().length < 4) errs.postal_code = 'Ingresa un código postal válido.';
+            return errs;
+        },
+
+        async saveNewAddress() {
+            if (!this.client) {
+                this.promptCartAuth('login');
+                return;
+            }
+            const errs = this.validateDeliveryAddressFields();
+            if (Object.keys(errs).length) {
+                this.orderErrors = errs;
+                return;
+            }
+            this.orderErrors = {};
+            this.savingAddress = true;
+            try {
+                const addr = this.orderForm.delivery_address || {};
+                const { data } = await Api.post('/api/public/me/addresses', {
+                    label: (addr.label || '').trim() || undefined,
+                    property_type: addr.property_type || 'casa',
+                    street: (addr.street || '').trim(),
+                    ext_number: (addr.ext_number || '').trim(),
+                    int_number: (addr.int_number || '').trim() || undefined,
+                    neighborhood: (addr.neighborhood || '').trim(),
+                    cross_streets: (addr.cross_streets || '').trim() || undefined,
+                    city: (addr.city || '').trim(),
+                    state: (addr.state || '').trim(),
+                    postal_code: (addr.postal_code || '').trim(),
+                    is_default: this.myAddresses.length === 0,
+                });
+                this.myAddresses = Array.isArray(data?.addresses) ? data.addresses : this.myAddresses;
+                if (data?.address) {
+                    this.selectSavedAddress(data.address);
+                }
+                this.notify('Dirección guardada en Mis direcciones.');
+            } catch (error) {
+                if (error.status === 422) {
+                    this.orderErrors = error.details || {};
+                } else {
+                    this.notify(error.message);
+                }
+            } finally {
+                this.savingAddress = false;
+            }
+        },
+
+        async setDefaultAddress(id) {
+            try {
+                const { data } = await Api.patch(`/api/public/me/addresses/${id}/default`, {});
+                this.myAddresses = Array.isArray(data?.addresses) ? data.addresses : this.myAddresses;
+                this.notify('Dirección marcada como predeterminada.');
+            } catch (error) {
+                this.notify(error.message);
+            }
+        },
+
+        async deleteSavedAddress(id) {
+            if (!window.confirm('¿Eliminar esta dirección guardada?')) return;
+            try {
+                const { data } = await Api.del(`/api/public/me/addresses/${id}`);
+                this.myAddresses = Array.isArray(data?.addresses) ? data.addresses : [];
+                if (this.myAddresses.length > 0) {
+                    if (Number(this.selectedAddressId) === Number(id)) {
+                        const next = this.myAddresses.find((a) => a.is_default) || this.myAddresses[0];
+                        if (next) this.selectSavedAddress(next);
+                    }
+                } else {
+                    this.selectedAddressId = null;
+                    this.addingNewAddress = true;
+                    this.orderForm.delivery_address = this.emptyDeliveryAddress();
+                }
+                this.notify('Dirección eliminada.');
+            } catch (error) {
+                this.notify(error.message);
+            }
+        },
+
         scrollCartTop() {
             this.$nextTick(() => {
                 if (this.$refs.cartScroll) this.$refs.cartScroll.scrollTop = 0;
@@ -697,9 +874,12 @@ function portal() {
             this.orderReceipt = null;
             this.mpBrickError = null;
             this.cartStep = 'cart';
-            if (!this.orderForm.name) this.orderForm.name = this.client?.name || this.form.name || '';
-            if (!this.orderForm.phone) this.orderForm.phone = this.client?.phone ? Fmt.phone(this.client.phone) : (this.form.phone || '');
-            if (!this.orderForm.email) this.orderForm.email = this.client?.email || this.form.email || '';
+            if (this.client) {
+                this.orderForm.name = this.orderForm.name || this.client.name || '';
+                this.orderForm.phone = this.orderForm.phone || (this.client.phone ? Fmt.phone(this.client.phone) : '');
+                this.orderForm.email = this.orderForm.email || this.client.email || '';
+                this.loadMyAddresses();
+            }
             const pickupOn = this.config.products_pickup_enabled !== false;
             const deliveryOn = Boolean(this.config.products_delivery_enabled);
             if (this.orderForm.pickup_method === 'home_delivery' && !deliveryOn) {
@@ -732,6 +912,10 @@ function portal() {
 
         async submitOrder() {
             this.orderErrors = {};
+            if (!this.client) {
+                this.promptCartAuth('login');
+                return;
+            }
             if (!this.cart.length) {
                 this.orderErrors.items = 'Tu carrito está vacío.';
                 return;
@@ -748,15 +932,9 @@ function portal() {
             }
 
             const isDelivery = this.orderForm.pickup_method === 'home_delivery';
-            const addr = this.orderForm.delivery_address || {};
-            if (isDelivery) {
-                if (!(addr.street || '').trim()) this.orderErrors.street = 'Ingresa la calle.';
-                if (!(addr.ext_number || '').trim()) this.orderErrors.ext_number = 'Ingresa el número exterior.';
-                if (!(addr.property_type || '').trim()) this.orderErrors.property_type = 'Selecciona el tipo de vivienda.';
-                if (!(addr.neighborhood || '').trim()) this.orderErrors.neighborhood = 'Ingresa la colonia o fraccionamiento.';
-                if (!(addr.city || '').trim()) this.orderErrors.city = 'Ingresa el municipio o ciudad.';
-                if (!(addr.state || '').trim()) this.orderErrors.state = 'Ingresa el estado.';
-                if (!(addr.postal_code || '').trim() || (addr.postal_code || '').trim().length < 4) this.orderErrors.postal_code = 'Ingresa un código postal válido.';
+            const useSavedAddress = isDelivery && !this.addingNewAddress && this.selectedAddressId && this.myAddresses.length > 0;
+            if (isDelivery && !useSavedAddress) {
+                Object.assign(this.orderErrors, this.validateDeliveryAddressFields());
             }
             if (Object.keys(this.orderErrors).length) return;
 
@@ -772,17 +950,23 @@ function portal() {
                     items: this.cart.map((c) => ({ product_id: c.product_id, quantity: c.quantity })),
                 };
                 if (isDelivery) {
-                    payload.delivery_address = {
-                        property_type: addr.property_type || 'casa',
-                        street: (addr.street || '').trim(),
-                        ext_number: (addr.ext_number || '').trim(),
-                        int_number: (addr.int_number || '').trim() || undefined,
-                        neighborhood: (addr.neighborhood || '').trim(),
-                        cross_streets: (addr.cross_streets || '').trim() || undefined,
-                        city: (addr.city || '').trim(),
-                        state: (addr.state || '').trim(),
-                        postal_code: (addr.postal_code || '').trim(),
-                    };
+                    if (useSavedAddress) {
+                        payload.address_id = Number(this.selectedAddressId);
+                    } else {
+                        const addr = this.orderForm.delivery_address || {};
+                        payload.delivery_address = {
+                            label: (addr.label || '').trim() || undefined,
+                            property_type: addr.property_type || 'casa',
+                            street: (addr.street || '').trim(),
+                            ext_number: (addr.ext_number || '').trim(),
+                            int_number: (addr.int_number || '').trim() || undefined,
+                            neighborhood: (addr.neighborhood || '').trim(),
+                            cross_streets: (addr.cross_streets || '').trim() || undefined,
+                            city: (addr.city || '').trim(),
+                            state: (addr.state || '').trim(),
+                            postal_code: (addr.postal_code || '').trim(),
+                        };
+                    }
                 }
 
                 const { data } = await Api.post('/api/public/orders', payload);
@@ -792,13 +976,19 @@ function portal() {
                 this.cart = [];
                 this.persistCart();
                 this.orderForm.notes = '';
+                this.addingNewAddress = false;
                 this.scrollCartTop();
-                // Refresca stock del catálogo inmediatamente
+                // Refresca stock del catálogo y direcciones guardadas inmediatamente
                 Api.get('/api/public/products').then((r) => { this.products = r.data || []; }).catch(() => {});
-                if (this.client) this.loadMyOrders();
+                if (this.client) {
+                    this.loadMyOrders();
+                    if (isDelivery) this.loadMyAddresses();
+                }
                 this.$nextTick(() => this.mountStudioBrick('order', data.id, Number(data.total_amount), data.client?.email || this.orderForm.email || this.client?.email || ''));
             } catch (error) {
-                if (error.status === 422) {
+                if (error.status === 401) {
+                    this.promptCartAuth('login');
+                } else if (error.status === 422) {
                     this.orderErrors = error.details || {};
                 } else {
                     this.orderErrors = { general: error.message };
@@ -1146,6 +1336,7 @@ function portal() {
                 this.syncProfileForm(client);
                 this.loadMyAppointments();
                 this.loadMyStudios();
+                this.loadMyAddresses();
                 if (this.config.enable_products) this.loadMyOrders();
                 this.pollNotifications({ silentInitial: true });
                 this.pollChatUnread();
@@ -1154,9 +1345,16 @@ function portal() {
                     this.openChatAfterAuth = false;
                     this.$nextTick(() => this.openChat());
                 }
+                if (this.openCartAfterAuth) {
+                    this.openCartAfterAuth = false;
+                    this.$nextTick(() => this.openCart());
+                }
             } else {
                 this.myAppointments = [];
                 this.myOrders = [];
+                this.myAddresses = [];
+                this.selectedAddressId = null;
+                this.addingNewAddress = false;
                 this.myStudios = [];
                 this.profileModal = false;
                 this.notifications = [];

@@ -1074,12 +1074,49 @@
                                 <strong>Pagos en línea aún no disponibles:</strong> este estudio todavía no conecta su cuenta de Mercado Pago para recibir pedidos de productos.
                             </div>
 
-                            <p x-show="orderErrors.general || orderErrors.items || orderErrors.pickup_method"
+                            <!-- Paso obligatorio 1ª vez: Iniciar sesión o crear cuenta para guardar compras y direcciones -->
+                            <div x-show="!client" class="rounded-2xl border border-brand/35 bg-soft/45 p-4 text-center space-y-3">
+                                <div class="mx-auto grid h-11 w-11 place-items-center rounded-2xl bg-brand/20 text-brand-ink">
+                                    <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM12 14a7 7 0 0 0-7 7h14a7 7 0 0 0-7-7Z"/></svg>
+                                </div>
+                                <div>
+                                    <p class="text-sm font-extrabold text-slate-900">Inicia sesión o crea tu cuenta para comprar</p>
+                                    <p class="mt-1 text-xs leading-relaxed text-slate-600">
+                                        Solo te lo pedimos la primera vez. Guardaremos tu cuenta, tus compras y <strong>Mis direcciones</strong> para que en tu próxima compra solo selecciones y pagues.
+                                    </p>
+                                </div>
+                                <div class="flex items-center justify-between rounded-xl bg-white/80 px-3.5 py-2.5 text-xs ring-1 ring-black/5">
+                                    <span class="font-semibold text-slate-600">Total del carrito</span>
+                                    <span class="text-base font-extrabold text-slate-900" x-text="Fmt.money(cartTotal)"></span>
+                                </div>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                    <button type="button" @click="promptCartAuth('login')" class="btn-primary py-2.5 text-xs font-bold">
+                                        Iniciar sesión
+                                    </button>
+                                    <button type="button" @click="promptCartAuth('register')" class="btn-light py-2.5 text-xs font-bold">
+                                        Crear cuenta gratis
+                                    </button>
+                                </div>
+                            </div>
+
+                            <p x-show="client && (orderErrors.general || orderErrors.items || orderErrors.pickup_method)"
                                class="rounded-xl bg-rose-50 p-3 text-xs font-medium text-rose-700"
                                x-text="orderErrors.general || orderErrors.items || orderErrors.pickup_method"></p>
 
-                            <!-- Datos del cliente y modalidad de entrega -->
-                            <form class="space-y-3.5" @submit.prevent="submitOrder()">
+                            <!-- Datos del cliente y modalidad de entrega (solo con cuenta iniciada) -->
+                            <form x-show="client" class="space-y-3.5" @submit.prevent="submitOrder()">
+                                <!-- Cuenta conectada -->
+                                <div class="flex items-center justify-between gap-2 rounded-2xl bg-slate-50 px-3.5 py-2.5 text-xs ring-1 ring-black/5">
+                                    <div class="flex min-w-0 items-center gap-2.5">
+                                        <span class="grid h-7 w-7 shrink-0 place-items-center rounded-xl bg-brand text-[11px] font-extrabold text-brand-contrast" x-text="Fmt.initials(client?.name)"></span>
+                                        <div class="min-w-0">
+                                            <p class="truncate font-bold text-slate-900" x-text="client?.name"></p>
+                                            <p class="truncate text-[11px] text-slate-500" x-text="client?.email || Fmt.phone(client?.phone)"></p>
+                                        </div>
+                                    </div>
+                                    <span class="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">Cuenta guardada</span>
+                                </div>
+
                                 <!-- Selector de entrega (si el negocio habilitó ambas o una sola) -->
                                 <div>
                                     <label class="label">Modalidad de entrega</label>
@@ -1105,7 +1142,7 @@
 
                                 <div class="grid gap-3 sm:grid-cols-2">
                                     <div>
-                                        <label class="label">Tu nombre completo *</label>
+                                        <label class="label">Quién recibe *</label>
                                         <input type="text" class="input" x-model="orderForm.name" placeholder="Nombre de quien recibe" required maxlength="120">
                                         <p class="field-error" x-show="orderErrors.client_name" x-text="orderErrors.client_name"></p>
                                     </div>
@@ -1120,74 +1157,144 @@
                                     <input type="email" class="input" x-model="orderForm.email" placeholder="tu@correo.com">
                                 </div>
 
-                                <!-- Dirección completa cuando elige Entrega a domicilio -->
+                                <!-- Dirección cuando elige Entrega a domicilio: Mis direcciones guardadas + Nueva dirección -->
                                 <div x-show="orderForm.pickup_method === 'home_delivery'" x-transition
                                      class="rounded-2xl border border-brand/30 bg-soft/35 p-3.5 space-y-3">
-                                    <p class="text-xs font-extrabold uppercase tracking-wider text-brand-ink">Dirección de entrega</p>
 
-                                    <div>
-                                        <label class="label">Tipo de inmueble *</label>
-                                        <div class="grid grid-cols-2 gap-1.5">
-                                            <template x-for="pt in [
-                                                { id: 'casa', label: 'Casa' },
-                                                { id: 'departamento', label: 'Departamento' },
-                                                { id: 'residencia', label: 'Residencia / Privada' },
-                                                { id: 'oficina', label: 'Oficina / Local' }
-                                            ]" :key="pt.id">
-                                                <button type="button" @click="orderForm.delivery_address.property_type = pt.id"
-                                                        class="rounded-xl border px-2.5 py-2 text-xs font-bold transition"
-                                                        :class="orderForm.delivery_address.property_type === pt.id ? 'border-brand bg-white text-slate-900 ring-1 ring-brand/40' : 'border-slate-200 bg-white/60 text-slate-600'">
-                                                    <span x-text="pt.label"></span>
-                                                </button>
+                                    <!-- Selector "Mis direcciones" cuando ya tiene direcciones guardadas -->
+                                    <div x-show="myAddresses.length > 0 && !addingNewAddress" class="space-y-2.5">
+                                        <div class="flex items-center justify-between gap-2">
+                                            <p class="text-xs font-extrabold uppercase tracking-wider text-brand-ink">Mis direcciones</p>
+                                            <span class="text-[11px] font-semibold text-slate-500" x-text="myAddresses.length + (myAddresses.length === 1 ? ' guardada' : ' guardadas')"></span>
+                                        </div>
+
+                                        <div class="space-y-2">
+                                            <template x-for="addr in myAddresses" :key="'cart-addr-' + addr.id">
+                                                <div @click="selectSavedAddress(addr)"
+                                                     role="button"
+                                                     tabindex="0"
+                                                     class="cursor-pointer rounded-2xl border p-3 transition"
+                                                     :class="Number(selectedAddressId) === Number(addr.id) ? 'border-brand bg-white ring-2 ring-brand/25 shadow-xs' : 'border-slate-200 bg-white/75 hover:border-brand/50'">
+                                                    <div class="flex items-start justify-between gap-2">
+                                                        <div class="flex items-start gap-2.5 min-w-0">
+                                                            <span class="mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-full border"
+                                                                  :class="Number(selectedAddressId) === Number(addr.id) ? 'border-brand bg-brand text-brand-contrast' : 'border-slate-300 bg-white'">
+                                                                <span x-show="Number(selectedAddressId) === Number(addr.id)" class="h-1.5 w-1.5 rounded-full bg-current"></span>
+                                                            </span>
+                                                            <div class="min-w-0">
+                                                                <div class="flex flex-wrap items-center gap-1.5">
+                                                                    <span class="text-xs font-extrabold text-slate-900" x-text="addr.label || addr.property_label"></span>
+                                                                    <span x-show="addr.label" class="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600" x-text="addr.property_label"></span>
+                                                                    <span x-show="addr.is_default" class="rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">Predeterminada</span>
+                                                                </div>
+                                                                <p class="mt-1 text-xs leading-relaxed text-slate-600" x-text="addr.summary_text"></p>
+                                                            </div>
+                                                        </div>
+                                                        <button type="button" @click.stop="deleteSavedAddress(addr.id)"
+                                                                class="shrink-0 rounded-lg p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600 transition"
+                                                                title="Eliminar dirección" aria-label="Eliminar dirección">
+                                                            <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
+                                                        </button>
+                                                    </div>
+                                                </div>
                                             </template>
                                         </div>
-                                        <p class="field-error" x-show="orderErrors.property_type" x-text="orderErrors.property_type"></p>
+
+                                        <button type="button" @click="startNewAddress()"
+                                                class="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-brand/60 bg-white/80 py-2.5 text-xs font-extrabold text-brand-ink hover:bg-white transition">
+                                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4"><path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14M5 12h14"/></svg>
+                                            <span>Agregar nueva dirección</span>
+                                        </button>
                                     </div>
 
-                                    <div>
-                                        <label class="label">Calle *</label>
-                                        <input type="text" class="input bg-white" x-model="orderForm.delivery_address.street" :required="orderForm.pickup_method === 'home_delivery'" maxlength="160" placeholder="Ej. Av. Reforma">
-                                        <p class="field-error" x-show="orderErrors.street" x-text="orderErrors.street"></p>
-                                    </div>
-
-                                    <div class="grid grid-cols-2 gap-2.5">
-                                        <div>
-                                            <label class="label">Núm. exterior *</label>
-                                            <input type="text" class="input bg-white" x-model="orderForm.delivery_address.ext_number" :required="orderForm.pickup_method === 'home_delivery'" maxlength="30" placeholder="Ej. 245">
-                                            <p class="field-error" x-show="orderErrors.ext_number" x-text="orderErrors.ext_number"></p>
+                                    <!-- Formulario para primera dirección o nueva dirección -->
+                                    <div x-show="myAddresses.length === 0 || addingNewAddress" class="space-y-3">
+                                        <div class="flex items-center justify-between gap-2">
+                                            <p class="text-xs font-extrabold uppercase tracking-wider text-brand-ink"
+                                               x-text="myAddresses.length > 0 ? 'Nueva dirección de entrega' : 'Dirección de entrega'"></p>
+                                            <button type="button" x-show="myAddresses.length > 0" @click="cancelNewAddress()"
+                                                    class="text-[11px] font-bold text-slate-600 hover:text-slate-900 hover:underline">
+                                                ← Mis direcciones
+                                            </button>
                                         </div>
-                                        <div>
-                                            <label class="label">Núm. interior <span class="normal-case text-slate-400">(opcional)</span></label>
-                                            <input type="text" class="input bg-white" x-model="orderForm.delivery_address.int_number" maxlength="30" placeholder="Ej. Depto 4B">
-                                        </div>
-                                    </div>
 
-                                    <div>
-                                        <label class="label">Colonia / Fraccionamiento *</label>
-                                        <input type="text" class="input bg-white" x-model="orderForm.delivery_address.neighborhood" :required="orderForm.pickup_method === 'home_delivery'" maxlength="120" placeholder="Ej. Col. Centro">
-                                        <p class="field-error" x-show="orderErrors.neighborhood" x-text="orderErrors.neighborhood"></p>
-                                    </div>
-
-                                    <div>
-                                        <label class="label">Entre calles y referencias <span class="normal-case text-slate-400">(recomendado)</span></label>
-                                        <input type="text" class="input bg-white" x-model="orderForm.delivery_address.cross_streets" maxlength="200" placeholder="Ej. Entre Juárez e Hidalgo, portón blanco">
-                                    </div>
-
-                                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                                         <div>
-                                            <label class="label">Municipio / Ciudad *</label>
-                                            <input type="text" class="input bg-white" x-model="orderForm.delivery_address.city" :required="orderForm.pickup_method === 'home_delivery'" maxlength="120" placeholder="Ciudad">
-                                            <p class="field-error" x-show="orderErrors.city" x-text="orderErrors.city"></p>
+                                            <label class="label">Nombre o etiqueta <span class="normal-case text-slate-400">(opcional · ej. Casa, Trabajo)</span></label>
+                                            <input type="text" class="input bg-white" x-model="orderForm.delivery_address.label" maxlength="60" placeholder="Ej. Mi casa, Oficina">
                                         </div>
+
                                         <div>
-                                            <label class="label">Estado *</label>
-                                            <input type="text" class="input bg-white" x-model="orderForm.delivery_address.state" :required="orderForm.pickup_method === 'home_delivery'" maxlength="120" placeholder="Estado">
-                                            <p class="field-error" x-show="orderErrors.state" x-text="orderErrors.state"></p>
+                                            <label class="label">Tipo de inmueble *</label>
+                                            <div class="grid grid-cols-2 gap-1.5">
+                                                <template x-for="pt in [
+                                                    { id: 'casa', label: 'Casa' },
+                                                    { id: 'departamento', label: 'Departamento' },
+                                                    { id: 'residencia', label: 'Residencia / Privada' },
+                                                    { id: 'oficina', label: 'Oficina / Local' }
+                                                ]" :key="pt.id">
+                                                    <button type="button" @click="orderForm.delivery_address.property_type = pt.id"
+                                                            class="rounded-xl border px-2.5 py-2 text-xs font-bold transition"
+                                                            :class="orderForm.delivery_address.property_type === pt.id ? 'border-brand bg-white text-slate-900 ring-1 ring-brand/40' : 'border-slate-200 bg-white/60 text-slate-600'">
+                                                        <span x-text="pt.label"></span>
+                                                    </button>
+                                                </template>
+                                            </div>
+                                            <p class="field-error" x-show="orderErrors.property_type" x-text="orderErrors.property_type"></p>
                                         </div>
+
                                         <div>
-                                            <label class="label">Código Postal *</label>
-                                            <input type="text" class="input bg-white" x-model="orderForm.delivery_address.postal_code" :required="orderForm.pickup_method === 'home_delivery'" maxlength="10" inputmode="numeric" placeholder="Ej. 06000">
-                                            <p class="field-error" x-show="orderErrors.postal_code" x-text="orderErrors.postal_code"></p>
+                                            <label class="label">Calle *</label>
+                                            <input type="text" class="input bg-white" x-model="orderForm.delivery_address.street" :required="orderForm.pickup_method === 'home_delivery' && (myAddresses.length === 0 || addingNewAddress)" maxlength="160" placeholder="Ej. Av. Reforma">
+                                            <p class="field-error" x-show="orderErrors.street" x-text="orderErrors.street"></p>
+                                        </div>
+
+                                        <div class="grid grid-cols-2 gap-2.5">
+                                            <div>
+                                                <label class="label">Núm. exterior *</label>
+                                                <input type="text" class="input bg-white" x-model="orderForm.delivery_address.ext_number" :required="orderForm.pickup_method === 'home_delivery' && (myAddresses.length === 0 || addingNewAddress)" maxlength="30" placeholder="Ej. 245">
+                                                <p class="field-error" x-show="orderErrors.ext_number" x-text="orderErrors.ext_number"></p>
+                                            </div>
+                                            <div>
+                                                <label class="label">Núm. interior <span class="normal-case text-slate-400">(opcional)</span></label>
+                                                <input type="text" class="input bg-white" x-model="orderForm.delivery_address.int_number" maxlength="30" placeholder="Ej. Depto 4B">
+                                            </div>
+                                        </div>
+
+                                        <div>
+                                            <label class="label">Colonia / Fraccionamiento *</label>
+                                            <input type="text" class="input bg-white" x-model="orderForm.delivery_address.neighborhood" :required="orderForm.pickup_method === 'home_delivery' && (myAddresses.length === 0 || addingNewAddress)" maxlength="120" placeholder="Ej. Col. Centro">
+                                            <p class="field-error" x-show="orderErrors.neighborhood" x-text="orderErrors.neighborhood"></p>
+                                        </div>
+
+                                        <div>
+                                            <label class="label">Entre calles y referencias <span class="normal-case text-slate-400">(recomendado)</span></label>
+                                            <input type="text" class="input bg-white" x-model="orderForm.delivery_address.cross_streets" maxlength="200" placeholder="Ej. Entre Juárez e Hidalgo, portón blanco">
+                                        </div>
+
+                                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                            <div>
+                                                <label class="label">Municipio / Ciudad *</label>
+                                                <input type="text" class="input bg-white" x-model="orderForm.delivery_address.city" :required="orderForm.pickup_method === 'home_delivery' && (myAddresses.length === 0 || addingNewAddress)" maxlength="120" placeholder="Ciudad">
+                                                <p class="field-error" x-show="orderErrors.city" x-text="orderErrors.city"></p>
+                                            </div>
+                                            <div>
+                                                <label class="label">Estado *</label>
+                                                <input type="text" class="input bg-white" x-model="orderForm.delivery_address.state" :required="orderForm.pickup_method === 'home_delivery' && (myAddresses.length === 0 || addingNewAddress)" maxlength="120" placeholder="Estado">
+                                                <p class="field-error" x-show="orderErrors.state" x-text="orderErrors.state"></p>
+                                            </div>
+                                            <div>
+                                                <label class="label">Código Postal *</label>
+                                                <input type="text" class="input bg-white" x-model="orderForm.delivery_address.postal_code" :required="orderForm.pickup_method === 'home_delivery' && (myAddresses.length === 0 || addingNewAddress)" maxlength="10" inputmode="numeric" placeholder="Ej. 06000">
+                                                <p class="field-error" x-show="orderErrors.postal_code" x-text="orderErrors.postal_code"></p>
+                                            </div>
+                                        </div>
+
+                                        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                                            <p class="text-[11px] text-slate-500">Se guardará automáticamente en <strong>Mis direcciones</strong>.</p>
+                                            <button type="button" @click="saveNewAddress()" :disabled="savingAddress"
+                                                    class="rounded-xl bg-white px-3 py-1.5 text-xs font-bold text-brand-ink ring-1 ring-brand/40 hover:bg-soft/60 transition disabled:opacity-50">
+                                                <span x-text="savingAddress ? 'Guardando…' : 'Guardar ahora'"></span>
+                                            </button>
                                         </div>
                                     </div>
                                 </div>
@@ -1403,7 +1510,7 @@
     </div>
 
     <!-- ============================================================ MODAL: Iniciar sesión / Crear cuenta (Clientes) -->
-    <div x-show="authModal" x-transition.opacity class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#121214]/65 p-0 sm:p-4 backdrop-blur-sm" @click.self="authModal = false" @keydown.escape.window="authModal = false">
+    <div x-show="authModal" x-transition.opacity class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#121214]/65 p-0 sm:p-4 backdrop-blur-sm" @click.self="authModal = false; openCartAfterAuth = false" @keydown.escape.window="authModal = false; openCartAfterAuth = false">
         <div class="max-h-[90vh] w-full sm:max-w-md overflow-hidden rounded-t-3xl sm:rounded-3xl bg-white shadow-2xl flex flex-col">
             <div class="flex-1 overflow-y-auto p-6">
             <div class="flex items-start justify-between gap-4">
@@ -1413,7 +1520,7 @@
                     <p class="text-xs text-slate-500"
                        x-text="(authTab === 'forgot' || authTab === 'reset') ? 'Recupera el acceso a tu cuenta MiStudio.' : 'Una sola cuenta MiStudio para todos los negocios que visitas.'"></p>
                 </div>
-                <button type="button" @click="authModal = false" class="rounded-lg p-1 text-slate-400 hover:bg-slate-100">
+                <button type="button" @click="authModal = false; openCartAfterAuth = false" class="rounded-lg p-1 text-slate-400 hover:bg-slate-100">
                     <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
                 </button>
             </div>
@@ -1577,7 +1684,7 @@
                 </button>
             </div>
 
-            <button type="button" x-show="authTab !== 'forgot' && authTab !== 'reset'" @click="authModal = false" class="mt-3 w-full py-2 text-center text-xs font-semibold text-slate-500 hover:text-slate-800">
+            <button type="button" x-show="authTab !== 'forgot' && authTab !== 'reset' && !openCartAfterAuth" @click="authModal = false" class="mt-3 w-full py-2 text-center text-xs font-semibold text-slate-500 hover:text-slate-800">
                 Continuar como invitado (sin iniciar sesión)
             </button>
             </div>
@@ -1758,6 +1865,42 @@
                             <span x-text="profileSaving ? 'Guardando cambios…' : 'Guardar cambios del perfil'"></span>
                         </button>
                     </form>
+
+                    <!-- Mis direcciones guardadas en la cuenta -->
+                    <div class="border-t border-slate-100 pt-4 space-y-2.5">
+                        <div class="flex items-center justify-between">
+                            <p class="text-xs font-extrabold uppercase tracking-wider text-slate-700">Mis direcciones guardadas</p>
+                            <span class="text-[11px] text-slate-400" x-text="myAddresses.length + (myAddresses.length === 1 ? ' dirección' : ' direcciones')"></span>
+                        </div>
+                        <div x-show="!myAddresses.length" class="rounded-2xl bg-slate-50 p-3.5 text-xs text-slate-500">
+                            Aún no tienes direcciones guardadas. Al hacer una compra a domicilio se guardará aquí automáticamente.
+                        </div>
+                        <div x-show="myAddresses.length" class="space-y-2">
+                            <template x-for="addr in myAddresses" :key="'prof-addr-' + addr.id">
+                                <div class="rounded-2xl border border-slate-200 bg-slate-50/70 p-3 text-xs">
+                                    <div class="flex items-start justify-between gap-2">
+                                        <div class="min-w-0">
+                                            <div class="flex flex-wrap items-center gap-1.5">
+                                                <span class="font-extrabold text-slate-900" x-text="addr.label || addr.property_label"></span>
+                                                <span x-show="addr.is_default" class="rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">Predeterminada</span>
+                                            </div>
+                                            <p class="mt-1 leading-relaxed text-slate-600" x-text="addr.summary_text"></p>
+                                        </div>
+                                        <div class="flex shrink-0 items-center gap-1">
+                                            <button type="button" x-show="!addr.is_default" @click="setDefaultAddress(addr.id)"
+                                                    class="rounded-lg bg-white px-2 py-1 text-[10px] font-bold text-slate-700 ring-1 ring-slate-200 hover:bg-soft">
+                                                Principal
+                                            </button>
+                                            <button type="button" @click="deleteSavedAddress(addr.id)"
+                                                    class="rounded-lg bg-white px-2 py-1 text-[10px] font-bold text-rose-600 ring-1 ring-rose-200 hover:bg-rose-50">
+                                                Quitar
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
 
                     <div class="border-t border-slate-100 pt-4">
                         <button type="button" @click="logoutClient()"

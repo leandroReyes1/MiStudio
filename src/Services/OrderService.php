@@ -51,6 +51,7 @@ final class OrderService
         private readonly ProductRepository $products,
         private readonly ClientRepository $clients,
         private readonly TenantRepository $tenants,
+        private readonly ClientAddressService $addresses,
         private readonly Transaction $transaction,
         private readonly BookingPolicy $policy,
     ) {
@@ -135,7 +136,7 @@ final class OrderService
      * @param array<string, mixed> $input
      * @return array<string, mixed>
      */
-    public function createPublic(int $tenantId, array $input, ?int $authenticatedClientId = null): array
+    public function createPublic(int $tenantId, array $input, ?int $authenticatedClientId = null, ?int $globalUserId = null): array
     {
         $tenant = $this->tenants->findById($tenantId);
         if ($tenant === null || empty($tenant['mp_connected_at']) || empty($tenant['mp_public_key'])) {
@@ -163,35 +164,33 @@ final class OrderService
             $v->addError('pickup_method', 'Este estudio solo ofrece recoger en sucursal para productos.');
         }
 
+        $v->validate();
+
         $deliveryAddress = null;
         if ($pickupMethod === 'home_delivery') {
-            $rawAddr = is_array($input['delivery_address'] ?? null) ? $input['delivery_address'] : [];
-            $av = new Validator($rawAddr);
-            $street = $av->string('street', required: true, min: 2, max: 160);
-            $extNumber = $av->string('ext_number', required: true, min: 1, max: 30);
-            $intNumber = $av->string('int_number', max: 30);
-            $propertyType = $av->in('property_type', self::PROPERTY_TYPES, required: true);
-            $neighborhood = $av->string('neighborhood', required: true, min: 2, max: 120);
-            $crossStreets = $av->string('cross_streets', max: 200);
-            $city = $av->string('city', required: true, min: 2, max: 120);
-            $state = $av->string('state', required: true, min: 2, max: 120);
-            $postalCode = $av->string('postal_code', required: true, min: 4, max: 10);
-            $av->validate();
-
-            $deliveryAddress = [
-                'street'        => $street,
-                'ext_number'    => $extNumber,
-                'int_number'    => $intNumber,
-                'property_type' => $propertyType,
-                'neighborhood'  => $neighborhood,
-                'cross_streets' => $crossStreets,
-                'city'          => $city,
-                'state'         => $state,
-                'postal_code'   => $postalCode,
-            ];
+            $addressId = filter_var($input['address_id'] ?? null, FILTER_VALIDATE_INT);
+            if ($addressId !== false && $addressId > 0 && $authenticatedClientId !== null) {
+                $saved = $this->addresses->findOwnedOrFail($tenantId, $authenticatedClientId, $globalUserId, (int) $addressId);
+                $deliveryAddress = [
+                    'label'         => $saved['label'] ?? null,
+                    'street'        => $saved['street'],
+                    'ext_number'    => $saved['ext_number'],
+                    'int_number'    => $saved['int_number'] ?? null,
+                    'property_type' => $saved['property_type'],
+                    'neighborhood'  => $saved['neighborhood'],
+                    'cross_streets' => $saved['cross_streets'] ?? null,
+                    'city'          => $saved['city'],
+                    'state'         => $saved['state'],
+                    'postal_code'   => $saved['postal_code'],
+                ];
+            } else {
+                $rawAddr = is_array($input['delivery_address'] ?? null) ? $input['delivery_address'] : [];
+                $deliveryAddress = ClientAddressService::validateAddress($rawAddr);
+                if ($authenticatedClientId !== null) {
+                    $this->addresses->saveIfNew($tenantId, $authenticatedClientId, $globalUserId, $deliveryAddress);
+                }
+            }
         }
-
-        $v->validate();
 
         // Los pedidos de productos se pagan exclusivamente en línea con Mercado Pago
         $paymentMethod = 'mercado_pago';

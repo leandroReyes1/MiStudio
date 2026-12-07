@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers\Portal;
 
 use App\Controllers\Controller;
+use App\Exceptions\AppException;
 use App\Services\ClientAuthService;
 use App\Services\OrderService;
 use Psr\Http\Message\ResponseInterface as Response;
@@ -26,9 +27,18 @@ final class OrderController extends Controller
         $tenantId = $this->tenantId($request);
         $token = $request->getCookieParams()[self::COOKIE] ?? null;
         $client = $this->auth->fromToken($tenantId, is_string($token) ? $token : null);
-        $clientId = $client !== null ? (int) $client['id'] : null;
+        if ($client === null) {
+            throw new AppException(
+                'Inicia sesión o crea tu cuenta para comprar productos y guardar tus direcciones.',
+                401,
+                'UNAUTHENTICATED',
+            );
+        }
 
-        $receipt = $this->orders->createPublic($tenantId, $this->input($request), $clientId);
+        $clientId = (int) $client['id'];
+        $globalUserId = isset($client['global_user_id']) ? (int) $client['global_user_id'] : null;
+
+        $receipt = $this->orders->createPublic($tenantId, $this->input($request), $clientId, $globalUserId);
 
         return $this->json($response, $receipt, 201);
     }

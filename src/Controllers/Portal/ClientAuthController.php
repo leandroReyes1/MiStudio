@@ -8,6 +8,7 @@ use App\Controllers\Controller;
 use App\Exceptions\AppException;
 use App\Services\CallService;
 use App\Services\ChatService;
+use App\Services\ClientAddressService;
 use App\Services\ClientAuthService;
 use App\Services\NotificationService;
 use App\Services\OrderService;
@@ -26,6 +27,7 @@ final class ClientAuthController extends Controller
         private readonly ClientAuthService $auth,
         private readonly NotificationService $notifications,
         private readonly OrderService $orders,
+        private readonly ClientAddressService $addresses,
         private readonly ChatService $chat,
         private readonly CallService $calls,
     ) {
@@ -154,6 +156,55 @@ final class ClientAuthController extends Controller
         return $this->json(
             $response,
             $this->orders->cancelForClient($this->tenantId($request), (int) $client['id'], $this->routeId($args)),
+        );
+    }
+
+    /** GET /api/public/me/addresses */
+    public function addresses(Request $request, Response $response): Response
+    {
+        $client = $this->requireClient($request);
+        $gid = isset($client['global_user_id']) ? (int) $client['global_user_id'] : null;
+
+        return $this->json($response, $this->addresses->list($this->tenantId($request), (int) $client['id'], $gid));
+    }
+
+    /** POST /api/public/me/addresses */
+    public function storeAddress(Request $request, Response $response): Response
+    {
+        $client = $this->requireClient($request);
+        $gid = isset($client['global_user_id']) ? (int) $client['global_user_id'] : null;
+
+        $saved = $this->addresses->create($this->tenantId($request), (int) $client['id'], $gid, $this->input($request));
+
+        return $this->json($response, [
+            'address'   => $saved,
+            'addresses' => $this->addresses->list($this->tenantId($request), (int) $client['id'], $gid),
+        ], 201);
+    }
+
+    /** PATCH /api/public/me/addresses/{id}/default
+     *  @param array<string, string> $args */
+    public function setDefaultAddress(Request $request, Response $response, array $args): Response
+    {
+        $client = $this->requireClient($request);
+        $gid = isset($client['global_user_id']) ? (int) $client['global_user_id'] : null;
+
+        return $this->json(
+            $response,
+            ['addresses' => $this->addresses->setDefault($this->tenantId($request), (int) $client['id'], $gid, $this->routeId($args))],
+        );
+    }
+
+    /** DELETE /api/public/me/addresses/{id}
+     *  @param array<string, string> $args */
+    public function deleteAddress(Request $request, Response $response, array $args): Response
+    {
+        $client = $this->requireClient($request);
+        $gid = isset($client['global_user_id']) ? (int) $client['global_user_id'] : null;
+
+        return $this->json(
+            $response,
+            ['addresses' => $this->addresses->delete($this->tenantId($request), (int) $client['id'], $gid, $this->routeId($args))],
         );
     }
 
