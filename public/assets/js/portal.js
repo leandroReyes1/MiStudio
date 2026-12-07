@@ -1291,11 +1291,24 @@ function portal() {
         async applyAppUpdate() {
             if (this.applyingUpdate) return;
             this.applyingUpdate = true;
-            this.notify('Descargando última actualización de MiStudio…');
-            if (window.AppUpdater) {
-                await window.AppUpdater.applyUpdate();
-            } else {
-                window.location.reload();
+            try {
+                if (window.AppUpdater) {
+                    if (this.appUpdateCount === 0) {
+                        const found = await window.AppUpdater.check(true);
+                        this.appUpdateCount = Number(found || 0);
+                        if (this.appUpdateCount === 0) {
+                            this.notify('Tu app MiStudio ya está actualizada.');
+                            this.applyingUpdate = false;
+                            return;
+                        }
+                    }
+                    this.notify('Descargando última actualización de MiStudio…');
+                    await window.AppUpdater.applyUpdate();
+                } else {
+                    window.location.reload();
+                }
+            } catch (_) {
+                this.applyingUpdate = false;
             }
         },
 

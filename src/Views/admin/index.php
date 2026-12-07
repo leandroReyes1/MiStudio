@@ -121,13 +121,15 @@
                         title="Compartir portal público y QR" aria-label="Compartir portal público y QR">
                     <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M7.217 10.907a2.25 2.25 0 1 0 0 2.186m0-2.186c.18.324.283.696.283 1.093s-.103.77-.283 1.093m0-2.186 9.566-5.314m-9.566 7.5 9.566 5.314m0 0a2.25 2.25 0 1 0 3.935 2.186 2.25 2.25 0 0 0-3.935-2.186Zm0-12.814a2.25 2.25 0 1 0 3.933-2.185 2.25 2.25 0 0 0-3.933 2.185Z"/></svg>
                 </button>
-                <button type="button" x-show="appUpdateCount > 0" @click="applyAppUpdate()"
+                <button type="button" @click="applyAppUpdate()"
                         :disabled="applyingUpdate"
-                        class="relative btn-light h-9 w-9 shrink-0 justify-center p-0 text-emerald-700 ring-emerald-300 bg-emerald-50 hover:bg-emerald-100"
-                        :title="`Hay ${appUpdateCount} actualización(es) disponible(s). Toca para actualizar.`"
+                        class="relative btn-light h-9 w-9 shrink-0 justify-center p-0 transition"
+                        :class="appUpdateCount > 0 ? 'text-emerald-700 ring-emerald-300 bg-emerald-50 hover:bg-emerald-100' : 'text-slate-600'"
+                        :title="appUpdateCount > 0 ? `Hay ${appUpdateCount} actualización(es) disponible(s). Toca para actualizar.` : 'Buscar actualizaciones de MiStudio'"
                         aria-label="Actualizar aplicación">
                     <svg class="h-4 w-4" :class="applyingUpdate && 'animate-spin'" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99"/></svg>
-                    <span class="absolute -right-1 -top-1 grid min-w-[17px] h-[17px] place-items-center rounded-full bg-emerald-600 px-1 text-[10px] font-extrabold text-white shadow-sm"
+                    <span x-show="appUpdateCount > 0"
+                          class="absolute -right-1 -top-1 grid min-w-[17px] h-[17px] place-items-center rounded-full bg-emerald-600 px-1 text-[10px] font-extrabold text-white shadow-sm"
                           x-text="appUpdateCount > 9 ? '9+' : appUpdateCount"></span>
                 </button>
                 <button type="button" @click="toggleTheme()"
@@ -164,22 +166,11 @@
         <header class="glass-header sticky top-0 z-20 flex items-center gap-3 border-b px-4 py-3 lg:hidden">
             <button type="button" class="relative rounded-lg p-2 text-slate-600 hover:bg-slate-100" @click="sidebarOpen = true" aria-label="Menú">
                 <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
-                <span x-show="chatUnreadTotal > 0" class="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-brand ring-2 ring-white"></span>
+                <span x-show="chatUnreadTotal > 0 || appUpdateCount > 0"
+                      class="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full ring-2 ring-white"
+                      :class="appUpdateCount > 0 ? 'bg-emerald-500' : 'bg-brand'"></span>
             </button>
             <p class="flex-1 font-bold text-slate-900" x-text="navItems.find(i => i.id === section)?.label"></p>
-            <button type="button" x-show="appUpdateCount > 0" @click="applyAppUpdate()"
-                    :disabled="applyingUpdate"
-                    class="relative grid h-9 w-9 place-items-center rounded-xl bg-emerald-50 text-emerald-700 ring-1 ring-emerald-300 hover:bg-emerald-100 transition"
-                    :title="`Hay ${appUpdateCount} actualización(es) disponible(s). Toca para actualizar.`"
-                    aria-label="Actualizar aplicación">
-                <svg class="h-5 w-5" :class="applyingUpdate && 'animate-spin'" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99"/></svg>
-                <span class="absolute -right-1 -top-1 grid min-w-[18px] h-[18px] place-items-center rounded-full bg-emerald-600 px-1 text-[10px] font-extrabold text-white shadow-sm"
-                      x-text="appUpdateCount > 9 ? '9+' : appUpdateCount"></span>
-            </button>
-            <button type="button" @click="toggleTheme()" class="grid h-9 w-9 place-items-center rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200" :aria-label="darkMode ? 'Cambiar a modo claro' : 'Cambiar a modo nocturno'">
-                <svg x-show="!darkMode" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/></svg>
-                <svg x-show="darkMode" class="h-5 w-5 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path stroke-linecap="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
-            </button>
         </header>
 
         <main class="mx-auto max-w-6xl p-4 sm:p-6 lg:p-8">

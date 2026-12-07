@@ -1409,13 +1409,15 @@
                                   class="absolute -right-1 -top-1 grid min-w-[16px] h-[16px] place-items-center rounded-full bg-rose-600 px-1 text-[9px] font-extrabold text-white"
                                   x-text="unreadNotifications > 9 ? '9+' : unreadNotifications"></span>
                         </button>
-                        <button type="button" x-show="appUpdateCount > 0" @click="applyAppUpdate()"
+                        <button type="button" @click="applyAppUpdate()"
                                 :disabled="applyingUpdate"
-                                class="relative grid h-9 w-9 place-items-center rounded-xl bg-emerald-50 text-emerald-700 ring-1 ring-emerald-300 hover:bg-emerald-100 transition"
-                                :title="`Hay ${appUpdateCount} actualización(es) disponible(s). Toca para actualizar.`"
+                                class="relative grid h-9 w-9 place-items-center rounded-xl transition"
+                                :class="appUpdateCount > 0 ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-300 hover:bg-emerald-100' : 'bg-slate-100 text-slate-600 hover:bg-soft hover:text-soft-contrast'"
+                                :title="appUpdateCount > 0 ? `Hay ${appUpdateCount} actualización(es) disponible(s). Toca para actualizar.` : 'Buscar actualizaciones de MiStudio'"
                                 aria-label="Actualizar aplicación">
                             <svg class="h-4 w-4" :class="applyingUpdate && 'animate-spin'" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99"/></svg>
-                            <span class="absolute -right-1 -top-1 grid min-w-[16px] h-[16px] place-items-center rounded-full bg-emerald-600 px-1 text-[9px] font-extrabold text-white shadow-sm"
+                            <span x-show="appUpdateCount > 0"
+                                  class="absolute -right-1 -top-1 grid min-w-[16px] h-[16px] place-items-center rounded-full bg-emerald-600 px-1 text-[9px] font-extrabold text-white shadow-sm"
                                   x-text="appUpdateCount > 9 ? '9+' : appUpdateCount"></span>
                         </button>
                         <button type="button" @click="logoutClient()"
@@ -2020,13 +2022,15 @@
                               x-text="unreadNotifications > 9 ? '9+' : unreadNotifications"></span>
                     </button>
                     <!-- Actualización disponible (en el perfil del cliente) -->
-                    <button type="button" x-show="appUpdateCount > 0" @click="applyAppUpdate()"
+                    <button type="button" @click="applyAppUpdate()"
                             :disabled="applyingUpdate"
-                            class="relative grid h-9 w-9 place-items-center rounded-xl bg-emerald-50 text-emerald-700 ring-1 ring-emerald-300 hover:bg-emerald-100 transition"
-                            :title="`Hay ${appUpdateCount} actualización(es) disponible(s). Toca para actualizar.`"
+                            class="relative grid h-9 w-9 place-items-center rounded-xl transition"
+                            :class="appUpdateCount > 0 ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-300 hover:bg-emerald-100' : 'bg-slate-100 text-slate-600 hover:bg-soft hover:text-soft-contrast'"
+                            :title="appUpdateCount > 0 ? `Hay ${appUpdateCount} actualización(es) disponible(s). Toca para actualizar.` : 'Buscar actualizaciones de MiStudio'"
                             aria-label="Actualizar aplicación">
                         <svg class="h-4 w-4" :class="applyingUpdate && 'animate-spin'" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99"/></svg>
-                        <span class="absolute -right-1 -top-1 grid min-w-[16px] h-[16px] place-items-center rounded-full bg-emerald-600 px-1 text-[9px] font-extrabold text-white shadow-sm"
+                        <span x-show="appUpdateCount > 0"
+                              class="absolute -right-1 -top-1 grid min-w-[16px] h-[16px] place-items-center rounded-full bg-emerald-600 px-1 text-[9px] font-extrabold text-white shadow-sm"
                               x-text="appUpdateCount > 9 ? '9+' : appUpdateCount"></span>
                     </button>
                     <!-- Tema claro / nocturno (solo ícono) -->

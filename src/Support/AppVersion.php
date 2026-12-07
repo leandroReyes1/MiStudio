@@ -113,7 +113,7 @@ final class AppVersion
     private static function countCommits(string $root): int
     {
         if (function_exists('shell_exec')) {
-            $out = @shell_exec('git -C ' . escapeshellarg($root) . ' rev-list --count HEAD 2>/dev/null');
+            $out = @shell_exec('git -c safe.directory=* -C ' . escapeshellarg($root) . ' rev-list --count HEAD 2>/dev/null');
             if (is_string($out) && ctype_digit(trim($out))) {
                 $n = (int) trim($out);
                 if ($n > 0) {
