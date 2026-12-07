@@ -263,10 +263,12 @@ final class PageController extends Controller
             $slug = (string) $tenant['slug'];
             if ($onTenantSubdomain) {
                 $startUrl = $isAdminPwa ? "{$prefix}/admin/" : ($prefix !== '' ? "{$prefix}/" : '/');
+                $scope = $startUrl;
             } else {
-                $startUrl = $isAdminPwa ? "{$prefix}/{$slug}/admin/" : "{$prefix}/{$slug}/";
+                $startUrl = $isAdminPwa ? "{$prefix}/{$slug}/admin/" : "{$prefix}/{$slug}";
+                // La app Cliente conserva scope raíz "/" para poder cambiar entre estudios sin barra de Chrome.
+                $scope = $isAdminPwa ? "{$prefix}/{$slug}/admin/" : ($prefix !== '' ? "{$prefix}/" : '/');
             }
-            $scope = $startUrl;
             $rawName = (string) $tenant['name'];
             $description = $isAdminPwa
                 ? "Panel administrativo de {$rawName} en MiStudio"

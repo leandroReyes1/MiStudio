@@ -238,8 +238,11 @@ function portal() {
 
                 if (window.APP) window.APP.tenantSlug = s.slug;
                 if (pushHistory && window.history?.pushState) {
-                    const base = (window.APP?.basePath || '').replace(/\/+$/, '');
-                    window.history.pushState({ tenantSlug: s.slug }, '', `${base}/${s.slug}`);
+                    // Conserva el mismo pathname (cambia solo ?studio=slug) para NUNCA salir
+                    // del scope de la PWA instalada en Android y evitar la barra negra de Chrome.
+                    const cur = new URL(window.location.href);
+                    cur.searchParams.set('studio', s.slug);
+                    window.history.pushState({ tenantSlug: s.slug }, '', cur.pathname + '?' + cur.searchParams.toString());
                 }
 
                 // Limpia estado del estudio anterior antes de cargar el nuevo
@@ -1268,11 +1271,12 @@ function portal() {
 
         studioHref(s) {
             if (!s) return '#';
-            // Dentro de la app instalada (standalone), navega por ruta /{slug} en el mismo origen
-            // para cambiar de negocio sin abrir la barra de navegador (Chrome Custom Tab).
             if (this.isStandalone && s.slug) {
-                const base = (window.APP?.basePath || '').replace(/\/+$/, '');
-                return `${base}/${s.slug}`;
+                try {
+                    const cur = new URL(window.location.href);
+                    cur.searchParams.set('studio', s.slug);
+                    return cur.pathname + '?' + cur.searchParams.toString();
+                } catch (_) {}
             }
             return s.url || '#';
         },

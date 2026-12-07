@@ -154,6 +154,15 @@ final class MockTenantMiddleware implements MiddlewareInterface
     private function resolveSlug(ServerRequestInterface $request): ?string
     {
         $path = $request->getUri()->getPath();
+        // Cambio de estudio dentro de la PWA instalada sin cambiar el pathname (?studio=slug)
+        if (!str_starts_with($path, '/api/')) {
+            $studioParam = $request->getQueryParams()['studio'] ?? '';
+            $studioParam = is_string($studioParam) ? strtolower(trim($studioParam)) : '';
+            if ($studioParam !== '' && preg_match('/^[a-z0-9][a-z0-9-]{0,62}$/', $studioParam) === 1 && !in_array($studioParam, self::RESERVED_ROOT_SEGMENTS, true)) {
+                return $studioParam;
+            }
+        }
+
         // Alias retrocompatible /s/{slug}
         if (preg_match('#^/s/([a-z0-9][a-z0-9-]*)(?:/|$)#i', $path, $m)) {
             return strtolower($m[1]);
