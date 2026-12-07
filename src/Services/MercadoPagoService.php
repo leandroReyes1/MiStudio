@@ -268,6 +268,7 @@ final class MercadoPagoService
         $issuerId = $v->string('issuer_id', max: 40);
         $payerEmail = $v->email('payer_email', required: true);
         $paymentMode = $v->in('payment_mode', ['deposit', 'full']) ?? 'deposit';
+        $deviceId = $v->string('device_id', max: 200);
         $v->validate();
 
         $totalPrice = round((float) ($appt['total_price'] ?? 0), 2);
@@ -277,19 +278,55 @@ final class MercadoPagoService
         $feePct = $this->mp->marketplaceFeePct();
         $fee = $feePct > 0 ? round($amount * ($feePct / 100), 2) : 0.0;
 
+        [$firstName, $lastName] = self::splitFullName((string) ($appt['client_name'] ?? ''));
+        $phoneInfo = self::formatMpPhone((string) ($appt['client_phone'] ?? ''));
+        $payer = array_filter([
+            'email'      => $this->mp->resolvePayerEmail((string) $payerEmail),
+            'first_name' => $firstName,
+            'last_name'  => $lastName,
+        ], static fn (mixed $val): bool => $val !== '');
+        if (is_array($input['identification'] ?? null) && !empty($input['identification']['number'])) {
+            $payer['identification'] = [
+                'type'   => (string) ($input['identification']['type'] ?? 'RFC'),
+                'number' => (string) $input['identification']['number'],
+            ];
+        }
+
+        $serviceName = (string) ($appt['service_name'] ?? 'Servicio');
+        $additionalInfo = [
+            'items' => [[
+                'id'          => 'svc-' . (string) ($appt['service_id'] ?? $appointmentId),
+                'title'       => mb_substr($serviceName, 0, 120),
+                'description' => mb_substr(($isFullPayment ? 'Pago completo cita ' : 'Anticipo cita ') . $serviceName, 0, 200),
+                'category_id' => 'services',
+                'quantity'    => 1,
+                'unit_price'  => $amount,
+            ]],
+            'payer' => array_filter([
+                'first_name' => $firstName,
+                'last_name'  => $lastName,
+                'phone'      => $phoneInfo,
+            ], static fn (mixed $val): bool => $val !== '' && $val !== null),
+        ];
+        if (($clientIp = self::detectClientIp()) !== null) {
+            $additionalInfo['ip_address'] = $clientIp;
+        }
+
         $payload = [
-            'transaction_amount' => $amount,
-            'token'              => $token,
-            'description'        => sprintf(
+            'transaction_amount'   => $amount,
+            'token'                => $token,
+            'description'          => sprintf(
                 '%s cita %s · %s',
                 $isFullPayment ? 'Pago completo' : 'Anticipo',
-                $appt['service_name'] ?? 'Servicio',
+                $serviceName,
                 $creds['name'],
             ),
-            'installments'       => $installments,
-            'payment_method_id'  => $paymentMethodId,
-            'external_reference' => "appt:{$tenantId}:{$appointmentId}",
-            'payer'              => ['email' => $this->mp->resolvePayerEmail((string) $payerEmail)],
+            'statement_descriptor' => self::statementDescriptor((string) $creds['name']),
+            'installments'         => $installments,
+            'payment_method_id'    => $paymentMethodId,
+            'external_reference'   => "appt:{$tenantId}:{$appointmentId}",
+            'payer'                => $payer,
+            'additional_info'      => $additionalInfo,
         ];
         if ($issuerId !== null) {
             $payload['issuer_id'] = $issuerId;
@@ -301,9 +338,16 @@ final class MercadoPagoService
             $payload['notification_url'] = $this->mp->webhookUrl();
         }
 
-        $mpRes = $this->mp->createPayment($payload, $creds['access_token'], "appt-{$tenantId}-{$appointmentId}-" . substr(sha1((string) $token), 0, 10));
+        $extraHeaders = $deviceId !== null && $deviceId !== '' ? ['X-meli-session-id: ' . $deviceId] : [];
+        $mpRes = $this->mp->createPayment(
+            $payload,
+            $creds['access_token'],
+            "appt-{$tenantId}-{$appointmentId}-" . substr(sha1((string) $token), 0, 10),
+            $extraHeaders,
+        );
         $mpId = (string) ($mpRes['id'] ?? '');
         $mpStatus = strtolower((string) ($mpRes['status'] ?? 'pending'));
+        $mpDetail = isset($mpRes['status_detail']) ? (string) $mpRes['status_detail'] : null;
 
         $this->payments->record([
             'tenant_id'       => $tenantId,
@@ -319,14 +363,15 @@ final class MercadoPagoService
 
         if ($mpStatus === 'approved') {
             $this->confirmPaidAppointment($tenantId, $appointmentId, $mpId, $amount);
-        } else {
+        } elseif ($mpStatus !== 'rejected') {
             $this->appointments->updatePayment($tenantId, $appointmentId, 'pending', $amount, $mpId !== '' ? $mpId : null);
         }
 
         return [
             'payment_id'     => $mpId,
             'status'         => $mpStatus,
-            'status_detail'  => $mpRes['status_detail'] ?? null,
+            'status_detail'  => $mpDetail,
+            'status_message' => self::humanStatusMessage($mpStatus, $mpDetail),
             'amount'         => $amount,
             'payment_mode'   => $isFullPayment ? 'full' : 'deposit',
             'is_full_paid'   => $isFullPayment,
@@ -360,20 +405,91 @@ final class MercadoPagoService
         $installments = $v->int('installments', min: 1, max: 12) ?? 1;
         $issuerId = $v->string('issuer_id', max: 40);
         $payerEmail = $v->email('payer_email', required: true);
+        $deviceId = $v->string('device_id', max: 200);
         $v->validate();
 
         $amount = (float) $order['total_amount'];
         $feePct = $this->mp->marketplaceFeePct();
         $fee = $feePct > 0 ? round($amount * ($feePct / 100), 2) : 0.0;
 
+        [$firstName, $lastName] = self::splitFullName((string) ($order['client_name'] ?? ''));
+        $phoneInfo = self::formatMpPhone((string) ($order['client_phone'] ?? ''));
+        $payer = array_filter([
+            'email'      => $this->mp->resolvePayerEmail((string) $payerEmail),
+            'first_name' => $firstName,
+            'last_name'  => $lastName,
+        ], static fn (mixed $val): bool => $val !== '');
+        if (is_array($input['identification'] ?? null) && !empty($input['identification']['number'])) {
+            $payer['identification'] = [
+                'type'   => (string) ($input['identification']['type'] ?? 'RFC'),
+                'number' => (string) $input['identification']['number'],
+            ];
+        }
+
+        $mpItems = [];
+        foreach ($order['items'] ?? [] as $it) {
+            $mpItems[] = [
+                'id'          => 'prod-' . (string) ($it['product_id'] ?? $it['id'] ?? $orderId),
+                'title'       => mb_substr((string) ($it['product_name'] ?? 'Producto'), 0, 120),
+                'description' => mb_substr((string) ($it['product_name'] ?? 'Producto') . ' · ' . $creds['name'], 0, 200),
+                'category_id' => 'others',
+                'quantity'    => max(1, (int) ($it['quantity'] ?? 1)),
+                'unit_price'  => round((float) ($it['unit_price'] ?? $amount), 2),
+            ];
+        }
+        if ($mpItems === []) {
+            $mpItems[] = [
+                'id'          => 'ord-' . $orderId,
+                'title'       => 'Pedido ' . (string) $order['order_code'],
+                'description' => 'Compra de productos en ' . $creds['name'],
+                'category_id' => 'others',
+                'quantity'    => 1,
+                'unit_price'  => $amount,
+            ];
+        }
+
+        $additionalPayer = array_filter([
+            'first_name' => $firstName,
+            'last_name'  => $lastName,
+            'phone'      => $phoneInfo,
+        ], static fn (mixed $val): bool => $val !== '' && $val !== null);
+
+        $additionalInfo = [
+            'items' => $mpItems,
+            'payer' => $additionalPayer,
+        ];
+        if (($clientIp = self::detectClientIp()) !== null) {
+            $additionalInfo['ip_address'] = $clientIp;
+        }
+        $addr = is_array($order['delivery_address'] ?? null) ? $order['delivery_address'] : null;
+        if ($addr !== null) {
+            $additionalInfo['payer']['address'] = array_filter([
+                'zip_code'      => (string) ($addr['postal_code'] ?? ''),
+                'street_name'   => (string) ($addr['street'] ?? ''),
+                'street_number' => (string) ($addr['ext_number'] ?? ''),
+            ], static fn (string $val): bool => $val !== '');
+            $additionalInfo['shipments'] = [
+                'receiver_address' => array_filter([
+                    'zip_code'      => (string) ($addr['postal_code'] ?? ''),
+                    'street_name'   => (string) ($addr['street'] ?? ''),
+                    'street_number' => (string) ($addr['ext_number'] ?? ''),
+                    'apartment'     => (string) ($addr['int_number'] ?? ''),
+                    'city_name'     => (string) ($addr['city'] ?? ''),
+                    'state_name'    => (string) ($addr['state'] ?? ''),
+                ], static fn (string $val): bool => $val !== ''),
+            ];
+        }
+
         $payload = [
-            'transaction_amount' => $amount,
-            'token'              => $token,
-            'description'        => sprintf('Pedido %s · %s', $order['order_code'], $creds['name']),
-            'installments'       => $installments,
-            'payment_method_id'  => $paymentMethodId,
-            'external_reference' => "order:{$tenantId}:{$orderId}",
-            'payer'              => ['email' => $this->mp->resolvePayerEmail((string) $payerEmail)],
+            'transaction_amount'   => $amount,
+            'token'                => $token,
+            'description'          => sprintf('Pedido %s · %s', $order['order_code'], $creds['name']),
+            'statement_descriptor' => self::statementDescriptor((string) $creds['name']),
+            'installments'         => $installments,
+            'payment_method_id'    => $paymentMethodId,
+            'external_reference'   => "order:{$tenantId}:{$orderId}",
+            'payer'                => $payer,
+            'additional_info'      => $additionalInfo,
         ];
         if ($issuerId !== null) {
             $payload['issuer_id'] = $issuerId;
@@ -385,9 +501,16 @@ final class MercadoPagoService
             $payload['notification_url'] = $this->mp->webhookUrl();
         }
 
-        $mpRes = $this->mp->createPayment($payload, $creds['access_token'], "ord-{$tenantId}-{$orderId}-" . substr(sha1((string) $token), 0, 10));
+        $extraHeaders = $deviceId !== null && $deviceId !== '' ? ['X-meli-session-id: ' . $deviceId] : [];
+        $mpRes = $this->mp->createPayment(
+            $payload,
+            $creds['access_token'],
+            "ord-{$tenantId}-{$orderId}-" . substr(sha1((string) $token), 0, 10),
+            $extraHeaders,
+        );
         $mpId = (string) ($mpRes['id'] ?? '');
         $mpStatus = strtolower((string) ($mpRes['status'] ?? 'pending'));
+        $mpDetail = isset($mpRes['status_detail']) ? (string) $mpRes['status_detail'] : null;
 
         $this->payments->record([
             'tenant_id'       => $tenantId,
@@ -406,11 +529,12 @@ final class MercadoPagoService
         }
 
         return [
-            'payment_id'    => $mpId,
-            'status'        => $mpStatus,
-            'status_detail' => $mpRes['status_detail'] ?? null,
-            'amount'        => $amount,
-            'order'         => $this->orders->find($tenantId, $orderId),
+            'payment_id'     => $mpId,
+            'status'         => $mpStatus,
+            'status_detail'  => $mpDetail,
+            'status_message' => self::humanStatusMessage($mpStatus, $mpDetail),
+            'amount'         => $amount,
+            'order'          => $this->orders->find($tenantId, $orderId),
         ];
     }
 
@@ -600,5 +724,84 @@ final class MercadoPagoService
     private function jwtKey(): string
     {
         return hash('sha256', ($this->jwtSecret !== '' ? $this->jwtSecret : 'mistudio-oauth-state-secret') . '|mp-oauth');
+    }
+
+    /** @return array{0: string, 1: string} */
+    private static function splitFullName(string $fullName): array
+    {
+        $clean = trim((string) preg_replace('/\s+/', ' ', $fullName));
+        if ($clean === '') {
+            return ['', ''];
+        }
+        $parts = explode(' ', $clean, 2);
+
+        return [$parts[0], $parts[1] ?? $parts[0]];
+    }
+
+    /** @return array{area_code: string, number: string}|null */
+    private static function formatMpPhone(string $phone): ?array
+    {
+        $digits = preg_replace('/\D+/', '', $phone) ?? '';
+        if ($digits === '') {
+            return null;
+        }
+        if (strlen($digits) === 12 && str_starts_with($digits, '52')) {
+            return ['area_code' => '52', 'number' => substr($digits, 2)];
+        }
+        if (strlen($digits) === 10) {
+            return ['area_code' => '52', 'number' => $digits];
+        }
+
+        return ['area_code' => '52', 'number' => substr($digits, -10)];
+    }
+
+    private static function statementDescriptor(string $studioName): string
+    {
+        $ascii = iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $studioName);
+        $clean = strtoupper((string) preg_replace('/[^A-Za-z0-9 ]+/', '', $ascii !== false ? $ascii : $studioName));
+        $clean = trim((string) preg_replace('/\s+/', ' ', $clean));
+
+        return $clean !== '' ? substr($clean, 0, 16) : 'MISTUDIO';
+    }
+
+    private static function detectClientIp(): ?string
+    {
+        foreach (['HTTP_CF_CONNECTING_IP', 'HTTP_X_FORWARDED_FOR', 'REMOTE_ADDR'] as $key) {
+            $raw = trim((string) ($_SERVER[$key] ?? ''));
+            if ($raw === '') {
+                continue;
+            }
+            $ip = trim(explode(',', $raw)[0]);
+            if (filter_var($ip, FILTER_VALIDATE_IP) !== false) {
+                return $ip;
+            }
+        }
+
+        return null;
+    }
+
+    private static function humanStatusMessage(string $status, ?string $detail): string
+    {
+        if ($status === 'approved') {
+            return '¡Pago aprobado!';
+        }
+        if ($status === 'in_process' || $status === 'pending') {
+            return 'Tu pago está en validación por Mercado Pago. Te avisaremos en cuanto se acredite.';
+        }
+
+        return match ((string) $detail) {
+            'cc_rejected_high_risk'                 => 'Mercado Pago rechazó este pago por seguridad. Intenta con otra tarjeta (no uses la misma cuenta del negocio).',
+            'cc_rejected_insufficient_amount'       => 'Fondos insuficientes en la tarjeta. Intenta con otra tarjeta.',
+            'cc_rejected_bad_filled_security_code'  => 'Código de seguridad (CVV) incorrecto. Verifícalo e intenta de nuevo.',
+            'cc_rejected_bad_filled_date'           => 'Fecha de vencimiento incorrecta. Verifícala e intenta de nuevo.',
+            'cc_rejected_bad_filled_card_number'    => 'Número de tarjeta incorrecto. Verifícalo e intenta de nuevo.',
+            'cc_rejected_bad_filled_other'          => 'Revisa los datos de tu tarjeta e intenta de nuevo.',
+            'cc_rejected_call_for_authorize'        => 'Tu banco requiere autorización para este pago. Autorízalo en tu app bancaria o usa otra tarjeta.',
+            'cc_rejected_card_disabled'             => 'La tarjeta está desactivada para compras en línea. Actívala en tu app bancaria o usa otra.',
+            'cc_rejected_duplicated_payment'        => 'Ya se procesó un pago idéntico hace un momento.',
+            'cc_rejected_max_attempts'              => 'Alcanzaste el límite de intentos con esta tarjeta. Prueba con otra.',
+            'cc_rejected_blacklist'                 => 'No pudimos procesar esta tarjeta. Intenta con otro medio de pago.',
+            default                                 => 'El pago fue rechazado por tu banco o Mercado Pago. Intenta con otra tarjeta.',
+        };
     }
 }

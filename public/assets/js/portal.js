@@ -105,9 +105,10 @@ function portal() {
         _apptBrick: null,
         _orderBrick: null,
 
-        // Carrito de productos y pedidos (recoger en sucursal o pago en línea MP)
+        // Carrito de productos y pedidos (recoger en sucursal o entrega a domicilio, pago en línea MP)
         cart: [],
         cartModal: false,
+        cartStep: 'cart', // 'cart' | 'pay' | 'receipt'
         orderForm: {
             name: '',
             phone: '',
@@ -685,9 +686,17 @@ function portal() {
             this.persistCart();
         },
 
+        scrollCartTop() {
+            this.$nextTick(() => {
+                if (this.$refs.cartScroll) this.$refs.cartScroll.scrollTop = 0;
+            });
+        },
+
         openCart() {
             this.orderErrors = {};
             this.orderReceipt = null;
+            this.mpBrickError = null;
+            this.cartStep = 'cart';
             if (!this.orderForm.name) this.orderForm.name = this.client?.name || this.form.name || '';
             if (!this.orderForm.phone) this.orderForm.phone = this.client?.phone ? Fmt.phone(this.client.phone) : (this.form.phone || '');
             if (!this.orderForm.email) this.orderForm.email = this.client?.email || this.form.email || '';
@@ -700,10 +709,11 @@ function portal() {
             }
             this.cartModal = true;
             this.syncBodyScroll();
+            this.scrollCartTop();
         },
 
         closeCart() {
-            if (this.orderReceipt && this.orderReceipt.payment_status !== 'paid') {
+            if (this.cartStep === 'pay' && this.orderReceipt && this.orderReceipt.payment_status !== 'paid') {
                 if (!window.confirm('¿Salir antes de completar tu pago? Tu pedido quedará pendiente de pago.')) {
                     return;
                 }
@@ -713,7 +723,10 @@ function portal() {
                 this._orderBrick = null;
             }
             this.cartModal = false;
+            this.cartStep = 'cart';
+            this.orderReceipt = null;
             this.orderErrors = {};
+            this.mpBrickError = null;
             this.syncBodyScroll();
         },
 
@@ -774,9 +787,12 @@ function portal() {
 
                 const { data } = await Api.post('/api/public/orders', payload);
                 this.orderReceipt = data;
+                this.cartStep = 'pay';
+                this.mpBrickError = null;
                 this.cart = [];
                 this.persistCart();
                 this.orderForm.notes = '';
+                this.scrollCartTop();
                 // Refresca stock del catálogo inmediatamente
                 Api.get('/api/public/products').then((r) => { this.products = r.data || []; }).catch(() => {});
                 if (this.client) this.loadMyOrders();
@@ -2080,64 +2096,89 @@ function portal() {
                             const endpoint = kind === 'appointment'
                                 ? `/api/public/appointments/${refId}/pay`
                                 : `/api/public/orders/${refId}/pay`;
+                            const deviceId = (typeof window.MP_DEVICE_SESSION_ID === 'string' && window.MP_DEVICE_SESSION_ID.trim())
+                                ? window.MP_DEVICE_SESSION_ID.trim()
+                                : undefined;
                             const body = {
                                 token: cardFormData.token,
                                 payment_method_id: cardFormData.payment_method_id,
                                 issuer_id: cardFormData.issuer_id ? String(cardFormData.issuer_id) : undefined,
                                 installments: Number(cardFormData.installments || 1),
                                 payer_email: cardFormData.payer?.email || email || 'cliente@mistudio.com',
+                                identification: cardFormData.payer?.identification || undefined,
+                                device_id: deviceId,
                             };
                             if (kind === 'appointment') {
                                 body.payment_mode = this.apptPaymentMode;
                             }
+                            this.mpBrickError = null;
                             Api.post(endpoint, body).then(({ data }) => {
-                                resolve();
-                                if (kind === 'appointment' && data.appointment) {
-                                    if (data.status === 'rejected') {
-                                        this.mpBrickError = 'Pago rechazado por el banco. Verifica los datos o intenta con otra tarjeta.';
-                                        return;
-                                    }
+                                const mpStatus = String(data?.status || '').toLowerCase();
+                                if (mpStatus === 'rejected' || mpStatus === 'cancelled') {
+                                    const reason = data?.status_message || 'Pago rechazado por el banco o Mercado Pago. Intenta con otra tarjeta.';
+                                    this.mpBrickError = reason;
+                                    this.notify(reason);
+                                    if (kind === 'order') this.scrollCartTop();
+                                    else this.scrollBookingTop();
+                                    resolve();
+                                    return;
+                                }
+
+                                if (kind === 'appointment') {
                                     const isFull = Boolean(data.is_full_paid || this.apptPaymentMode === 'full');
-                                    this.receipt = {
-                                        ...this.receipt,
-                                        status: data.appointment.status,
-                                        status_label: data.appointment.status === 'confirmed' ? 'Confirmada' : this.receipt.status_label,
-                                        payment_status: data.appointment.payment_status,
-                                        deposit_amount: Number(data.amount || this.apptPayAmount),
-                                        requires_payment: data.appointment.payment_status !== 'paid',
-                                    };
-                                    this.apptOnlinePayExpanded = false;
+                                    const appt = data.appointment || {};
                                     if (this._apptBrick?.unmount) {
                                         try { this._apptBrick.unmount(); } catch (_) {}
                                         this._apptBrick = null;
                                     }
-                                    if (this.client) this.loadMyAppointments();
-                                    // Pago confirmado -> avanza automáticamente al paso final (Ficha de tu cita)
+                                    this.receipt = {
+                                        ...this.receipt,
+                                        status: appt.status || this.receipt.status,
+                                        status_label: appt.status === 'confirmed' ? 'Confirmada' : this.receipt.status_label,
+                                        payment_status: mpStatus === 'approved' ? 'paid' : (appt.payment_status || 'pending'),
+                                        deposit_amount: Number(data.amount || this.apptPayAmount),
+                                        requires_payment: mpStatus !== 'approved' && appt.payment_status !== 'paid',
+                                    };
+                                    this.apptOnlinePayExpanded = false;
                                     this.step = 6;
                                     this.scrollBookingTop();
+                                    resolve();
+                                    if (this.client) this.loadMyAppointments();
                                     this.notify(
-                                        data.status === 'approved'
+                                        mpStatus === 'approved'
                                             ? (isFull ? '¡Pago completo aprobado! Tu cita quedó confirmada y liquidada.' : '¡Anticipo aprobado! Tu cita quedó confirmada.')
-                                            : 'Pago en proceso de validación.'
+                                            : (data.status_message || 'Pago recibido y en validación.')
                                     );
-                                } else if (kind === 'order' && data.order) {
-                                    if (data.status === 'rejected') {
-                                        this.mpBrickError = 'Pago rechazado por el banco. Verifica los datos o intenta con otra tarjeta.';
-                                        return;
-                                    }
-                                    this.orderReceipt = {
-                                        ...this.orderReceipt,
-                                        payment_status: data.order.payment_status,
-                                    };
-                                    if (data.order.payment_status === 'paid' && this._orderBrick?.unmount) {
+                                } else if (kind === 'order') {
+                                    if (this._orderBrick?.unmount) {
                                         try { this._orderBrick.unmount(); } catch (_) {}
                                         this._orderBrick = null;
                                     }
+                                    const paid = mpStatus === 'approved' || data.order?.payment_status === 'paid';
+                                    this.orderReceipt = {
+                                        ...this.orderReceipt,
+                                        payment_status: paid ? 'paid' : (data.order?.payment_status || 'pending'),
+                                        mp_status: mpStatus,
+                                        mp_payment_id: data.payment_id || null,
+                                    };
+                                    this.cartStep = 'receipt';
+                                    this.scrollCartTop();
+                                    resolve();
                                     if (this.client) this.loadMyOrders();
-                                    this.notify(data.status === 'approved' ? '¡Pago aprobado! Tu pedido quedó confirmado.' : 'Pago en proceso de validación.');
+                                    this.notify(
+                                        paid
+                                            ? '¡Pago aprobado! Aquí tienes la ficha de tu pedido.'
+                                            : (data.status_message || 'Pago recibido y en validación.')
+                                    );
+                                } else {
+                                    resolve();
                                 }
                             }).catch((err) => {
-                                this.mpBrickError = err.message;
+                                const msg = err?.message || 'No se pudo procesar el pago. Intenta de nuevo.';
+                                this.mpBrickError = msg;
+                                this.notify(msg);
+                                if (kind === 'order') this.scrollCartTop();
+                                else this.scrollBookingTop();
                                 reject(err);
                             });
                         }),

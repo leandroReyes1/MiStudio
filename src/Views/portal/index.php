@@ -16,6 +16,7 @@
 <head>
     <?php include __DIR__ . '/../layouts/head.php'; ?>
     <script src="https://sdk.mercadopago.com/js/v2" defer></script>
+    <script src="https://www.mercadopago.com/v2/security.js" view="checkout" defer></script>
 </head>
 <body class="min-h-screen antialiased flex flex-col">
 
@@ -907,7 +908,10 @@
                             </button>
                         </div>
 
-                        <p x-show="mpBrickError" class="mb-3 rounded-xl bg-rose-50 p-2.5 text-xs font-semibold text-rose-700" x-text="mpBrickError"></p>
+                        <div x-show="mpBrickError" class="mb-3 rounded-2xl border border-rose-200 bg-rose-50 p-3 text-xs font-semibold text-rose-800 flex items-start gap-2">
+                            <svg class="h-4 w-4 shrink-0 mt-0.5 text-rose-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.008v.008H12v-.008Z"/></svg>
+                            <span x-text="mpBrickError"></span>
+                        </div>
                         <div x-show="mpBrickLoading" class="mb-2 flex items-center justify-center gap-2 rounded-xl bg-slate-50 py-8 text-xs font-medium text-slate-500">
                             <span class="h-4 w-4 animate-spin rounded-full border-2 border-brand/30 border-t-brand"></span>
                             <span>Cargando formulario seguro de Mercado Pago…</span>
@@ -1017,9 +1021,9 @@
     <!-- ============================================================ MODAL: Carrito de compras y Pedido -->
     <div x-show="cartModal" x-transition.opacity class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#121214]/65 p-0 sm:p-4 backdrop-blur-sm" @click.self="closeCart()" @keydown.escape.window="closeCart()">
         <div class="max-h-[92dvh] w-full sm:max-w-lg overflow-hidden rounded-t-3xl sm:rounded-3xl bg-white shadow-2xl flex flex-col">
-            <div class="overflow-y-auto px-3.5 py-5 sm:p-6">
+            <div x-ref="cartScroll" class="overflow-y-auto px-3.5 py-5 sm:p-6">
                 <!-- Vista A: Carrito + Entrega (Tienda o Domicilio) + Datos -->
-                <template x-if="!orderReceipt">
+                <template x-if="cartStep === 'cart'">
                     <div>
                         <div class="flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
                             <div>
@@ -1210,12 +1214,13 @@
                 </template>
 
                 <!-- Vista B (EXCLUSIVA DE PAGO): Solo pasarela Mercado Pago hasta confirmar el pago -->
-                <template x-if="orderReceipt && orderReceipt.payment_status !== 'paid'">
+                <template x-if="cartStep === 'pay' && orderReceipt">
                     <div>
                         <div class="flex items-start justify-between gap-3 border-b border-slate-100 pb-3.5">
                             <div>
-                                <h2 class="text-lg font-extrabold text-slate-900">Pago seguro en línea</h2>
-                                <p class="text-xs text-slate-500" x-text="orderReceipt.pickup_label + ' · Al aprobarse tu pago verás tu ficha.'"></p>
+                                <span class="inline-flex items-center rounded-full bg-soft px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-soft-contrast">Paso 2 de 2 · Pago</span>
+                                <h2 class="mt-1 text-lg font-extrabold text-slate-900">Pago seguro en línea</h2>
+                                <p class="text-xs text-slate-500" x-text="orderReceipt.pickup_label + ' · Al aprobarse tu pago verás la ficha de tu pedido.'"></p>
                             </div>
                             <button type="button" @click="closeCart()" class="rounded-lg p-1 text-slate-400 hover:bg-slate-100">
                                 <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
@@ -1227,7 +1232,10 @@
                                 <p class="text-sm font-extrabold text-slate-900">Ingresa los datos de tu tarjeta</p>
                                 <span class="text-lg font-extrabold text-brand-ink" x-text="Fmt.money(orderReceipt.total_amount)"></span>
                             </div>
-                            <p x-show="mpBrickError" class="mb-2 rounded-xl bg-rose-50 p-2 text-xs font-semibold text-rose-700" x-text="mpBrickError"></p>
+                            <div x-show="mpBrickError" class="mb-3 rounded-2xl border border-rose-200 bg-rose-50 p-3 text-xs font-semibold text-rose-800 flex items-start gap-2">
+                                <svg class="h-4 w-4 shrink-0 mt-0.5 text-rose-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.008v.008H12v-.008Z"/></svg>
+                                <span x-text="mpBrickError"></span>
+                            </div>
                             <div x-show="mpBrickLoading" class="mb-2 flex items-center justify-center gap-2 rounded-xl bg-slate-50 py-6 text-xs font-medium text-slate-500">
                                 <span class="h-4 w-4 animate-spin rounded-full border-2 border-brand/30 border-t-brand"></span>
                                 <span>Cargando formulario seguro de Mercado Pago…</span>
@@ -1237,13 +1245,16 @@
                     </div>
                 </template>
 
-                <!-- Vista C (FINAL): Ficha del pedido solo tras aprobar el pago -->
-                <template x-if="orderReceipt && orderReceipt.payment_status === 'paid'">
+                <!-- Vista C (FINAL): Ficha del pedido tras confirmar o registrar el pago -->
+                <template x-if="cartStep === 'receipt' && orderReceipt">
                     <div class="text-center">
-                        <div class="mx-auto grid h-14 w-14 place-items-center rounded-full bg-emerald-100 text-emerald-700">
-                            <svg class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7"/></svg>
+                        <div class="mx-auto grid h-14 w-14 place-items-center rounded-full"
+                             :class="orderReceipt.payment_status === 'paid' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'">
+                            <svg x-show="orderReceipt.payment_status === 'paid'" class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7"/></svg>
+                            <svg x-show="orderReceipt.payment_status !== 'paid'" class="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6l4 2m6-2a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z"/></svg>
                         </div>
-                        <h2 class="mt-3 text-2xl font-extrabold text-slate-900">¡Pedido pagado y confirmado!</h2>
+                        <h2 class="mt-3 text-2xl font-extrabold text-slate-900"
+                            x-text="orderReceipt.payment_status === 'paid' ? '¡Pedido pagado y confirmado!' : '¡Pedido registrado · Pago en validación!'"></h2>
                         <p class="mt-1 text-sm text-slate-500">
                             <span x-show="orderReceipt.pickup_method === 'home_delivery'">Prepararemos tu envío a la dirección indicada, <strong class="text-slate-800" x-text="orderReceipt.client.name"></strong>.</span>
                             <span x-show="orderReceipt.pickup_method !== 'home_delivery'">Presenta este folio en sucursal para recoger tus productos, <strong class="text-slate-800" x-text="orderReceipt.client.name"></strong>.</span>
@@ -1269,10 +1280,11 @@
                             <div class="mt-3 flex items-center justify-between border-t border-black/5 pt-3">
                                 <div>
                                     <p class="text-xs font-semibold text-slate-500" x-text="orderReceipt.pickup_label"></p>
-                                    <span class="badge mt-1 bg-emerald-100 text-emerald-800">Pagado en línea ✓</span>
+                                    <span x-show="orderReceipt.payment_status === 'paid'" class="badge mt-1 bg-emerald-100 text-emerald-800">Pagado en línea ✓</span>
+                                    <span x-show="orderReceipt.payment_status !== 'paid'" class="badge mt-1 bg-amber-100 text-amber-800">Pago en validación</span>
                                 </div>
                                 <div class="text-right">
-                                    <p class="text-xs text-slate-500">Total pagado</p>
+                                    <p class="text-xs text-slate-500" x-text="orderReceipt.payment_status === 'paid' ? 'Total pagado' : 'Total'"></p>
                                     <p class="text-lg font-extrabold text-slate-900" x-text="Fmt.money(orderReceipt.total_amount)"></p>
                                 </div>
                             </div>

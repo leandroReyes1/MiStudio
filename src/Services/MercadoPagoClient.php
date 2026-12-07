@@ -200,11 +200,12 @@ final class MercadoPagoClient
      * Crea un pago (/v1/payments) — usado para SPEI de suscripción o cobros OAuth de cada estética.
      *
      * @param array<string, mixed> $payload
+     * @param list<string>         $extraHeaders
      * @return array<string, mixed>
      */
-    public function createPayment(array $payload, ?string $accessToken = null, ?string $idempotencyKey = null): array
+    public function createPayment(array $payload, ?string $accessToken = null, ?string $idempotencyKey = null, array $extraHeaders = []): array
     {
-        return $this->request('POST', '/v1/payments', $payload, $accessToken ?: $this->platformToken(), $idempotencyKey);
+        return $this->request('POST', '/v1/payments', $payload, $accessToken ?: $this->platformToken(), $idempotencyKey, $extraHeaders);
     }
 
     /** @return array<string, mixed> */
@@ -256,9 +257,10 @@ final class MercadoPagoClient
 
     /**
      * @param array<string, mixed>|null $payload
+     * @param list<string>              $extraHeaders
      * @return array<string, mixed>
      */
-    private function request(string $method, string $path, ?array $payload, ?string $token, ?string $idempotencyKey = null): array
+    private function request(string $method, string $path, ?array $payload, ?string $token, ?string $idempotencyKey = null, array $extraHeaders = []): array
     {
         $ch = curl_init(self::API_BASE . $path);
         if ($ch === false) {
@@ -274,6 +276,11 @@ final class MercadoPagoClient
         }
         if ($idempotencyKey !== null && $idempotencyKey !== '') {
             $headers[] = 'X-Idempotency-Key: ' . $idempotencyKey;
+        }
+        foreach ($extraHeaders as $h) {
+            if ($h !== '') {
+                $headers[] = $h;
+            }
         }
 
         $opts = [

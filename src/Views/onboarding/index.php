@@ -14,6 +14,7 @@
 <head>
     <?php include __DIR__ . '/../layouts/head.php'; ?>
     <script src="https://sdk.mercadopago.com/js/v2" defer></script>
+    <script src="https://www.mercadopago.com/v2/security.js" view="checkout" defer></script>
     <style>
         .hero-canvas {
             background:
