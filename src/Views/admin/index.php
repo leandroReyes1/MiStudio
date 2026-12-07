@@ -1710,9 +1710,14 @@
     </div>
 
     <!-- ================================================================ MODALES -->
-    <div x-show="modal" x-transition.opacity class="fixed inset-0 z-50 flex items-end justify-center bg-[#121214]/65 backdrop-blur-sm sm:items-center sm:p-4" @keydown.escape.window="closeModal()">
-        <div class="max-h-[92vh] w-full overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:rounded-3xl flex flex-col"
-             :class="modal === 'public_qr' ? 'sm:max-w-sm' : (modal === 'calendar_export' ? 'sm:max-w-md' : ((['schedule', 'client', 'welcome'].includes(modal) || (modal === 'staff' && !staffForm.use_business_schedule)) ? 'sm:max-w-2xl' : 'sm:max-w-lg'))"
+    <div x-show="modal" x-transition.opacity class="fixed z-50 flex items-end justify-center bg-[#121214]/65 backdrop-blur-sm sm:inset-0 sm:items-center sm:p-4"
+         :class="modal === 'chat' ? 'chat-sheet-viewport' : 'inset-0'"
+         @keydown.escape.window="closeModal()">
+        <div class="w-full overflow-hidden bg-white shadow-2xl flex flex-col"
+             :class="[
+                modal === 'chat' ? 'h-full max-h-full rounded-none sm:h-auto sm:max-h-[92vh] sm:rounded-3xl' : 'max-h-[92vh] rounded-t-3xl sm:rounded-3xl',
+                modal === 'public_qr' ? 'sm:max-w-sm' : (modal === 'calendar_export' ? 'sm:max-w-md' : ((['schedule', 'client', 'welcome'].includes(modal) || (modal === 'staff' && !staffForm.use_business_schedule)) ? 'sm:max-w-2xl' : 'sm:max-w-lg'))
+             ]"
              @click.outside="closeModal()">
             <div x-show="modal !== 'chat' && modal !== 'calendar_export' && modal !== 'public_qr'" class="flex-1 overflow-y-auto">
 
@@ -2847,7 +2852,7 @@
 
             <!-- ---------------------------------------------------- Chat directo con cliente -->
             <template x-if="modal === 'chat' && chat.client">
-                <div class="flex h-[82vh] max-h-[640px] flex-col">
+                <div class="flex h-full sm:h-[82vh] sm:max-h-[640px] flex-col">
                     <!-- Header fijo -->
                     <div class="flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
                         <div class="flex min-w-0 items-center gap-3">
@@ -2908,8 +2913,11 @@
                     </div>
 
                     <!-- Barra de envío fija -->
-                    <form class="flex shrink-0 items-center gap-2 border-t border-slate-100 bg-white px-4 py-3" @submit.prevent="sendAdminChat()">
+                    <form class="flex shrink-0 items-center gap-2 border-t border-slate-100 bg-white px-4 py-3"
+                          style="padding-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));"
+                          @submit.prevent="sendAdminChat()">
                         <input type="text" class="input flex-1 py-2.5" x-model="chat.draft" maxlength="1500"
+                               @focus="setTimeout(() => scrollAdminChatToBottom(), 180)"
                                placeholder="Escribe un mensaje…" autocomplete="off" :disabled="chat.sending">
                         <button type="submit" class="btn-primary h-10 shrink-0 px-4" :disabled="chat.sending || !chat.draft.trim()" aria-label="Enviar mensaje">
                             <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 12 3.269 3.125A59.769 59.769 0 0 1 21.485 12 59.768 59.768 0 0 1 3.27 20.875L5.999 12Zm0 0h7.5"/></svg>

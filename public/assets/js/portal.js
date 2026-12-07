@@ -66,6 +66,9 @@ function portal() {
         myOrdersLoading: false,
         myStudios: [],
         _orderStatusMap: null,
+        switchingStudio: false,
+        switchingStudioName: '',
+        switchProgress: 0,
         authModal: false,
         authTab: 'login', // 'login' | 'register' | 'google_phone' | 'forgot' | 'reset'
         authSaving: false,
@@ -142,39 +145,17 @@ function portal() {
 
         async init() {
             this.initPwa();
+            window.addEventListener('mistudio-viewport-resize', () => {
+                if (this.chatModal) this.scrollChatToBottom();
+            });
+            window.addEventListener('popstate', (ev) => {
+                const slug = ev.state?.tenantSlug;
+                if (slug && slug !== window.APP?.tenantSlug) {
+                    this.switchStudio({ slug, name: slug }, { pushHistory: false });
+                }
+            });
             try {
-                const [config, services, staff, gallery, me] = await Promise.all([
-                    Api.get('/api/public/config'),
-                    Api.get('/api/public/services'),
-                    Api.get('/api/public/staff'),
-                    Api.get('/api/public/gallery'),
-                    Api.get('/api/public/me').catch(() => ({ data: { client: null } })),
-                ]);
-                this.config = config.data;
-                this.chatRetentionDays = Number(config.data?.chat_retention_days || 7);
-                this.categories = services.data;
-                this.staff = staff.data;
-                this.gallery = gallery.data || [];
-                this.setClient(me.data?.client || null);
-
-                // Carga productos y promociones solo si el negocio los habilitó en Configuración.
-                const extras = [];
-                if (this.config.enable_products) {
-                    extras.push(Api.get('/api/public/products').then((r) => {
-                        this.products = r.data || [];
-                        this.loadCart();
-                    }).catch(() => {}));
-                }
-                if (this.config.enable_promotions) {
-                    extras.push(Api.get('/api/public/promotions').then((r) => { this.promotions = r.data || []; }).catch(() => {}));
-                }
-                if (extras.length) await Promise.all(extras);
-
-                document.title = `Reserva tu cita · ${this.config.name}`;
-                this.buildDays();
-                this.startCarouselAutoplay();
-                this.startNotificationPolling();
-                this.initCallManager();
+                await this.loadStudioData();
                 this.initScrollSpy();
             } catch (error) {
                 this.fatalError = error.message;
@@ -183,11 +164,118 @@ function portal() {
             }
         },
 
+        async loadStudioData() {
+            const [config, services, staff, gallery, me] = await Promise.all([
+                Api.get('/api/public/config'),
+                Api.get('/api/public/services'),
+                Api.get('/api/public/staff'),
+                Api.get('/api/public/gallery'),
+                Api.get('/api/public/me').catch(() => ({ data: { client: null } })),
+            ]);
+            this.config = config.data;
+            this.chatRetentionDays = Number(config.data?.chat_retention_days || 7);
+            this.categories = services.data;
+            this.staff = staff.data;
+            this.gallery = gallery.data || [];
+            this.products = [];
+            this.promotions = [];
+            this.setClient(me.data?.client || null);
+
+            // Carga productos y promociones solo si el negocio los habilitó en Configuración.
+            const extras = [];
+            if (this.config.enable_products) {
+                extras.push(Api.get('/api/public/products').then((r) => {
+                    this.products = r.data || [];
+                    this.loadCart();
+                }).catch(() => {}));
+            }
+            if (this.config.enable_promotions) {
+                extras.push(Api.get('/api/public/promotions').then((r) => { this.promotions = r.data || []; }).catch(() => {}));
+            }
+            if (extras.length) await Promise.all(extras);
+
+            document.title = `Reserva tu cita · ${this.config.name}`;
+            this.buildDays();
+            this.startCarouselAutoplay();
+            this.startNotificationPolling();
+            this.initCallManager();
+        },
+
+        async switchStudio(s, { pushHistory = true } = {}) {
+            if (!s || !s.slug) return;
+            if (s.is_current || s.slug === window.APP?.tenantSlug) {
+                this.mobileMenuOpen = false;
+                this.profileModal = false;
+                return;
+            }
+
+            this.mobileMenuOpen = false;
+            this.profileModal = false;
+            this.chatModal = false;
+            this.cartModal = false;
+            this.notifModal = false;
+            this.authModal = false;
+            this.switchingStudioName = s.name || s.slug;
+            this.switchProgress = 16;
+            this.switchingStudio = true;
+            this.syncBodyScroll();
+
+            let tickTimer = null;
+            try {
+                // Relleno progresivo suave del logo de MiStudio mientras carga el estudio destino
+                tickTimer = setInterval(() => {
+                    if (this.switchProgress < 84) {
+                        this.switchProgress = Math.min(84, this.switchProgress + 11);
+                    }
+                }, 140);
+
+                this.stopChatPoll();
+                if (this._pollTimer) { clearInterval(this._pollTimer); this._pollTimer = null; }
+                if (this._callMgr?.destroy) { try { this._callMgr.destroy(); } catch (_) {} this._callMgr = null; }
+
+                if (window.APP) window.APP.tenantSlug = s.slug;
+                if (pushHistory && window.history?.pushState) {
+                    const base = (window.APP?.basePath || '').replace(/\/+$/, '');
+                    window.history.pushState({ tenantSlug: s.slug }, '', `${base}/${s.slug}`);
+                }
+
+                // Limpia estado del estudio anterior antes de cargar el nuevo
+                this.fatalError = null;
+                this.activeCategory = 'ALL';
+                this.bookingCategory = null;
+                this.step = 1;
+                this.activeSection = 'inicio';
+                this.selection = { service: null, staff: null, staffChosen: false, date: null, slot: null };
+                this.slots = [];
+                this.receipt = null;
+                this.chatMessages = [];
+                this.chatUnread = 0;
+                this._lastChatUnread = null;
+                this._orderStatusMap = null;
+                this.notifications = [];
+                this.unreadNotifications = 0;
+                this.myAppointments = [];
+                this.myOrders = [];
+                this.cart = [];
+
+                await this.loadStudioData();
+                this.switchProgress = 100;
+                window.scrollTo({ top: 0, behavior: 'instant' });
+                await new Promise((r) => setTimeout(r, 320));
+            } catch (error) {
+                this.notify(error?.message || 'No se pudo cambiar de estudio.', 'error');
+            } finally {
+                if (tickTimer) clearInterval(tickTimer);
+                this.switchingStudio = false;
+                this.syncBodyScroll();
+            }
+        },
+
         syncBodyScroll() {
             const locked = Boolean(
                 this.cartModal || this.notifModal || this.chatModal ||
                 this.installGuideModal || this.authModal || this.profileModal ||
-                this.mobileMenuOpen || this.activePhoto || this.legalModal
+                this.mobileMenuOpen || this.activePhoto || this.legalModal || this.switchingStudio
             );
             document.documentElement.classList.toggle('modal-scroll-lock', locked);
             document.body.classList.toggle('modal-scroll-lock', locked);
@@ -343,6 +431,8 @@ function portal() {
         },
 
         get googleMapEmbedUrl() {
+            if (this.config.maps_embed_url) return this.config.maps_embed_url;
+
             const url = (this.config.maps_url || '').trim();
             const address = (this.config.address || '').trim();
 
@@ -350,16 +440,20 @@ function portal() {
                 if (/google\.[^/]+\/maps\/embed/i.test(url)) return url;
                 const dMatch = url.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/);
                 if (dMatch) {
-                    return `https://maps.google.com/maps?q=${dMatch[1]},${dMatch[2]}&z=16&hl=es&output=embed`;
+                    return `https://maps.google.com/maps?q=loc:${dMatch[1]},${dMatch[2]}&ll=${dMatch[1]},${dMatch[2]}&z=17&hl=es&output=embed`;
+                }
+                const qMatch = url.match(/[?&](?:q|ll|destination)=(?:loc:)?(-?\d+\.\d+)(?:%2C|,)(-?\d+\.\d+)/i);
+                if (qMatch) {
+                    return `https://maps.google.com/maps?q=loc:${qMatch[1]},${qMatch[2]}&ll=${qMatch[1]},${qMatch[2]}&z=17&hl=es&output=embed`;
                 }
                 const atMatch = url.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
                 if (atMatch) {
-                    return `https://maps.google.com/maps?q=${atMatch[1]},${atMatch[2]}&z=16&hl=es&output=embed`;
+                    return `https://maps.google.com/maps?q=loc:${atMatch[1]},${atMatch[2]}&ll=${atMatch[1]},${atMatch[2]}&z=17&hl=es&output=embed`;
                 }
             }
 
             if (address) {
-                return `https://maps.google.com/maps?q=${encodeURIComponent(address)}&z=16&hl=es&output=embed`;
+                return `https://maps.google.com/maps?q=${encodeURIComponent(address)}&z=17&hl=es&output=embed`;
             }
 
             return null;

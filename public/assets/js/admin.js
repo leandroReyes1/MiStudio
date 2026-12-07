@@ -208,6 +208,9 @@ function admin() {
         async init() {
             this.readHash();
             window.addEventListener('hashchange', () => { this.readHash(); this.loadSection(); });
+            window.addEventListener('mistudio-viewport-resize', () => {
+                if (this.modal === 'chat') this.scrollAdminChatToBottom();
+            });
 
             this.searchClientsDebounced = debounce(() => { this.clients.page = 1; this.loadClients(); }, 300);
             this.suggestClientsDebounced = debounce((q) => this.suggestClients(q), 300);

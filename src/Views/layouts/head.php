@@ -53,6 +53,24 @@
         try { saved = localStorage.getItem(key); } catch (e) {}
         if (saved === 'dark') document.documentElement.classList.add('dark');
     })();
+    (function () {
+        var root = document.documentElement;
+        var syncViewport = function () {
+            var vv = window.visualViewport;
+            var h = vv ? Math.round(vv.height) : window.innerHeight;
+            var t = vv ? Math.max(0, Math.round(vv.offsetTop)) : 0;
+            root.style.setProperty('--vvh', h + 'px');
+            root.style.setProperty('--vvt', t + 'px');
+            window.dispatchEvent(new CustomEvent('mistudio-viewport-resize', { detail: { height: h, top: t } }));
+        };
+        syncViewport();
+        if (window.visualViewport) {
+            window.visualViewport.addEventListener('resize', syncViewport);
+            window.visualViewport.addEventListener('scroll', syncViewport);
+        }
+        window.addEventListener('resize', syncViewport);
+        window.addEventListener('orientationchange', function () { setTimeout(syncViewport, 120); });
+    })();
 </script>
 <script src="https://cdn.tailwindcss.com?plugins=forms"></script>
 <script>
@@ -133,6 +151,22 @@
     [x-cloak] { display: none !important; }
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { scrollbar-width: none; }
+    @media (max-width: 639px) {
+        .chat-sheet-viewport {
+            top: var(--vvt, 0px) !important;
+            left: 0 !important;
+            right: 0 !important;
+            bottom: auto !important;
+            height: var(--vvh, 100dvh) !important;
+        }
+    }
+    @keyframes mistudioLogoShimmer {
+        0% { transform: translateX(-120%) skewX(-18deg); }
+        100% { transform: translateX(220%) skewX(-18deg); }
+    }
+    .mistudio-logo-shimmer {
+        animation: mistudioLogoShimmer 1.35s ease-in-out infinite;
+    }
 
     /* ================================================================ Modo Claro (Base Editorial) */
     html, body { overflow-x: clip; max-width: 100%; }

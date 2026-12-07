@@ -177,13 +177,18 @@
                              class="mt-5 sm:mt-6 flex flex-col sm:flex-row sm:items-stretch gap-4 sm:gap-5 border-t border-slate-100 pt-4 sm:pt-5">
                             <div x-show="googleMapEmbedUrl" class="relative h-44 sm:h-auto sm:min-h-[11.5rem] w-full sm:w-80 shrink-0 self-stretch overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 shadow-xs">
                                 <iframe :src="googleMapEmbedUrl"
-                                        class="absolute inset-0 h-full w-full border-0"
+                                        class="pointer-events-none select-none absolute inset-0 h-full w-full border-0"
                                         loading="lazy"
+                                        tabindex="-1"
                                         referrerpolicy="no-referrer-when-downgrade"
-                                        allowfullscreen
                                         title="Ubicación en Google Maps"></iframe>
                                 <a :href="googleMapDirectionsUrl" target="_blank" rel="noopener"
-                                   class="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-bold text-slate-900 shadow-md ring-1 ring-black/10 hover:bg-brand hover:text-brand-contrast transition">
+                                   aria-label="Abrir ubicación exacta en Google Maps"
+                                   class="absolute inset-0 z-10 block">
+                                    <span class="sr-only">Abrir ubicación exacta en Google Maps</span>
+                                </a>
+                                <a :href="googleMapDirectionsUrl" target="_blank" rel="noopener"
+                                   class="pointer-events-auto absolute bottom-2 right-2 z-20 inline-flex items-center gap-1 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-bold text-slate-900 shadow-md ring-1 ring-black/10 hover:bg-brand hover:text-brand-contrast transition">
                                     <span>Cómo llegar</span>
                                     <svg class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
                                 </a>
@@ -1440,7 +1445,7 @@
                     <div class="no-scrollbar flex items-center gap-2 overflow-x-auto pb-0.5">
                         <template x-for="s in myStudios" :key="s.tenant_id">
                             <a :href="studioHref(s)"
-                               @click="if (s.is_current) $event.preventDefault()"
+                               @click.prevent="switchStudio(s)"
                                class="inline-flex shrink-0 items-center gap-2 rounded-xl px-2.5 py-1.5 text-xs transition"
                                :class="s.is_current ? 'bg-soft text-soft-contrast ring-1 ring-brand/50 font-bold cursor-default' : 'bg-slate-100 text-slate-700 hover:bg-soft/70 hover:text-soft-contrast font-semibold'">
                                 <span class="grid h-6 w-6 shrink-0 place-items-center overflow-hidden rounded-lg bg-white ring-1 ring-black/5">
@@ -1805,10 +1810,11 @@
 
     <!-- ============================================================ MODAL: Chat directo con el estudio -->
     <div x-show="chatModal" x-transition.opacity
-         class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#121214]/65 p-0 sm:p-4 backdrop-blur-sm"
+         class="fixed z-50 flex items-end sm:inset-0 sm:items-center justify-center bg-[#121214]/65 p-0 sm:p-4 backdrop-blur-sm"
+         :class="client ? 'chat-sheet-viewport' : 'inset-0'"
          @click.self="closeChat()" @keydown.escape.window="closeChat()">
-        <div class="w-full sm:max-w-lg overflow-hidden rounded-t-3xl sm:rounded-3xl bg-white shadow-2xl flex flex-col"
-             :class="client ? 'h-[82vh] max-h-[640px]' : 'max-h-[88vh]'">
+        <div class="w-full sm:max-w-lg overflow-hidden bg-white shadow-2xl flex flex-col"
+             :class="client ? 'h-full rounded-none sm:h-[640px] sm:max-h-[85vh] sm:rounded-3xl' : 'max-h-[88vh] rounded-t-3xl sm:rounded-3xl'">
             <!-- Cabecera fija -->
             <div class="flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
                 <div class="flex min-w-0 items-center gap-3">
@@ -1889,6 +1895,7 @@
                           style="padding-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));"
                           @submit.prevent="sendChat()">
                         <input type="text" class="input flex-1 py-2.5" x-model="chatDraft" maxlength="1500"
+                               @focus="setTimeout(() => scrollChatToBottom(), 180)"
                                placeholder="Escribe tu mensaje al estudio…" autocomplete="off" :disabled="chatSending">
                         <button type="submit" class="btn-primary h-10 shrink-0 px-4" :disabled="chatSending || !chatDraft.trim()" aria-label="Enviar mensaje">
                             <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 12 3.269 3.125A59.769 59.769 0 0 1 21.485 12 59.768 59.768 0 0 1 3.27 20.875L5.999 12Zm0 0h7.5"/></svg>
@@ -2093,7 +2100,7 @@
                     <div class="space-y-1.5">
                         <template x-for="s in myStudios" :key="'mob-' + s.tenant_id">
                             <a :href="studioHref(s)"
-                               @click="if (s.is_current) { $event.preventDefault(); mobileMenuOpen = false; }"
+                               @click.prevent="switchStudio(s)"
                                class="flex items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5 text-sm transition"
                                :class="s.is_current ? 'bg-soft/80 text-soft-contrast ring-1 ring-brand/40 font-bold' : 'bg-slate-50 text-slate-800 hover:bg-soft/60 font-semibold'">
                                 <span class="flex min-w-0 items-center gap-3">
@@ -2299,6 +2306,38 @@
                     Ahora no
                 </button>
             </div>
+        </div>
+    </div>
+
+    <!-- ============================================================ Pantalla de carga al cambiar entre estudios dentro de la app -->
+    <div x-show="switchingStudio" x-cloak
+         x-transition:enter="transition ease-out duration-200"
+         x-transition:enter-start="opacity-0"
+         x-transition:enter-end="opacity-100"
+         x-transition:leave="transition ease-in duration-200"
+         x-transition:leave-start="opacity-100"
+         x-transition:leave-end="opacity-0"
+         class="fixed inset-0 z-[95] flex flex-col items-center justify-center bg-[#121214]/95 px-6 text-center backdrop-blur-xl">
+        <div class="relative h-28 w-28 overflow-hidden rounded-[28px] bg-[#1C1C20] shadow-2xl ring-1 ring-[#C5A880]/40">
+            <!-- Silueta base apagada -->
+            <img src="<?= $e($basePath) ?>/assets/brand/app-icon-192.png" alt="MiStudio"
+                 class="h-full w-full object-cover opacity-20 grayscale">
+            <!-- Logo MiStudio rellenándose de abajo hacia arriba -->
+            <div class="absolute inset-0 overflow-hidden transition-[clip-path] duration-300 ease-out"
+                 :style="'clip-path: inset(' + Math.max(0, 100 - switchProgress) + '% 0 0 0)'">
+                <img src="<?= $e($basePath) ?>/assets/brand/app-icon-192.png" alt="MiStudio"
+                     class="h-full w-full object-cover">
+                <div class="mistudio-logo-shimmer pointer-events-none absolute inset-y-0 w-1/2 bg-gradient-to-r from-transparent via-white/30 to-transparent"></div>
+            </div>
+        </div>
+
+        <p class="mt-6 text-base font-extrabold tracking-tight text-[#FAF8F5]">Cargando estudio…</p>
+        <p class="mt-1.5 inline-flex items-center gap-1.5 rounded-full border border-[#C5A880]/30 bg-[#C5A880]/10 px-3.5 py-1 text-xs font-semibold text-[#E8D5B7]"
+           x-text="switchingStudioName"></p>
+
+        <div class="mt-5 h-1.5 w-44 overflow-hidden rounded-full bg-white/10">
+            <div class="h-full rounded-full bg-[#C5A880] transition-all duration-300 ease-out"
+                 :style="'width: ' + switchProgress + '%'"></div>
         </div>
     </div>
 

@@ -54,6 +54,10 @@ final class TenantSettingsService
             'staff_label'        => $tenant['staff_label'],
             'address'            => $tenant['address'],
             'maps_url'           => $tenant['maps_url'],
+            'maps_embed_url'     => self::resolveMapEmbedUrl(
+                isset($tenant['maps_url']) ? (string) $tenant['maps_url'] : null,
+                isset($tenant['address']) ? (string) $tenant['address'] : null,
+            ),
             'primary_color'      => $tenant['primary_color'],
             'secondary_color'    => $tenant['secondary_color'],
             'theme_mode'         => ($tenant['theme_mode'] ?? 'light') === 'dark' ? 'dark' : 'light',
@@ -334,5 +338,109 @@ final class TenantSettingsService
         }
 
         return $value;
+    }
+
+    /**
+     * Resuelve enlaces cortos de Google Maps (maps.app.goo.gl / goo.gl/maps) con caché en disco
+     * para extraer las coordenadas exactas del pin (!3dLAT!4dLNG) y devolver un embed centrado.
+     */
+    private static function resolveMapEmbedUrl(?string $mapsUrl, ?string $address): ?string
+    {
+        $url = trim((string) $mapsUrl);
+        $addr = trim((string) $address);
+
+        if ($url !== '') {
+            if (preg_match('#google\.[^/]+/maps/embed#i', $url) === 1) {
+                return $url;
+            }
+
+            $coords = self::extractMapCoords($url);
+            if ($coords === null && preg_match('#^https?://(?:maps\.app\.goo\.gl|goo\.gl/maps|g\.co/kgs)/#i', $url) === 1) {
+                $expanded = self::expandShortMapUrl($url);
+                if ($expanded !== null) {
+                    $coords = self::extractMapCoords($expanded);
+                    if ($coords === null && preg_match('#/place/([^/?@]+)#i', $expanded, $pm) === 1) {
+                        $placeQuery = urldecode(str_replace('+', ' ', $pm[1]));
+                        if ($placeQuery !== '') {
+                            return 'https://maps.google.com/maps?q=' . rawurlencode($placeQuery) . '&z=17&hl=es&output=embed';
+                        }
+                    }
+                }
+            }
+
+            if ($coords !== null) {
+                [$lat, $lng] = $coords;
+
+                return "https://maps.google.com/maps?q=loc:{$lat},{$lng}&ll={$lat},{$lng}&z=17&hl=es&output=embed";
+            }
+        }
+
+        if ($addr !== '') {
+            return 'https://maps.google.com/maps?q=' . rawurlencode($addr) . '&z=17&hl=es&output=embed';
+        }
+
+        return null;
+    }
+
+    /** @return array{0: string, 1: string}|null */
+    private static function extractMapCoords(string $text): ?array
+    {
+        // Prioridad 1: pin exacto de Google Maps (!3dLAT!4dLNG)
+        if (preg_match('/!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/', $text, $m) === 1) {
+            return [$m[1], $m[2]];
+        }
+        // Prioridad 2: query explícita (?q=LAT,LNG / ?ll=LAT,LNG / destination=LAT,LNG)
+        if (preg_match('/[?&](?:q|ll|destination)=(?:loc:)?(-?\d{1,2}\.\d+)(?:%2C|,)(-?\d{1,3}\.\d+)/i', $text, $m) === 1) {
+            return [$m[1], $m[2]];
+        }
+        // Prioridad 3: coordenadas de vista (@LAT,LNG)
+        if (preg_match('/@(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/', $text, $m) === 1) {
+            return [$m[1], $m[2]];
+        }
+
+        return null;
+    }
+
+    private static function expandShortMapUrl(string $shortUrl): ?string
+    {
+        $cacheDir = dirname(__DIR__, 2) . '/var/cache/maps';
+        $cacheFile = $cacheDir . '/' . sha1($shortUrl) . '.txt';
+        if (is_file($cacheFile) && (time() - (int) @filemtime($cacheFile)) < 2592000) {
+            $cached = trim((string) @file_get_contents($cacheFile));
+
+            return $cached !== '' ? $cached : null;
+        }
+
+        if (!function_exists('curl_init')) {
+            return null;
+        }
+
+        $ch = curl_init($shortUrl);
+        if ($ch === false) {
+            return null;
+        }
+        curl_setopt_array($ch, [
+            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_MAXREDIRS      => 6,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_NOBODY         => true,
+            CURLOPT_CONNECTTIMEOUT => 2,
+            CURLOPT_TIMEOUT        => 3,
+            CURLOPT_USERAGENT      => 'Mozilla/5.0 (compatible; MiStudioBot/1.0)',
+        ]);
+        @curl_exec($ch);
+        $finalUrl = (string) curl_getinfo($ch, CURLINFO_EFFECTIVE_URL);
+        curl_close($ch);
+
+        if ($finalUrl !== '' && $finalUrl !== $shortUrl) {
+            if (!is_dir($cacheDir)) {
+                @mkdir($cacheDir, 0775, true);
+            }
+            @file_put_contents($cacheFile, $finalUrl);
+
+            return $finalUrl;
+        }
+
+        return null;
     }
 }
