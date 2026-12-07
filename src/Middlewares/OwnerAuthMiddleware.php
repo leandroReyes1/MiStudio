@@ -35,6 +35,8 @@ final class OwnerAuthMiddleware implements MiddlewareInterface
         private readonly string $basePath,
         private readonly string $baseDomain,
         private readonly bool $isProd,
+        private readonly string $appUrl = '',
+        private readonly bool $useSubdomains = false,
     ) {
     }
 
@@ -131,7 +133,7 @@ final class OwnerAuthMiddleware implements MiddlewareInterface
                     if (!$isApi && $member !== null && !empty($member['tenant_id'])) {
                         $own = $this->tenants->findById((int) $member['tenant_id']);
                         if ($own !== null) {
-                            return $this->applyCookies($this->redirect($this->basePath . '/' . $own['slug'] . '/admin'), $cookiesToSet);
+                            return $this->applyCookies($this->redirect(\App\Support\StudioUrl::adminUrl((string) $own['slug'], $this->appUrl, $this->basePath, $this->baseDomain, $this->useSubdomains, relativeWhenPathMode: true)), $cookiesToSet);
                         }
                     }
 
@@ -170,7 +172,7 @@ final class OwnerAuthMiddleware implements MiddlewareInterface
                 if ($mismatchById || $mismatchByEmail) {
                     $own = $authUserId !== '' ? $this->tenants->findByExternalOwnerId($authUserId) : null;
                     if (!$isApi && $own !== null) {
-                        return $this->applyCookies($this->redirect($this->basePath . '/' . $own['slug'] . '/admin'), $cookiesToSet);
+                        return $this->applyCookies($this->redirect(\App\Support\StudioUrl::adminUrl((string) $own['slug'], $this->appUrl, $this->basePath, $this->baseDomain, $this->useSubdomains, relativeWhenPathMode: true)), $cookiesToSet);
                     }
 
                     return $this->applyCookies(
@@ -296,7 +298,17 @@ final class OwnerAuthMiddleware implements MiddlewareInterface
     {
         $tenant = $request->getAttribute('tenant');
         $slug = is_array($tenant) && !empty($tenant['slug']) ? (string) $tenant['slug'] : '';
-        $loginPath = $slug !== '' ? "{$this->basePath}/{$slug}/login" : "{$this->basePath}/login";
+
+        if ($this->useSubdomains && $slug !== '') {
+            $host = strtolower($request->getUri()->getHost());
+            $suffix = '.' . strtolower(ltrim($this->baseDomain, '.'));
+            // Si ya estamos en {slug}.mistudio.style, el login vive en /login del mismo subdominio.
+            $loginPath = ($suffix !== '.' && str_ends_with($host, $suffix))
+                ? "{$this->basePath}/login"
+                : \App\Support\StudioUrl::loginUrl($slug, $this->appUrl, $this->basePath, $this->baseDomain, true);
+        } else {
+            $loginPath = $slug !== '' ? "{$this->basePath}/{$slug}/login" : "{$this->basePath}/login";
+        }
 
         return $loginPath . '?next=' . rawurlencode($this->currentPathWithQuery($request));
     }

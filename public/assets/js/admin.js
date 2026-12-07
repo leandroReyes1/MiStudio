@@ -351,7 +351,8 @@ function admin() {
             } catch (_) {}
             const base = window.APP?.basePath || '';
             const slug = this.settings.slug || window.APP?.tenantSlug || '';
-            const loginUrl = slug ? `${base}/${slug}/login` : `${base}/login`;
+            const onSub = Boolean(window.APP?.useSubdomains && window.APP?.baseDomain && window.location.hostname.toLowerCase().endsWith('.' + window.APP.baseDomain.toLowerCase()));
+            const loginUrl = onSub ? `${base}/login` : (slug ? `${base}/${slug}/login` : `${base}/login`);
             document.documentElement.style.visibility = 'hidden';
             window.location.replace(loginUrl);
         },
@@ -372,7 +373,8 @@ function admin() {
             } catch (_) {}
             const base = window.APP?.basePath || '';
             const slug = this.settings.slug || window.APP?.tenantSlug || '';
-            const loginUrl = slug ? `${base}/${slug}/login` : `${base}/login`;
+            const onSub = Boolean(window.APP?.useSubdomains && window.APP?.baseDomain && window.location.hostname.toLowerCase().endsWith('.' + window.APP.baseDomain.toLowerCase()));
+            const loginUrl = onSub ? `${base}/login` : (slug ? `${base}/${slug}/login` : `${base}/login`);
             document.documentElement.style.visibility = 'hidden';
             window.location.replace(loginUrl);
         },
@@ -606,13 +608,19 @@ function admin() {
         },
         get portalUrl() {
             const slug = this.settings.slug || window.APP?.tenantSlug || '';
+            const baseDomain = (window.APP?.baseDomain || '').toLowerCase();
+            if (window.APP?.useSubdomains && slug && baseDomain) {
+                return `${window.location.protocol}//${slug}.${baseDomain}`;
+            }
             if (slug) return `${window.APP.basePath || ''}/${slug}`;
             return (window.APP.basePath || '') + '/' + (window.APP.tenantParam ? `?tenant=${encodeURIComponent(window.APP.tenantParam)}` : '');
         },
 
         get publicShareUrl() {
+            const p = this.portalUrl;
+            if (/^https?:\/\//i.test(p)) return p;
             const origin = (window.APP?.appUrl || window.location.origin).replace(/\/+$/, '');
-            return origin + this.portalUrl;
+            return origin + p;
         },
 
         get publicQrUrl() {

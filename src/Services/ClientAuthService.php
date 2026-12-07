@@ -38,6 +38,9 @@ final class ClientAuthService
         private readonly string $googleClientId,
         private readonly string $basePath = '',
         private readonly bool $isDev = false,
+        private readonly string $appUrl = '',
+        private readonly string $baseDomain = '',
+        private readonly bool $useSubdomains = false,
     ) {
     }
 
@@ -404,14 +407,14 @@ final class ClientAuthService
 
         $base = rtrim($this->basePath, '/');
 
-        return array_map(static fn (array $s): array => [
+        return array_map(fn (array $s): array => [
             'tenant_id'          => $s['tenant_id'],
             'slug'               => $s['slug'],
             'name'               => $s['name'],
             'logo_url'           => $s['logo_url'],
             'tagline'            => $s['tagline'],
             'appointments_count' => $s['appointments_count'],
-            'url'                => "{$base}/{$s['slug']}",
+            'url'                => \App\Support\StudioUrl::publicUrl((string) $s['slug'], $this->appUrl, $this->basePath, $this->baseDomain, $this->useSubdomains, relativeWhenPathMode: true),
             'is_current'         => $s['tenant_id'] === $tenantId,
         ], $this->globalUsers->listStudios($globalId));
     }

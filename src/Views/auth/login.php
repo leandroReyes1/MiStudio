@@ -87,13 +87,21 @@
 <script>
 (function () {
     const base = (window.APP && window.APP.basePath) || '';
+    const baseDomain = ((window.APP && window.APP.baseDomain) || '').toLowerCase();
+    const useSubdomains = Boolean(window.APP && window.APP.useSubdomains);
     const studioSlug = <?= json_encode($studioSlug) ?>;
     const params = new URLSearchParams(window.location.search);
     const safeNext = (u) => {
-        if (!u || typeof u !== 'string') return null;
-        if (!/^\/(?!\/|\\)/.test(u)) return null;
-        if (/[\r\n\0]/.test(u) || u.includes('://')) return null;
-        return u;
+        if (!u || typeof u !== 'string' || /[\r\n\0]/.test(u)) return null;
+        if (/^\/(?!\/|\\)/.test(u) && !u.includes('://')) return u;
+        if (baseDomain && /^https?:\/\//i.test(u)) {
+            try {
+                const parsed = new URL(u);
+                const h = parsed.hostname.toLowerCase();
+                if (h === baseDomain || h.endsWith('.' + baseDomain)) return parsed.toString();
+            } catch (_) {}
+        }
+        return null;
     };
     const nextUrl = safeNext(params.get('next'));
     const form = document.getElementById('login-form');
@@ -152,7 +160,9 @@
 
             const targetAdmin = nextUrl
                 || data.studio?.admin_url
-                || (studioSlug ? (base + '/' + studioSlug + '/admin') : (base + '/admin'));
+                || (useSubdomains && studioSlug && baseDomain
+                    ? (`${window.location.protocol}//${studioSlug}.${baseDomain}/admin`)
+                    : (studioSlug ? (base + '/' + studioSlug + '/admin') : (base + '/admin')));
 
             if (data.mustChangePassword) {
                 window.location.replace(base + '/change-password?first=1&required=1&next=' + encodeURIComponent(targetAdmin));

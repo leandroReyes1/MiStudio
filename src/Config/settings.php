@@ -47,6 +47,8 @@ return [
 
     'tenant' => [
         'base_domain'           => strtolower(ltrim((string) $env('TENANT_BASE_DOMAIN', 'mistudio.style'), '.')),
+        // Cuando TENANT_SUBDOMAINS=true, cada estudio usa https://{slug}.mistudio.style y /admin.
+        'use_subdomains'        => $bool('TENANT_SUBDOMAINS', false),
         // El tenant por defecto SOLO aplica fuera de producción.
         'default_tenant_id'     => ($isDev && $defaultTenant !== '') ? (int) $defaultTenant : null,
         'allow_header_override' => $isDev && $bool('TENANT_HEADER_OVERRIDE'),

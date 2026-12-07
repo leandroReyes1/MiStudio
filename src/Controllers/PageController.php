@@ -64,6 +64,8 @@ final class PageController extends Controller
                         && !str_starts_with(trim((string) ($this->settings['mp']['test_payer_email'] ?? '')), '<')),
                 'appVersion'     => AppVersion::current()['version'],
                 'appCommitCount' => AppVersion::current()['commit_count'],
+                'useSubdomains'  => (bool) ($this->settings['tenant']['use_subdomains'] ?? false),
+                'baseDomain'     => (string) ($this->settings['tenant']['base_domain'] ?? ''),
             ],
         ]);
     }
@@ -149,6 +151,8 @@ final class PageController extends Controller
                 'tenantSlug'  => is_array($tenant) ? (string) $tenant['slug'] : null,
                 'scope'       => 'auth',
                 'currency'    => $this->settings['app']['currency'],
+                'baseDomain'  => (string) ($this->settings['tenant']['base_domain'] ?? ''),
+                'useSubdomains' => (bool) ($this->settings['tenant']['use_subdomains'] ?? false),
                 'locale'      => 'es-MX',
             ],
         ];
@@ -163,9 +167,18 @@ final class PageController extends Controller
         $scopeParam = strtolower(trim((string) ($request->getQueryParams()['scope'] ?? 'portal')));
         $isAdminPwa = $scopeParam === 'admin';
 
+        $useSubdomains = (bool) ($this->settings['tenant']['use_subdomains'] ?? false);
+        $baseDomain = strtolower(ltrim((string) ($this->settings['tenant']['base_domain'] ?? ''), '.'));
+        $reqHost = strtolower($request->getUri()->getHost());
+        $onTenantSubdomain = $useSubdomains && $baseDomain !== '' && str_ends_with($reqHost, '.' . $baseDomain);
+
         if (is_array($tenant) && !empty($tenant['slug'])) {
             $slug = (string) $tenant['slug'];
-            $startUrl = $isAdminPwa ? "{$prefix}/{$slug}/admin" : "{$prefix}/{$slug}";
+            if ($onTenantSubdomain) {
+                $startUrl = $isAdminPwa ? "{$prefix}/admin" : ($prefix !== '' ? "{$prefix}/" : '/');
+            } else {
+                $startUrl = $isAdminPwa ? "{$prefix}/{$slug}/admin" : "{$prefix}/{$slug}";
+            }
             $scope = $startUrl;
             $rawName = (string) $tenant['name'];
             $description = $isAdminPwa
@@ -394,6 +407,8 @@ final class PageController extends Controller
                 'isDev'          => ($this->settings['app']['env'] ?? 'production') !== 'production',
                 'appVersion'     => AppVersion::current()['version'],
                 'appCommitCount' => AppVersion::current()['commit_count'],
+                'useSubdomains'  => (bool) ($this->settings['tenant']['use_subdomains'] ?? false),
+                'baseDomain'     => (string) ($this->settings['tenant']['base_domain'] ?? ''),
             ],
         ];
     }

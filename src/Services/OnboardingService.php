@@ -40,6 +40,8 @@ final class OnboardingService
         private readonly string $appUrl,
         private readonly string $basePath,
         private readonly bool $isDev,
+        private readonly string $baseDomain = '',
+        private readonly bool $useSubdomains = false,
     ) {
     }
 
@@ -69,7 +71,11 @@ final class OnboardingService
             'is_sandbox'             => $this->mp->isSandbox(),
             'is_dev'                 => $this->isDev,
             'auth_api_configured'    => $this->idAuth->isConfigured(),
-            'base_public_prefix'     => rtrim($this->appUrl, '/') . $this->basePath . '/',
+            'use_subdomains'         => $this->useSubdomains,
+            'base_domain'            => $this->baseDomain,
+            'base_public_prefix'     => $this->useSubdomains
+                ? (\App\Support\StudioUrl::scheme($this->appUrl) . '://')
+                : (rtrim($this->appUrl, '/') . $this->basePath . '/'),
         ];
     }
 
@@ -1043,12 +1049,10 @@ final class OnboardingService
     /** @return array{public_url: string, admin_url: string, login_url: string} */
     private function studioUrls(string $slug): array
     {
-        $prefix = rtrim($this->appUrl, '/') . $this->basePath;
-
         return [
-            'public_url' => "{$prefix}/{$slug}",
-            'admin_url'  => "{$prefix}/{$slug}/admin",
-            'login_url'  => "{$prefix}/{$slug}/login",
+            'public_url' => \App\Support\StudioUrl::publicUrl($slug, $this->appUrl, $this->basePath, $this->baseDomain, $this->useSubdomains),
+            'admin_url'  => \App\Support\StudioUrl::adminUrl($slug, $this->appUrl, $this->basePath, $this->baseDomain, $this->useSubdomains),
+            'login_url'  => \App\Support\StudioUrl::loginUrl($slug, $this->appUrl, $this->basePath, $this->baseDomain, $this->useSubdomains),
         ];
     }
 }

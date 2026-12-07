@@ -106,6 +106,8 @@ return [
         (string) ($c->get('settings')['app']['base_path'] ?? ''),
         (string) ($c->get('settings')['tenant']['base_domain'] ?? ''),
         ($c->get('settings')['app']['env'] ?? 'production') === 'production',
+        (string) ($c->get('settings')['app']['url'] ?? ''),
+        (bool) ($c->get('settings')['tenant']['use_subdomains'] ?? false),
     ),
 
     OwnerAuthMiddleware::class => static fn (ContainerInterface $c): OwnerAuthMiddleware => new OwnerAuthMiddleware(
@@ -116,6 +118,8 @@ return [
         (string) ($c->get('settings')['app']['base_path'] ?? ''),
         (string) ($c->get('settings')['tenant']['base_domain'] ?? ''),
         ($c->get('settings')['app']['env'] ?? 'production') === 'production',
+        (string) ($c->get('settings')['app']['url'] ?? ''),
+        (bool) ($c->get('settings')['tenant']['use_subdomains'] ?? false),
     ),
 
     SecurityHeadersMiddleware::class => static fn (ContainerInterface $c): SecurityHeadersMiddleware => new SecurityHeadersMiddleware(
@@ -138,6 +142,8 @@ return [
         (string) ($c->get('settings')['app']['url'] ?? ''),
         (string) ($c->get('settings')['app']['base_path'] ?? ''),
         ($c->get('settings')['app']['env'] ?? 'production') !== 'production',
+        (string) ($c->get('settings')['tenant']['base_domain'] ?? ''),
+        (bool) ($c->get('settings')['tenant']['use_subdomains'] ?? false),
     ),
 
     MercadoPagoClient::class => static fn (ContainerInterface $c): MercadoPagoClient => new MercadoPagoClient(
@@ -169,6 +175,8 @@ return [
         (string) ($c->get('settings')['app']['url'] ?? ''),
         (string) ($c->get('settings')['app']['base_path'] ?? ''),
         ($c->get('settings')['app']['env'] ?? 'production') !== 'production',
+        (string) ($c->get('settings')['tenant']['base_domain'] ?? ''),
+        (bool) ($c->get('settings')['tenant']['use_subdomains'] ?? false),
     ),
 
     MercadoPagoService::class => static fn (ContainerInterface $c): MercadoPagoService => new MercadoPagoService(
@@ -186,6 +194,8 @@ return [
         (string) ($c->get('settings')['app']['url'] ?? ''),
         (string) ($c->get('settings')['app']['base_path'] ?? ''),
         ($c->get('settings')['app']['env'] ?? 'production') !== 'production',
+        (string) ($c->get('settings')['tenant']['base_domain'] ?? ''),
+        (bool) ($c->get('settings')['tenant']['use_subdomains'] ?? false),
     ),
 
     TenantMediaService::class => static fn (ContainerInterface $c): TenantMediaService => new TenantMediaService(
@@ -214,6 +224,9 @@ return [
         (string) ($_ENV['GOOGLE_CLIENT_ID'] ?? ''),
         (string) ($c->get('settings')['app']['base_path'] ?? ''),
         ($c->get('settings')['app']['env'] ?? 'production') !== 'production',
+        (string) ($c->get('settings')['app']['url'] ?? ''),
+        (string) ($c->get('settings')['tenant']['base_domain'] ?? ''),
+        (bool) ($c->get('settings')['tenant']['use_subdomains'] ?? false),
     ),
 
     NotificationService::class => static fn (ContainerInterface $c): NotificationService => new NotificationService(

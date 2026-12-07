@@ -20,7 +20,8 @@
         if (APP.authSource !== 'id') return;
         const base = APP.basePath || '';
         const slug = APP.tenantSlug || '';
-        const loginUrl = slug ? (base + '/' + slug + '/login') : (base + '/login');
+        const onSub = Boolean(APP.useSubdomains && APP.baseDomain && window.location.hostname.toLowerCase().endsWith('.' + APP.baseDomain.toLowerCase()));
+        const loginUrl = onSub ? (base + '/login') : (slug ? (base + '/' + slug + '/login') : (base + '/login'));
 
         const verifySession = async (hideWhileChecking) => {
             if (hideWhileChecking) {

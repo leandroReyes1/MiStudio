@@ -30,6 +30,8 @@ final class StaffService
         private readonly string $appUrl = '',
         private readonly string $basePath = '',
         private readonly bool $isDev = false,
+        private readonly string $baseDomain = '',
+        private readonly bool $useSubdomains = false,
     ) {
     }
 
@@ -231,7 +233,9 @@ final class StaffService
         $tenant = $this->tenants->findById($tenantId);
         $slug = is_array($tenant) && !empty($tenant['slug']) ? (string) $tenant['slug'] : '';
         $prefix = rtrim($this->appUrl, '/') . $this->basePath;
-        $loginUrl = $slug !== '' ? "{$prefix}/{$slug}/login" : "{$prefix}/login";
+        $loginUrl = $slug !== ''
+            ? \App\Support\StudioUrl::loginUrl($slug, $this->appUrl, $this->basePath, $this->baseDomain, $this->useSubdomains)
+            : "{$prefix}/login";
 
         $authUserId = null;
         $tempPassword = null;

@@ -35,6 +35,8 @@ final class AuthController extends Controller
         private readonly string $basePath,
         private readonly string $baseDomain,
         private readonly bool $isProd,
+        private readonly string $appUrl = '',
+        private readonly bool $useSubdomains = false,
     ) {
     }
 
@@ -429,7 +431,6 @@ final class AuthController extends Controller
             return [null, $permissions];
         }
 
-        $base = rtrim($this->basePath, '/');
         $slug = (string) $tenant['slug'];
 
         return [[
@@ -437,8 +438,8 @@ final class AuthController extends Controller
             'slug'                => $slug,
             'name'                => (string) $tenant['name'],
             'subscription_status' => (string) ($tenant['subscription_status'] ?? 'active'),
-            'admin_url'           => "{$base}/{$slug}/admin",
-            'public_url'          => "{$base}/{$slug}",
+            'admin_url'           => \App\Support\StudioUrl::adminUrl($slug, $this->appUrl, $this->basePath, $this->baseDomain, $this->useSubdomains, relativeWhenPathMode: true),
+            'public_url'          => \App\Support\StudioUrl::publicUrl($slug, $this->appUrl, $this->basePath, $this->baseDomain, $this->useSubdomains, relativeWhenPathMode: true),
         ], $permissions];
     }
 

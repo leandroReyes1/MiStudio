@@ -91,14 +91,21 @@
 <script>
 (function () {
     const base = (window.APP && window.APP.basePath) || '';
+    const baseDomain = ((window.APP && window.APP.baseDomain) || '').toLowerCase();
     const params = new URLSearchParams(window.location.search);
     const isRecommended = params.get('recommended') === '1';
     const isRequired = params.get('required') === '1' || params.get('first') === '1';
     const safeNext = (u) => {
-        if (!u || typeof u !== 'string') return null;
-        if (!/^\/(?!\/|\\)/.test(u)) return null;
-        if (/[\r\n\0]/.test(u) || u.includes('://')) return null;
-        return u;
+        if (!u || typeof u !== 'string' || /[\r\n\0]/.test(u)) return null;
+        if (/^\/(?!\/|\\)/.test(u) && !u.includes('://')) return u;
+        if (baseDomain && /^https?:\/\//i.test(u)) {
+            try {
+                const parsed = new URL(u);
+                const h = parsed.hostname.toLowerCase();
+                if (h === baseDomain || h.endsWith('.' + baseDomain)) return parsed.toString();
+            } catch (_) {}
+        }
+        return null;
     };
     let nextUrl = safeNext(params.get('next')) || (base + '/admin');
 

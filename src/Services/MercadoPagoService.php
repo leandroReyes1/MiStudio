@@ -42,6 +42,8 @@ final class MercadoPagoService
         private readonly string $appUrl,
         private readonly string $basePath,
         private readonly bool $isDev,
+        private readonly string $baseDomain = '',
+        private readonly bool $useSubdomains = false,
     ) {
     }
 
@@ -188,7 +190,7 @@ final class MercadoPagoService
             'mp_token_expires_at'  => $expiresAt,
         ]);
 
-        $redirect = rtrim($this->appUrl, '/') . $this->basePath . '/' . $tenant['slug'] . '/admin?mp_connected=1#settings';
+        $redirect = \App\Support\StudioUrl::adminUrl((string) $tenant['slug'], $this->appUrl, $this->basePath, $this->baseDomain, $this->useSubdomains) . '?mp_connected=1#settings';
 
         return [
             'tenant_id'    => $tenantId,
