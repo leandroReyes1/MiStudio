@@ -124,6 +124,8 @@ function portal() {
         _callMgr: null,
         installGuideModal: false,
         installBannerOpen: false,
+        notifPromptDismissed: false,
+        _lastChatUnread: null,
         legalModal: null, // null | 'privacy' | 'terms'
         notifPermission: 'default',
         isSecureOrigin: window.isSecureContext,
@@ -1251,6 +1253,10 @@ function portal() {
             this.installBannerOpen = false;
         },
 
+        dismissNotifPrompt() {
+            this.notifPromptDismissed = true;
+        },
+
         async promptInstallPwa() {
             const promptEvent = this.deferredInstallPrompt || window.__pwaDeferredPrompt;
             if (promptEvent) {
@@ -1271,24 +1277,39 @@ function portal() {
             this.installGuideModal = true;
         },
 
-        async enableDeviceNotifications() {
+        async enableDeviceNotifications(includeMic = false) {
             if (!window.isSecureContext || !('Notification' in window)) {
                 this.notifPermission = 'unsupported';
-                this.notify('Los avisos están activos dentro de la página. En producción (HTTPS) también llegarán como notificación del sistema.');
+                this.notify('Los avisos están activos dentro de la página. En HTTPS también llegarán como notificación del sistema.');
                 return;
             }
             try {
                 const result = await Notification.requestPermission();
                 this.notifPermission = result;
+                this.notifPromptDismissed = true;
+
+                let micGranted = false;
+                if (includeMic && navigator.mediaDevices?.getUserMedia) {
+                    try {
+                        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                        stream.getTracks().forEach((t) => t.stop());
+                        micGranted = true;
+                    } catch (_) {
+                        // El usuario puede otorgar micrófono luego al contestar o iniciar una llamada
+                    }
+                }
+
                 if (result === 'granted') {
-                    this.notify('¡Notificaciones activadas! Te avisaremos cuando se confirme tu cita, 2 h y 15 min antes.');
+                    this.notify(micGranted
+                        ? '¡Notificaciones y micrófono activados! Recibirás avisos de mensajes, citas y llamadas.'
+                        : '¡Notificaciones activadas! Recibirás avisos de mensajes, citas y llamadas.');
                     this.dispatchDeviceNotification({
-                        id: 'welcome',
-                        title: this.config.name || 'Notificaciones activadas',
-                        body: 'Te avisaremos cuando tu cita quede confirmada, 2 horas antes y 15 minutos antes.',
+                        id: 'welcome-' + Date.now(),
+                        title: 'MiStudio · Notificaciones activadas',
+                        body: 'Te avisaremos cuando tengas mensajes, llamadas o actualizaciones de tus citas.',
                     });
                 } else if (result === 'denied') {
-                    this.notify('Permiso denegado. Puedes activarlo después en la configuración del navegador.');
+                    this.notify('Permiso de notificaciones denegado. Puedes activarlo en la configuración del navegador.');
                 }
             } catch (_) {
                 this.notify('No se pudo solicitar el permiso de notificaciones.');
@@ -1340,8 +1361,8 @@ function portal() {
             if (this._pollTimer) clearInterval(this._pollTimer);
             this.pollNotifications({ silentInitial: true });
             this._pollTimer = setInterval(() => {
-                if (!document.hidden) this.pollNotifications({ silentInitial: false });
-            }, 25000);
+                this.pollNotifications({ silentInitial: false });
+            }, 15000);
             document.addEventListener('visibilitychange', () => {
                 if (!document.hidden) this.pollNotifications({ silentInitial: false });
             });
@@ -1390,7 +1411,7 @@ function portal() {
 
         dispatchDeviceNotification(item) {
             if (this.notifPermission !== 'granted') return;
-            const icon = this.config.logo_url || ((window.APP.basePath || '') + '/assets/icon-192.png');
+            const icon = (window.APP.basePath || '') + '/assets/brand/app-icon-192.png';
             const url = window.location.href;
             const payload = {
                 type: 'SHOW_NOTIFICATION',
@@ -1463,11 +1484,24 @@ function portal() {
         async pollChatUnread() {
             if (!this.client) {
                 this.chatUnread = 0;
+                this._lastChatUnread = null;
                 return;
             }
             try {
                 const { data } = await Api.get('/api/public/me/chat', { mark_read: 0 });
-                this.chatUnread = Number(data?.unread_count || 0);
+                const nextUnread = Number(data?.unread_count || 0);
+                if (this._lastChatUnread !== null && nextUnread > this._lastChatUnread && (!this.chatModal || document.hidden)) {
+                    const msgs = Array.isArray(data?.messages) ? data.messages : [];
+                    const lastStudioMsg = [...msgs].reverse().find((m) => m.sender_type === 'studio');
+                    const preview = lastStudioMsg?.message ? String(lastStudioMsg.message).slice(0, 100) : 'Tienes un nuevo mensaje en el chat.';
+                    this.dispatchDeviceNotification({
+                        id: 'chat-' + (lastStudioMsg?.id || Date.now()),
+                        title: `Nuevo mensaje · ${this.config.name || 'MiStudio'}`,
+                        body: preview,
+                    });
+                }
+                this._lastChatUnread = nextUnread;
+                this.chatUnread = nextUnread;
                 if (data?.retention_days) this.chatRetentionDays = Number(data.retention_days);
             } catch (_) {
                 // Silencioso en polling
@@ -1477,6 +1511,9 @@ function portal() {
         async openChat() {
             this.mobileMenuOpen = false;
             this.chatModal = true;
+            if (this.notifPermission === 'default' && window.isSecureContext && 'Notification' in window) {
+                Notification.requestPermission().then((r) => { this.notifPermission = r; }).catch(() => {});
+            }
             if (!this.client) return;
 
             this.stopChatPoll();
@@ -1569,7 +1606,7 @@ function portal() {
                 role: 'client',
                 isEnabled: () => !!this.client,
                 getStudioName: () => this.config.name || 'Estudio',
-                getIcon: () => this.config.logo_url || ((window.APP?.basePath || '') + '/assets/brand/app-icon-192.png'),
+                getIcon: () => (window.APP?.basePath || '') + '/assets/brand/app-icon-192.png',
                 onState: (next) => { this.call = next; },
                 onNotify: (msg) => this.notify(msg),
             });
@@ -1582,6 +1619,9 @@ function portal() {
                 this.closeChat();
                 this.openAuth('login');
                 return;
+            }
+            if (this.notifPermission === 'default' && window.isSecureContext && 'Notification' in window) {
+                Notification.requestPermission().then((r) => { this.notifPermission = r; }).catch(() => {});
             }
             if (!this._callMgr) this.initCallManager();
             this._callMgr?.startCall({

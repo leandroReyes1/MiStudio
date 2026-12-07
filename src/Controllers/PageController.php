@@ -140,32 +140,21 @@ final class PageController extends Controller
             $slug = (string) $tenant['slug'];
             $startUrl = $isAdminPwa ? "{$prefix}/{$slug}/admin" : "{$prefix}/{$slug}";
             $rawName = (string) $tenant['name'];
-            $name = $isAdminPwa ? "Panel · {$rawName}" : $rawName;
-            $shortName = mb_strlen($rawName) > 16 ? mb_substr($rawName, 0, 16) : $rawName;
             $description = $isAdminPwa
                 ? "Panel administrativo de {$rawName} en MiStudio"
                 : (string) ($tenant['tagline'] ?? 'Agenda y administra tus citas en línea');
         } else {
             $startUrl = $prefix . '/';
-            $name = 'MiStudio';
-            $shortName = 'MiStudio';
             $description = 'Agenda, citas y tienda en línea para estudios y salones';
         }
 
+        // La PWA siempre se instala con el nombre y logo oficial de MiStudio.
+        $name = 'MiStudio';
+        $shortName = 'MiStudio';
         $scope = $prefix . '/';
         $baseAssets = $prefix . '/assets';
-
-        // Si el estudio tiene logo propio subido, servimos íconos PNG exactos 192x192 y 512x512 generados desde su logo.
-        $logoFile = is_array($tenant) ? $this->resolveTenantRasterLogoPath($tenant) : null;
-        if ($logoFile !== null && is_array($tenant) && !empty($tenant['slug'])) {
-            $slug = (string) $tenant['slug'];
-            $v = substr(md5((string) $tenant['logo_url'] . '|' . (string) (@filemtime($logoFile) ?: '')), 0, 10);
-            $icon192 = "{$prefix}/pwa-icon/192.png?tenant=" . rawurlencode($slug) . "&v={$v}";
-            $icon512 = "{$prefix}/pwa-icon/512.png?tenant=" . rawurlencode($slug) . "&v={$v}";
-        } else {
-            $icon192 = "{$baseAssets}/brand/app-icon-192.png";
-            $icon512 = "{$baseAssets}/brand/app-icon-512.png";
-        }
+        $icon192 = "{$baseAssets}/brand/app-icon-192.png";
+        $icon512 = "{$baseAssets}/brand/app-icon-512.png";
 
         // Íconos PNG con dimensiones reales exactas (192x192 y 512x512) requeridos por Chrome/Edge/Android para instalar PWA.
         $icons = [

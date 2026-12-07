@@ -180,6 +180,21 @@
                 </div>
             </div>
 
+            <!-- Banner de permisos de notificaciones y llamadas en el dispositivo -->
+            <div x-show="!booting && !permBannerDismissed && callNotifPermission === 'default'" x-transition
+                 class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand/35 bg-soft/60 px-4 py-3 text-xs sm:text-sm text-slate-800 shadow-xs">
+                <div class="flex items-center gap-2.5">
+                    <svg class="h-5 w-5 shrink-0 text-brand-ink" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 0 0 5.454-1.31A8.967 8.967 0 0 1 18 9.75V9A6 6 0 0 0 6 9v.75a8.967 8.967 0 0 1-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 0 1-5.714 0m5.714 0a3 3 0 1 1-5.714 0"/></svg>
+                    <span>Activa los permisos de <strong>notificaciones y micrófono</strong> para recibir alertas de mensajes y llamadas en este dispositivo.</span>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <button type="button" @click="requestDevicePermissions()"
+                            class="rounded-xl bg-brand px-3.5 py-1.5 text-xs font-extrabold text-brand-contrast hover:bg-brand-hover transition">Activar permisos</button>
+                    <button type="button" @click="dismissPermBanner()"
+                            class="rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-white transition">Ahora no</button>
+                </div>
+            </div>
+
             <div x-show="booting" class="grid gap-4 sm:grid-cols-4">
                 <template x-for="i in 4" :key="i"><div class="h-24 animate-pulse rounded-2xl bg-slate-200/60"></div></template>
             </div>
@@ -2977,7 +2992,7 @@
 </div>
 
 <script src="<?= $e($basePath) ?>/assets/js/calendar-poster.js?v=1"></script>
-<script src="<?= $e($basePath) ?>/assets/js/admin.js?v=46"></script>
+<script src="<?= $e($basePath) ?>/assets/js/admin.js?v=47"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
 </body>
 </html>

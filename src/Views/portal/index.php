@@ -2108,14 +2108,12 @@
          class="fixed inset-x-3 bottom-[5.75rem] md:bottom-5 z-40 mx-auto max-w-md pointer-events-none"
          style="margin-bottom: env(safe-area-inset-bottom, 0px);">
         <div class="pointer-events-auto flex items-center gap-3 rounded-[26px] bg-[#1E1E1E]/95 px-3.5 py-3 text-[#FAF8F5] shadow-2xl ring-1 ring-[#C5A880]/30 backdrop-blur-md">
-            <div class="h-11 w-11 shrink-0 overflow-hidden rounded-2xl shadow-sm"
-                 :class="config.logo_url ? 'bg-white p-1' : 'bg-[#121214]'">
-                <img x-show="config.logo_url" :src="config.logo_url" alt="" class="h-full w-full rounded-xl object-contain">
-                <img x-show="!config.logo_url" src="<?= $e($basePath) ?>/assets/brand/app-icon.png" alt="MiStudio" class="h-full w-full object-cover">
+            <div class="h-11 w-11 shrink-0 overflow-hidden rounded-2xl bg-[#121214] shadow-sm">
+                <img src="<?= $e($basePath) ?>/assets/brand/app-icon.png" alt="MiStudio" class="h-full w-full object-cover">
             </div>
             <div class="min-w-0 flex-1">
                 <p class="truncate text-sm font-extrabold leading-tight text-white">
-                    Instala la App de <span x-text="config.name || 'MiStudio'"></span>
+                    Instala la App de MiStudio
                 </p>
                 <p class="mt-0.5 text-[11px] leading-snug text-[#D1D5DB]">
                     Acceso rápido desde tu pantalla de inicio.
@@ -2126,6 +2124,36 @@
                 Instalar
             </button>
             <button type="button" @click="dismissInstallBanner()"
+                    class="grid h-7 w-7 shrink-0 place-items-center rounded-full text-[#9CA3AF] hover:bg-white/10 hover:text-white transition"
+                    aria-label="Cerrar aviso">
+                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
+            </button>
+        </div>
+    </div>
+
+    <!-- ============================================================ Banner flotante: Permisos de Notificaciones y Llamadas -->
+    <div x-show="notifPermission === 'default' && !notifPromptDismissed && (!installBannerOpen || isStandalone) && !loading && !fatalError && !chatModal && !cartModal && !mobileMenuOpen && !authModal && !profileModal && !notifModal && !installGuideModal && !legalModal && !activePhoto"
+         x-transition:enter="transition ease-out duration-300"
+         x-transition:enter-start="opacity-0 translate-y-4"
+         x-transition:enter-end="opacity-100 translate-y-0"
+         x-transition:leave="transition ease-in duration-200"
+         x-transition:leave-start="opacity-100 translate-y-0"
+         x-transition:leave-end="opacity-0 translate-y-4"
+         class="fixed inset-x-3 bottom-[5.75rem] md:bottom-5 z-40 mx-auto max-w-md pointer-events-none"
+         style="margin-bottom: env(safe-area-inset-bottom, 0px);">
+        <div class="pointer-events-auto flex items-center gap-3 rounded-[26px] bg-[#1E1E1E]/95 px-3.5 py-3 text-[#FAF8F5] shadow-2xl ring-1 ring-[#C5A880]/35 backdrop-blur-md">
+            <div class="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-[#C5A880]/20 text-[#C5A880]">
+                <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 0 0 5.454-1.31A8.967 8.967 0 0 1 18 9.75V9A6 6 0 0 0 6 9v.75a8.967 8.967 0 0 1-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 0 1-5.714 0m5.714 0a3 3 0 1 1-5.714 0"/></svg>
+            </div>
+            <div class="min-w-0 flex-1">
+                <p class="truncate text-sm font-extrabold leading-tight text-white">Activa notificaciones y llamadas</p>
+                <p class="mt-0.5 text-[11px] leading-snug text-[#D1D5DB]">Recibe avisos de mensajes, citas y llamadas en tu dispositivo.</p>
+            </div>
+            <button type="button" @click="enableDeviceNotifications(true)"
+                    class="shrink-0 rounded-full bg-brand px-4 py-2 text-xs font-extrabold text-brand-contrast shadow-sm hover:bg-brand-hover active:scale-95 transition">
+                Activar
+            </button>
+            <button type="button" @click="dismissNotifPrompt()"
                     class="grid h-7 w-7 shrink-0 place-items-center rounded-full text-[#9CA3AF] hover:bg-white/10 hover:text-white transition"
                     aria-label="Cerrar aviso">
                 <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
@@ -2209,7 +2237,7 @@
     <div x-show="toast" x-transition class="fixed inset-x-4 bottom-24 md:bottom-4 z-50 mx-auto max-w-md rounded-2xl bg-slate-900 px-4 py-3 text-sm text-white shadow-xl" x-text="toast"></div>
 </div>
 
-<script src="<?= $e($basePath) ?>/assets/js/portal.js?v=42"></script>
+<script src="<?= $e($basePath) ?>/assets/js/portal.js?v=43"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
 </body>
 </html>

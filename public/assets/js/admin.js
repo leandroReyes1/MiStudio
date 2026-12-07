@@ -149,10 +149,12 @@ function admin() {
         },
         clients: { q: '', page: 1, items: [], meta: {}, loading: false },
         chatUnreadTotal: 0,
+        _lastChatUnreadTotal: null,
         chatUnreadByClient: {},
         chat: { client: null, messages: [], loading: false, draft: '', sending: false, retentionDays: 7, _timer: null },
         call: { status: 'idle', callId: null, clientId: null, peerName: '', peerSubtitle: '', muted: false, durationSec: 0, minimized: false },
         callNotifPermission: ('Notification' in window) ? Notification.permission : 'unsupported',
+        permBannerDismissed: false,
         _callMgr: null,
         gallery: { items: [], loading: false, uploading: false, title: '', file: null, preview: null },
         products: { items: [], loading: false },
@@ -220,16 +222,15 @@ function admin() {
                 } else if (!this.isStaffRole && this.settings && this.settings.has_seen_welcome === false) {
                     this.modal = 'welcome';
                 }
-                // Refresco automático cada 15s para agenda en vivo y mensajes nuevos de clientes
+                // Refresco automático cada 10s para mensajes nuevos (también en segundo plano) y agenda en vivo
                 setInterval(() => {
-                    if (document.hidden) return;
-                    if (this.section === 'agenda' && this.canAccess('agenda') && !this.modal) {
-                        this.loadAgenda({ silent: true });
-                    }
                     if (this.canAccess('clients')) {
                         this.loadChatUnread();
                     }
-                }, 15000);
+                    if (!document.hidden && this.section === 'agenda' && this.canAccess('agenda') && !this.modal) {
+                        this.loadAgenda({ silent: true });
+                    }
+                }, 10000);
             } catch (error) {
                 this.notify(error.message, 'error');
             } finally {
@@ -1711,10 +1712,54 @@ function admin() {
         },
 
         // ============================================================ Chat directo con clientes
+        dispatchDeviceNotification({ title, body, tag }) {
+            if (!window.isSecureContext || !('Notification' in window) || Notification.permission !== 'granted') return;
+            const icon = (window.APP?.basePath || '') + '/assets/brand/app-icon-192.png';
+            const payload = {
+                type: 'SHOW_NOTIFICATION',
+                title: title || 'MiStudio',
+                body: body || '',
+                icon,
+                badge: icon,
+                tag: tag || ('mistudio-admin-' + Date.now()),
+                url: window.location.href,
+            };
+            try {
+                if (navigator.serviceWorker?.controller) {
+                    navigator.serviceWorker.controller.postMessage(payload);
+                    return;
+                }
+                navigator.serviceWorker?.ready?.then((reg) => {
+                    if (reg?.showNotification) {
+                        reg.showNotification(payload.title, {
+                            body: payload.body,
+                            icon: payload.icon,
+                            badge: payload.badge,
+                            tag: payload.tag,
+                            renotify: true,
+                            data: { url: payload.url },
+                        });
+                    }
+                }).catch(() => {});
+            } catch (_) {
+                try { new Notification(payload.title, { body: payload.body, icon: payload.icon, tag: payload.tag }); } catch (__) {}
+            }
+        },
+
         async loadChatUnread() {
             try {
                 const { data } = await Api.get('/api/admin/chat/unread');
-                this.chatUnreadTotal = Number(data?.total || 0);
+                const nextTotal = Number(data?.total || 0);
+                if (this._lastChatUnreadTotal !== null && nextTotal > this._lastChatUnreadTotal && (this.modal !== 'chat' || document.hidden)) {
+                    const diff = nextTotal - this._lastChatUnreadTotal;
+                    this.dispatchDeviceNotification({
+                        title: 'Nuevo mensaje de cliente · MiStudio',
+                        body: diff > 1 ? `Tienes ${diff} mensajes nuevos sin leer.` : 'Un cliente te envió un mensaje en el chat.',
+                        tag: 'mistudio-chat-' + Date.now(),
+                    });
+                }
+                this._lastChatUnreadTotal = nextTotal;
+                this.chatUnreadTotal = nextTotal;
                 this.chatUnreadByClient = data?.by_client || {};
                 if (this.clients.items.length) {
                     this.clients.items = this.clients.items.map((c) => ({
@@ -1743,6 +1788,9 @@ function admin() {
 
         async openClientChat(client) {
             this.stopAdminChatPoll();
+            if (this.callNotifPermission === 'default' && window.isSecureContext && 'Notification' in window) {
+                Notification.requestPermission().then((p) => { this.callNotifPermission = p; }).catch(() => {});
+            }
             this.errors = {};
             this.chat.client = {
                 id: client.id,
@@ -1840,7 +1888,7 @@ function admin() {
             this._callMgr = CallManager.create({
                 role: 'admin',
                 getStudioName: () => this.settings.name || 'MiStudio',
-                getIcon: () => this.settings.logo_url || ((window.APP?.basePath || '') + '/assets/brand/app-icon-192.png'),
+                getIcon: () => (window.APP?.basePath || '') + '/assets/brand/app-icon-192.png',
                 onState: (next) => { this.call = next; },
                 onNotify: (msg, type = 'success') => this.notify(msg, type),
             });
@@ -1849,6 +1897,9 @@ function admin() {
 
         startClientCall(client) {
             if (!client || !this._callMgr) return;
+            if (this.callNotifPermission === 'default' && window.isSecureContext && 'Notification' in window) {
+                Notification.requestPermission().then((p) => { this.callNotifPermission = p; }).catch(() => {});
+            }
             this._callMgr.startCall({
                 clientId: client.id,
                 peerName: client.name,
@@ -1862,7 +1913,11 @@ function admin() {
         toggleCallMute() { this._callMgr?.toggleMute(); },
         setCallMinimized(val) { this._callMgr?.setMinimized(val); },
 
-        async enableCallNotifications() {
+        dismissPermBanner() {
+            this.permBannerDismissed = true;
+        },
+
+        async requestDevicePermissions() {
             if (!('Notification' in window)) {
                 this.notify('Tu navegador no soporta notificaciones del sistema.', 'error');
                 return;
@@ -1870,14 +1925,38 @@ function admin() {
             try {
                 const perm = await Notification.requestPermission();
                 this.callNotifPermission = perm;
+                this.permBannerDismissed = true;
+
+                let micOk = false;
+                if (navigator.mediaDevices?.getUserMedia) {
+                    try {
+                        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                        stream.getTracks().forEach((t) => t.stop());
+                        micOk = true;
+                    } catch (_) {
+                        // Puede habilitar micrófono al hacer/contestar llamada
+                    }
+                }
+
                 if (perm === 'granted') {
-                    this.notify('Alertas de llamadas activadas en este dispositivo.');
+                    this.notify(micOk
+                        ? '¡Permisos activados! Recibirás notificaciones de mensajes y llamadas en este dispositivo.'
+                        : '¡Notificaciones activadas para mensajes y llamadas en este dispositivo!');
+                    this.dispatchDeviceNotification({
+                        title: 'MiStudio · Notificaciones activadas',
+                        body: 'Recibirás alertas de nuevos mensajes y llamadas de tus clientes.',
+                        tag: 'mistudio-admin-welcome',
+                    });
                 } else {
                     this.notify('Permiso de notificaciones denegado en el navegador.', 'error');
                 }
             } catch (_) {
                 this.notify('No se pudo solicitar el permiso de notificaciones.', 'error');
             }
+        },
+
+        async enableCallNotifications() {
+            return this.requestDevicePermissions();
         },
 
         // ============================================================ Configuración
