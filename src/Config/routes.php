@@ -96,7 +96,9 @@ return static function (App $app): void {
     $app->post('/api/mp/sync-plans', [MercadoPagoController::class, 'syncPlans']);
     $app->post('/api/mp/webhooks', [MercadoPagoController::class, 'webhook']);
 
-    // Panel privado MiStudio Control (https://control.mistudio.style) — protegido por ID + SUPERADMIN_EMAILS
+    // Panel privado MiStudio Control (https://control.mistudio.style) — cookies aisladas + ID + SUPERADMIN_EMAILS
+    $app->post('/api/superadmin/login', [SuperAdminController::class, 'login']);
+    $app->post('/api/superadmin/logout', [SuperAdminController::class, 'logout']);
     $app->group('/api/superadmin', function (RouteCollectorProxy $group): void {
         $group->get('/me', [SuperAdminController::class, 'me']);
         $group->get('/overview', [SuperAdminController::class, 'overview']);

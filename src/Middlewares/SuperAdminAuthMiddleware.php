@@ -23,6 +23,9 @@ use Psr\Http\Server\RequestHandlerInterface;
  */
 final class SuperAdminAuthMiddleware implements MiddlewareInterface
 {
+    public const COOKIE_ACCESS  = 'control_session';
+    public const COOKIE_REFRESH = 'control_session_refresh';
+
     /** @param list<string> $allowedEmails */
     public function __construct(
         private readonly IdAuthClient $idAuth,
@@ -124,7 +127,7 @@ final class SuperAdminAuthMiddleware implements MiddlewareInterface
         }
 
         $cookies = $request->getCookieParams();
-        $val = isset($cookies[IdAuthClient::COOKIE_ACCESS]) ? trim((string) $cookies[IdAuthClient::COOKIE_ACCESS]) : '';
+        $val = isset($cookies[self::COOKIE_ACCESS]) ? trim((string) $cookies[self::COOKIE_ACCESS]) : '';
 
         return $val !== '' ? $val : null;
     }
@@ -132,7 +135,7 @@ final class SuperAdminAuthMiddleware implements MiddlewareInterface
     private function extractRefreshToken(ServerRequestInterface $request): ?string
     {
         $cookies = $request->getCookieParams();
-        $val = isset($cookies[IdAuthClient::COOKIE_REFRESH]) ? trim((string) $cookies[IdAuthClient::COOKIE_REFRESH]) : '';
+        $val = isset($cookies[self::COOKIE_REFRESH]) ? trim((string) $cookies[self::COOKIE_REFRESH]) : '';
 
         return $val !== '' ? $val : null;
     }
@@ -160,10 +163,10 @@ final class SuperAdminAuthMiddleware implements MiddlewareInterface
         $attrs = $this->cookieAttrs($request, $maxAge);
         $cookies = [];
         if (!empty($data['token'])) {
-            $cookies[] = sprintf('%s=%s; %s', IdAuthClient::COOKIE_ACCESS, rawurlencode((string) $data['token']), $attrs);
+            $cookies[] = sprintf('%s=%s; %s', self::COOKIE_ACCESS, rawurlencode((string) $data['token']), $attrs);
         }
         if (!empty($data['refreshToken'])) {
-            $cookies[] = sprintf('%s=%s; %s', IdAuthClient::COOKIE_REFRESH, rawurlencode((string) $data['refreshToken']), $attrs);
+            $cookies[] = sprintf('%s=%s; %s', self::COOKIE_REFRESH, rawurlencode((string) $data['refreshToken']), $attrs);
         }
 
         return $cookies;
@@ -174,23 +177,17 @@ final class SuperAdminAuthMiddleware implements MiddlewareInterface
     {
         $secure = ($this->isProd || $request->getUri()->getScheme() === 'https') ? '; Secure' : '';
         $expired = 'Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT' . $secure;
-        $cookies = [
-            sprintf('%s=; %s', IdAuthClient::COOKIE_ACCESS, $expired),
-            sprintf('%s=; %s', IdAuthClient::COOKIE_REFRESH, $expired),
+
+        return [
+            sprintf('%s=; %s', self::COOKIE_ACCESS, $expired),
+            sprintf('%s=; %s', self::COOKIE_REFRESH, $expired),
         ];
-
-        $attrs = $this->cookieAttrs($request, 0) . '; Expires=Thu, 01 Jan 1970 00:00:00 GMT';
-        if (str_contains($attrs, 'Domain=')) {
-            $cookies[] = sprintf('%s=; %s', IdAuthClient::COOKIE_ACCESS, $attrs);
-            $cookies[] = sprintf('%s=; %s', IdAuthClient::COOKIE_REFRESH, $attrs);
-        }
-
-        return $cookies;
     }
 
     private function cookieAttrs(ServerRequestInterface $request, int $maxAge): string
     {
         $secure = $this->isProd || $request->getUri()->getScheme() === 'https';
+        // Host-only (sin Domain=): nunca colisiona con sesiones de estudios en *.mistudio.style
         $parts = [
             'Path=/',
             'HttpOnly',
@@ -199,12 +196,6 @@ final class SuperAdminAuthMiddleware implements MiddlewareInterface
         ];
         if ($secure) {
             $parts[] = 'Secure';
-        }
-
-        $host = strtolower($request->getUri()->getHost());
-        $domain = strtolower(ltrim($this->baseDomain, '.'));
-        if ($domain !== '' && str_contains($domain, '.') && ($host === $domain || str_ends_with($host, '.' . $domain))) {
-            $parts[] = 'Domain=.' . $domain;
         }
 
         return implode('; ', $parts);

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Controllers\AuthController;
 use App\Controllers\PageController;
+use App\Controllers\SuperAdminController;
 use App\Middlewares\CsrfOriginMiddleware;
 use App\Middlewares\MockTenantMiddleware;
 use App\Middlewares\OwnerAuthMiddleware;
@@ -148,6 +149,13 @@ return [
         (string) ($c->get('settings')['app']['base_path'] ?? ''),
         (string) ($c->get('settings')['tenant']['base_domain'] ?? ''),
         (bool) ($c->get('settings')['tenant']['use_subdomains'] ?? false),
+    ),
+
+    SuperAdminController::class => static fn (ContainerInterface $c): SuperAdminController => new SuperAdminController(
+        $c->get(SuperAdminService::class),
+        $c->get(IdAuthClient::class),
+        $c->get('settings')['superadmin']['emails'] ?? [],
+        ($c->get('settings')['app']['env'] ?? 'production') === 'production',
     ),
 
     CsrfOriginMiddleware::class => static fn (ContainerInterface $c): CsrfOriginMiddleware => new CsrfOriginMiddleware(

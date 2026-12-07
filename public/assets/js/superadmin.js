@@ -142,7 +142,7 @@ function superAdminApp() {
             }
             this.loginBusy = true;
             try {
-                await api('POST', '/auth/login', {
+                await api('POST', '/api/superadmin/login', {
                     identifier: this.loginForm.identifier.trim(),
                     password: this.loginForm.password,
                 });
@@ -157,7 +157,7 @@ function superAdminApp() {
 
         async logout() {
             try {
-                await api('POST', '/auth/logout');
+                await api('POST', '/api/superadmin/logout');
             } catch (_) {}
             this.user = null;
             this.subscribers = [];

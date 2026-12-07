@@ -26,6 +26,8 @@ final class CsrfOriginMiddleware implements MiddlewareInterface
     private const SESSION_COOKIES = [
         IdAuthClient::COOKIE_ACCESS,
         IdAuthClient::COOKIE_REFRESH,
+        SuperAdminAuthMiddleware::COOKIE_ACCESS,
+        SuperAdminAuthMiddleware::COOKIE_REFRESH,
         'citas_client_token',
         'client_session',
     ];
