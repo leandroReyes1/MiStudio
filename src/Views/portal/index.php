@@ -1169,7 +1169,7 @@
             <div class="flex-1 overflow-y-auto p-6">
             <div class="flex items-start justify-between gap-4">
                 <div>
-                    <h2 class="text-lg font-extrabold text-slate-900">Instalar <span x-text="config.name"></span></h2>
+                    <h2 class="text-lg font-extrabold text-slate-900">Instalar MiStudio</h2>
                     <p class="text-xs text-slate-500">Úsala como app en celular, tablet o computadora.</p>
                 </div>
                 <button type="button" @click="installGuideModal = false" class="rounded-lg p-1 text-slate-400 hover:bg-slate-100">
@@ -1179,15 +1179,15 @@
             <div class="mt-4 space-y-3 text-sm text-slate-600">
                 <div x-show="!isSecureOrigin" class="rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-amber-900">
                     <p class="font-bold">Conexión HTTP local detectada</p>
-                    <p class="mt-1 text-xs">Los navegadores solo permiten la descarga directa de la app en <strong>HTTPS</strong> (o <code>localhost</code>). Al activar SSL en Laragon o subirlo a producción con HTTPS, al pulsar <strong>Instalar</strong> se descargará automáticamente.</p>
+                    <p class="mt-1 text-xs">Los navegadores solo permiten la descarga directa de la app en <strong>HTTPS</strong> (o <code>localhost</code>).</p>
                 </div>
                 <div class="rounded-2xl bg-slate-50 p-3.5">
-                    <p class="font-bold text-slate-900">En iPhone / iPad (Safari)</p>
+                    <p class="font-bold text-slate-900">Android / PC (Chrome, Edge, Brave, Samsung Internet, Firefox)</p>
+                    <p class="mt-1 text-xs">Toca el menú del navegador (<strong>⋮</strong> o <strong>☰</strong>) y selecciona <strong>Instalar aplicación</strong> o <strong>Agregar a pantalla de inicio</strong>.</p>
+                </div>
+                <div class="rounded-2xl bg-slate-50 p-3.5">
+                    <p class="font-bold text-slate-900">iPhone / iPad (Safari)</p>
                     <p class="mt-1 text-xs">Toca el botón <strong>Compartir</strong> (cuadro con flecha hacia arriba) y selecciona <strong>Agregar a pantalla de inicio</strong>.</p>
-                </div>
-                <div class="rounded-2xl bg-slate-50 p-3.5">
-                    <p class="font-bold text-slate-900">En Android / PC (Chrome o Edge)</p>
-                    <p class="mt-1 text-xs">Abre el menú del navegador (<strong>⋮</strong>) o el icono de instalación en la barra de direcciones y elige <strong>Instalar aplicación</strong>.</p>
                 </div>
             </div>
             <button type="button" class="btn-primary mt-5 w-full" @click="installGuideModal = false">Entendido</button>

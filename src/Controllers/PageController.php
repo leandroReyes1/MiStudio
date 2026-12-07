@@ -155,20 +155,22 @@ final class PageController extends Controller
         if (is_array($tenant) && !empty($tenant['slug'])) {
             $slug = (string) $tenant['slug'];
             $startUrl = $isAdminPwa ? "{$prefix}/{$slug}/admin" : "{$prefix}/{$slug}";
+            $scope = $startUrl;
             $rawName = (string) $tenant['name'];
             $description = $isAdminPwa
                 ? "Panel administrativo de {$rawName} en MiStudio"
                 : (string) ($tenant['tagline'] ?? 'Agenda y administra tus citas en línea');
         } else {
             $startUrl = $prefix . '/';
+            $scope = $prefix . '/';
             $description = 'Agenda, citas y tienda en línea para estudios y salones';
         }
 
-        // Las 2 apps instalables siempre llevan el logo oficial de MiStudio y un `id` único
-        // para poder instalar ambas por separado en el mismo celular (Cliente y Admin).
+        // Las 2 apps instalables siempre llevan el logo oficial de MiStudio, nombre propio
+        // (MiStudio para cliente / MiStudio Admin para panel) y scope/id independientes
+        // para que Chrome/Edge/Samsung Internet permitan instalar ambas en el mismo celular.
         $name = $isAdminPwa ? 'MiStudio Admin' : 'MiStudio';
         $shortName = $isAdminPwa ? 'MiStudio Admin' : 'MiStudio';
-        $scope = $prefix . '/';
         $baseAssets = $prefix . '/assets';
         $icon192 = "{$baseAssets}/brand/app-icon-192.png";
         $icon512 = "{$baseAssets}/brand/app-icon-512.png";

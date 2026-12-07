@@ -3028,9 +3028,9 @@
         <div class="w-full max-w-sm rounded-3xl bg-white p-6 shadow-2xl space-y-4 text-center">
             <img src="<?= $e($basePath) ?>/assets/brand/app-icon.png" alt="MiStudio" class="mx-auto h-14 w-14 rounded-2xl shadow-md">
             <div>
-                <h3 class="text-lg font-extrabold text-slate-900">Instalar MiStudio</h3>
+                <h3 class="text-lg font-extrabold text-slate-900">Instalar MiStudio Admin</h3>
                 <p class="mt-1 text-xs leading-relaxed text-slate-500">
-                    En <strong>Android / Chrome</strong> toca el menú <strong>⋮ → Instalar aplicación</strong>.<br>
+                    En <strong>Android / PC</strong> (Chrome, Edge, Brave, Samsung Internet, Firefox) toca el menú <strong>⋮ / ☰ → Instalar aplicación</strong>.<br>
                     En <strong>iPhone / Safari</strong> toca <strong>Compartir ↑ → Agregar a pantalla de inicio</strong>.
                 </p>
             </div>
