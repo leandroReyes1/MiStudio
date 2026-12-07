@@ -70,7 +70,7 @@ final class SecurityHeadersMiddleware implements MiddlewareInterface
             ->withHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups')
             ->withHeader(
                 'Permissions-Policy',
-                'camera=(), geolocation=(), microphone=(self), payment=(self "https://sdk.mercadopago.com" "https://*.mercadopago.com" "https://*.mercadopago.com.mx")'
+                'camera=(), geolocation=(), microphone=(self), payment=*'
             );
 
         if ($isHttps) {
@@ -91,6 +91,8 @@ final class SecurityHeadersMiddleware implements MiddlewareInterface
                 "font-src 'self' data: https://fonts.gstatic.com https://http2.mlstatic.com https://*.mlstatic.com",
                 "img-src 'self' data: blob: https: https://http2.mlstatic.com https://*.mercadopago.com https://*.mercadolibre.com",
                 "media-src 'self' blob: data: https:",
+                "worker-src 'self' blob:",
+                "child-src 'self' blob: https://sdk.mercadopago.com https://api.mercadopago.com https://*.mercadopago.com https://*.mercadopago.com.mx https://*.mercadolibre.com https://*.mercadolibre.com.mx https://http2.mlstatic.com https://*.mlstatic.com",
                 "connect-src 'self' https://id.leanjr.tech https://api.mercadopago.com https://sdk.mercadopago.com https://*.mercadopago.com https://*.mercadopago.com.mx https://*.mercadolibre.com https://*.mercadolibre.com.mx https://http2.mlstatic.com https://*.mlstatic.com https://api.qrserver.com https://accounts.google.com",
                 "frame-src 'self' https://maps.google.com https://www.google.com https://sdk.mercadopago.com https://api.mercadopago.com https://*.mercadopago.com https://*.mercadopago.com.mx https://*.mercadolibre.com https://*.mercadolibre.com.mx https://http2.mlstatic.com https://*.mlstatic.com https://accounts.google.com https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com https://www.instagram.com https://www.tiktok.com https://www.facebook.com",
             ]);

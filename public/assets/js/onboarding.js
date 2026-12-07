@@ -270,14 +270,25 @@ function onboarding() {
             }
         },
 
-        async mountCardBrick() {
+        async mountCardBrick(attempt = 0) {
             const pk = this.config.mp_public_key || window.APP?.mpPublicKey || '';
-            if (!pk) {
-                this.brickError = 'Falta configurar MP_PUBLIC_KEY en el servidor.';
+            if (!pk || pk.startsWith('PEGA_') || pk.startsWith('<')) {
+                this.brickError = 'Falta configurar MP_PUBLIC_KEY válido en el servidor.';
                 return;
             }
             if (typeof window.MercadoPago !== 'function') {
-                setTimeout(() => this.mountCardBrick(), 400);
+                if (attempt >= 15) {
+                    this.brickError = 'No se pudo cargar el SDK de Mercado Pago. Recarga la página con Ctrl+Shift+R o desactiva bloqueadores de anuncios.';
+                    return;
+                }
+                if (attempt === 2 && !document.querySelector('script[data-mp-fallback]')) {
+                    const s = document.createElement('script');
+                    s.src = 'https://sdk.mercadopago.com/js/v2';
+                    s.async = true;
+                    s.dataset.mpFallback = '1';
+                    document.head.appendChild(s);
+                }
+                setTimeout(() => this.mountCardBrick(attempt + 1), 400);
                 return;
             }
             const container = document.getElementById('mp-card-brick-container');
@@ -328,11 +339,13 @@ function onboarding() {
                             });
                         }),
                         onError: (err) => {
-                            this.brickError = err?.message || 'Revisa los datos de tu tarjeta.';
+                            console.error('[MercadoPago Brick onError]', err);
+                            this.brickError = err?.message || 'Error al cargar el formulario de tarjeta de Mercado Pago.';
                         },
                     },
                 });
             } catch (error) {
+                console.error('[MercadoPago Brick catch]', error);
                 this.brickError = error?.message || 'No se pudo cargar el formulario de Mercado Pago.';
             }
         },

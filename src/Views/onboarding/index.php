@@ -708,7 +708,7 @@
     <div x-show="toast" x-transition class="fixed inset-x-4 bottom-5 z-50 mx-auto max-w-md rounded-2xl bg-slate-900 px-4 py-3 text-sm text-white shadow-xl" x-text="toast"></div>
 </div>
 
-<script src="<?= $e($basePath) ?>/assets/js/onboarding.js?v=9"></script>
+<script src="<?= $e($basePath) ?>/assets/js/onboarding.js?v=10"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
 </body>
 </html>
