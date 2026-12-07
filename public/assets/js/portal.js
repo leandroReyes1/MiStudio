@@ -1240,7 +1240,7 @@ function portal() {
             }
 
             if ('serviceWorker' in navigator && window.isSecureContext) {
-                const swUrl = (window.APP.basePath || '') + '/sw.js?v=2';
+                const swUrl = (window.APP.basePath || '') + '/sw.js?v=5';
                 navigator.serviceWorker.register(swUrl, { scope: (window.APP.basePath || '') + '/' }).then((reg) => {
                     this.swRegistration = reg;
                 }).catch(() => {});

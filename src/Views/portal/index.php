@@ -2098,7 +2098,7 @@
     </div>
 
     <!-- ============================================================ Banner flotante: Instalar App (PWA) -->
-    <div x-show="installBannerOpen && !footerInView && !loading && !fatalError && !isStandalone && !chatModal && !cartModal && !mobileMenuOpen && !authModal && !profileModal && !notifModal && !installGuideModal && !legalModal && !activePhoto"
+    <div x-show="installBannerOpen && !loading && !fatalError && !isStandalone && !chatModal && !cartModal && !mobileMenuOpen && !authModal && !profileModal && !notifModal && !installGuideModal && !legalModal && !activePhoto"
          x-transition:enter="transition ease-out duration-300"
          x-transition:enter-start="opacity-0 translate-y-4"
          x-transition:enter-end="opacity-100 translate-y-0"
@@ -2209,7 +2209,7 @@
     <div x-show="toast" x-transition class="fixed inset-x-4 bottom-24 md:bottom-4 z-50 mx-auto max-w-md rounded-2xl bg-slate-900 px-4 py-3 text-sm text-white shadow-xl" x-text="toast"></div>
 </div>
 
-<script src="<?= $e($basePath) ?>/assets/js/portal.js?v=41"></script>
+<script src="<?= $e($basePath) ?>/assets/js/portal.js?v=42"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
 </body>
 </html>

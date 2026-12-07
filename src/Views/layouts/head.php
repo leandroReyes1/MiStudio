@@ -419,4 +419,4 @@
     }
 </style>
 <script src="<?= $e($basePath) ?>/assets/js/app.js?v=12"></script>
-<script src="<?= $e($basePath) ?>/assets/js/call-manager.js?v=1"></script>
+<script src="<?= $e($basePath) ?>/assets/js/call-manager.js?v=2"></script>
