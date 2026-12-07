@@ -38,6 +38,25 @@ final class JsonExceptionMiddleware implements MiddlewareInterface
             ));
 
             return $response->withHeader('Content-Type', 'application/json; charset=utf-8');
+        } catch (\PDOException $e) {
+            // Errores de base de datos (ej. migración pendiente): se registran en el log y se responde JSON amigable
+            error_log(sprintf(
+                '[DB Error] %s %s => %s',
+                $request->getMethod(),
+                $request->getUri()->getPath(),
+                $e->getMessage(),
+            ));
+
+            $response = $this->responseFactory->createResponse(500);
+            $response->getBody()->write((string) json_encode(
+                ['error' => [
+                    'code'    => 'DB_ERROR',
+                    'message' => 'Ocurrió un problema temporal al procesar tu solicitud. Intenta de nuevo en unos momentos.',
+                ]],
+                JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES,
+            ));
+
+            return $response->withHeader('Content-Type', 'application/json; charset=utf-8');
         }
     }
 }

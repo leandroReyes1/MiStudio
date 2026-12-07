@@ -187,7 +187,12 @@ final class OrderService
                 $rawAddr = is_array($input['delivery_address'] ?? null) ? $input['delivery_address'] : [];
                 $deliveryAddress = ClientAddressService::validateAddress($rawAddr);
                 if ($authenticatedClientId !== null) {
-                    $this->addresses->saveIfNew($tenantId, $authenticatedClientId, $globalUserId, $deliveryAddress);
+                    // Guardar en "Mis direcciones" nunca debe bloquear la compra
+                    try {
+                        $this->addresses->saveIfNew($tenantId, $authenticatedClientId, $globalUserId, $deliveryAddress);
+                    } catch (\Throwable $e) {
+                        error_log('[OrderService] No se pudo guardar la dirección del cliente: ' . $e->getMessage());
+                    }
                 }
             }
         }
