@@ -34,17 +34,6 @@
                 ?>
             </button>
 
-            <!-- Botón de actualización disponible (móvil, solo visible si hay cambios nuevos en el servidor) -->
-            <button type="button" x-show="appUpdateCount > 0" @click="applyAppUpdate()"
-                    :disabled="applyingUpdate"
-                    class="md:hidden absolute right-4 top-1/2 -translate-y-1/2 grid h-9 w-9 place-items-center rounded-full bg-emerald-50 text-emerald-700 ring-1 ring-emerald-300 shadow-xs hover:bg-emerald-100 transition"
-                    :title="`Hay ${appUpdateCount} actualización(es) disponible(s). Toca para actualizar.`"
-                    aria-label="Actualizar aplicación">
-                <svg class="h-[18px] w-[18px]" :class="applyingUpdate && 'animate-spin'" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99"/></svg>
-                <span class="absolute -right-1 -top-1 grid min-w-[18px] h-[18px] place-items-center rounded-full bg-emerald-600 px-1 text-[10px] font-extrabold text-white shadow-sm"
-                      x-text="appUpdateCount > 9 ? '9+' : appUpdateCount"></span>
-            </button>
-
             <!-- Menú central One-Page (Desktop) -->
             <nav class="hidden md:flex items-center gap-1.5 text-sm font-semibold">
                 <button type="button" @click="scrollToSection('inicio')" class="rounded-xl px-3.5 py-2.5 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition">Inicio</button>
@@ -102,20 +91,12 @@
                             <span x-show="profileActivityCount > 0"
                                   class="rounded-full bg-brand px-1.5 py-0.5 text-[10px] font-extrabold text-brand-contrast"
                                   x-text="profileActivityCount"></span>
+                            <span x-show="appUpdateCount > 0"
+                                  class="absolute -right-1 -top-1 grid min-w-[16px] h-[16px] place-items-center rounded-full bg-emerald-600 px-1 text-[9px] font-extrabold text-white shadow-sm"
+                                  x-text="appUpdateCount > 9 ? '9+' : appUpdateCount"></span>
                         </button>
                     </div>
                 </template>
-
-                <!-- Botón de actualización disponible (desktop, solo visible si hay cambios nuevos en el servidor) -->
-                <button type="button" x-show="appUpdateCount > 0" @click="applyAppUpdate()"
-                        :disabled="applyingUpdate"
-                        class="relative grid h-9 w-9 place-items-center rounded-full bg-emerald-50 text-emerald-700 ring-1 ring-emerald-300 hover:bg-emerald-100 transition"
-                        :title="`Hay ${appUpdateCount} actualización(es) disponible(s). Toca para actualizar.`"
-                        aria-label="Actualizar aplicación">
-                    <svg class="h-[18px] w-[18px]" :class="applyingUpdate && 'animate-spin'" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99"/></svg>
-                    <span class="absolute -right-1 -top-1 grid min-w-[18px] h-[18px] place-items-center rounded-full bg-emerald-600 px-1 text-[10px] font-extrabold text-white shadow-sm"
-                          x-text="appUpdateCount > 9 ? '9+' : appUpdateCount"></span>
-                </button>
 
                 <button type="button" @click="toggleTheme()"
                         class="grid h-9 w-9 place-items-center rounded-full bg-slate-100 text-slate-700 hover:bg-slate-200 transition"
@@ -1428,6 +1409,15 @@
                                   class="absolute -right-1 -top-1 grid min-w-[16px] h-[16px] place-items-center rounded-full bg-rose-600 px-1 text-[9px] font-extrabold text-white"
                                   x-text="unreadNotifications > 9 ? '9+' : unreadNotifications"></span>
                         </button>
+                        <button type="button" x-show="appUpdateCount > 0" @click="applyAppUpdate()"
+                                :disabled="applyingUpdate"
+                                class="relative grid h-9 w-9 place-items-center rounded-xl bg-emerald-50 text-emerald-700 ring-1 ring-emerald-300 hover:bg-emerald-100 transition"
+                                :title="`Hay ${appUpdateCount} actualización(es) disponible(s). Toca para actualizar.`"
+                                aria-label="Actualizar aplicación">
+                            <svg class="h-4 w-4" :class="applyingUpdate && 'animate-spin'" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99"/></svg>
+                            <span class="absolute -right-1 -top-1 grid min-w-[16px] h-[16px] place-items-center rounded-full bg-emerald-600 px-1 text-[9px] font-extrabold text-white shadow-sm"
+                                  x-text="appUpdateCount > 9 ? '9+' : appUpdateCount"></span>
+                        </button>
                         <button type="button" @click="logoutClient()"
                                 class="grid h-9 w-9 place-items-center rounded-xl bg-slate-100 text-slate-600 hover:bg-rose-50 hover:text-rose-600 transition"
                                 title="Cerrar sesión" aria-label="Cerrar sesión">
@@ -1972,6 +1962,9 @@
                     <span x-show="client && unreadNotifications > 0"
                           class="absolute -right-2 -top-1.5 grid min-w-[16px] h-[16px] place-items-center rounded-full bg-rose-600 px-1 text-[9px] font-extrabold text-white shadow-sm ring-1 ring-white"
                           x-text="unreadNotifications > 9 ? '9+' : unreadNotifications"></span>
+                    <span x-show="appUpdateCount > 0 && (!client || unreadNotifications === 0)"
+                          class="absolute -right-2 -top-1.5 grid min-w-[16px] h-[16px] place-items-center rounded-full bg-emerald-600 px-1 text-[9px] font-extrabold text-white shadow-sm ring-1 ring-white"
+                          x-text="appUpdateCount > 9 ? '9+' : appUpdateCount"></span>
                 </span>
                 <span class="truncate text-[10px] leading-none">Perfil</span>
             </button>
@@ -2025,6 +2018,16 @@
                         <span x-show="unreadNotifications > 0"
                               class="absolute -right-1 -top-1 grid min-w-[16px] h-[16px] place-items-center rounded-full bg-rose-600 px-1 text-[9px] font-extrabold text-white shadow-sm"
                               x-text="unreadNotifications > 9 ? '9+' : unreadNotifications"></span>
+                    </button>
+                    <!-- Actualización disponible (en el perfil del cliente) -->
+                    <button type="button" x-show="appUpdateCount > 0" @click="applyAppUpdate()"
+                            :disabled="applyingUpdate"
+                            class="relative grid h-9 w-9 place-items-center rounded-xl bg-emerald-50 text-emerald-700 ring-1 ring-emerald-300 hover:bg-emerald-100 transition"
+                            :title="`Hay ${appUpdateCount} actualización(es) disponible(s). Toca para actualizar.`"
+                            aria-label="Actualizar aplicación">
+                        <svg class="h-4 w-4" :class="applyingUpdate && 'animate-spin'" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99"/></svg>
+                        <span class="absolute -right-1 -top-1 grid min-w-[16px] h-[16px] place-items-center rounded-full bg-emerald-600 px-1 text-[9px] font-extrabold text-white shadow-sm"
+                              x-text="appUpdateCount > 9 ? '9+' : appUpdateCount"></span>
                     </button>
                     <!-- Tema claro / nocturno (solo ícono) -->
                 <button type="button" @click="toggleTheme()"
