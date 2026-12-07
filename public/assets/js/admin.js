@@ -330,7 +330,7 @@ function admin() {
             } catch (_) {}
             const base = window.APP?.basePath || '';
             const slug = this.settings.slug || window.APP?.tenantSlug || '';
-            const loginUrl = slug ? `${base}/s/${slug}/login` : `${base}/login`;
+            const loginUrl = slug ? `${base}/${slug}/login` : `${base}/login`;
             document.documentElement.style.visibility = 'hidden';
             window.location.replace(loginUrl);
         },
@@ -351,7 +351,7 @@ function admin() {
             } catch (_) {}
             const base = window.APP?.basePath || '';
             const slug = this.settings.slug || window.APP?.tenantSlug || '';
-            const loginUrl = slug ? `${base}/s/${slug}/login` : `${base}/login`;
+            const loginUrl = slug ? `${base}/${slug}/login` : `${base}/login`;
             document.documentElement.style.visibility = 'hidden';
             window.location.replace(loginUrl);
         },
@@ -585,7 +585,7 @@ function admin() {
         },
         get portalUrl() {
             const slug = this.settings.slug || window.APP?.tenantSlug || '';
-            if (slug) return `${window.APP.basePath || ''}/s/${slug}`;
+            if (slug) return `${window.APP.basePath || ''}/${slug}`;
             return (window.APP.basePath || '') + '/' + (window.APP.tenantParam ? `?tenant=${encodeURIComponent(window.APP.tenantParam)}` : '');
         },
 

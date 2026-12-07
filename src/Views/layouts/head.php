@@ -406,5 +406,5 @@
         .dropdown-item { @apply flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-sm transition; }
     }
 </style>
-<script src="<?= $e($basePath) ?>/assets/js/app.js?v=11"></script>
+<script src="<?= $e($basePath) ?>/assets/js/app.js?v=12"></script>
 <script src="<?= $e($basePath) ?>/assets/js/call-manager.js?v=1"></script>

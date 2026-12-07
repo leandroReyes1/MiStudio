@@ -231,7 +231,7 @@ final class StaffService
         $tenant = $this->tenants->findById($tenantId);
         $slug = is_array($tenant) && !empty($tenant['slug']) ? (string) $tenant['slug'] : '';
         $prefix = rtrim($this->appUrl, '/') . $this->basePath;
-        $loginUrl = $slug !== '' ? "{$prefix}/s/{$slug}/login" : "{$prefix}/login";
+        $loginUrl = $slug !== '' ? "{$prefix}/{$slug}/login" : "{$prefix}/login";
 
         $authUserId = null;
         $tempPassword = null;

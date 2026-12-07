@@ -152,7 +152,7 @@
 
             const targetAdmin = nextUrl
                 || data.studio?.admin_url
-                || (studioSlug ? (base + '/s/' + studioSlug + '/admin') : (base + '/admin'));
+                || (studioSlug ? (base + '/' + studioSlug + '/admin') : (base + '/admin'));
 
             if (data.mustChangePassword) {
                 window.location.replace(base + '/change-password?first=1&required=1&next=' + encodeURIComponent(targetAdmin));

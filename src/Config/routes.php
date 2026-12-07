@@ -263,4 +263,12 @@ return static function (App $app): void {
             $adm->patch('/staff/{id:[0-9]+}/access-status', [StaffController::class, 'updateAccessStatus']);
         })->add(new RoleMiddleware($adminOnlyRoles));
     })->add(OwnerAuthMiddleware::class);
+
+    // ---------------------------------------------------------------------
+    // Rutas limpias por negocio sin /s/: /{slug}, /{slug}/admin, /{slug}/login
+    // (Al final para no interferir con ninguna ruta fija de la plataforma)
+    // ---------------------------------------------------------------------
+    $app->get('/{slug:[a-z0-9][a-z0-9-]*}[/]', [PageController::class, 'portal']);
+    $app->get('/{slug:[a-z0-9][a-z0-9-]*}/admin[/]', [PageController::class, 'admin'])->add(OwnerAuthMiddleware::class);
+    $app->get('/{slug:[a-z0-9][a-z0-9-]*}/login[/]', [PageController::class, 'login']);
 };

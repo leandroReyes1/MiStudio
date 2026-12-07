@@ -112,7 +112,7 @@ final class SecurityHeadersMiddleware implements MiddlewareInterface
 
     private function isSensitivePath(string $path): bool
     {
-        if (preg_match('#^(/s/[a-z0-9-]+)?/(admin|login)(/|$)#i', $path) === 1) {
+        if (preg_match('#^(/(?:s/)?[a-z0-9-]+)?/(admin|login)(/|$)#i', $path) === 1) {
             return true;
         }
 

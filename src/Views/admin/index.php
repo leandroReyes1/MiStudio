@@ -20,7 +20,7 @@
         if (APP.authSource !== 'id') return;
         const base = APP.basePath || '';
         const slug = APP.tenantSlug || '';
-        const loginUrl = slug ? (base + '/s/' + slug + '/login') : (base + '/login');
+        const loginUrl = slug ? (base + '/' + slug + '/login') : (base + '/login');
 
         const verifySession = async (hideWhileChecking) => {
             if (hideWhileChecking) {
@@ -2977,7 +2977,7 @@
 </div>
 
 <script src="<?= $e($basePath) ?>/assets/js/calendar-poster.js?v=1"></script>
-<script src="<?= $e($basePath) ?>/assets/js/admin.js?v=45"></script>
+<script src="<?= $e($basePath) ?>/assets/js/admin.js?v=46"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
 </body>
 </html>

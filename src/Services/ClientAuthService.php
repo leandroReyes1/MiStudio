@@ -411,7 +411,7 @@ final class ClientAuthService
             'logo_url'           => $s['logo_url'],
             'tagline'            => $s['tagline'],
             'appointments_count' => $s['appointments_count'],
-            'url'                => "{$base}/s/{$s['slug']}",
+            'url'                => "{$base}/{$s['slug']}",
             'is_current'         => $s['tenant_id'] === $tenantId,
         ], $this->globalUsers->listStudios($globalId));
     }

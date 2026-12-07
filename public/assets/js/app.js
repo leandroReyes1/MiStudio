@@ -55,7 +55,7 @@
             if (response.status === 401 && APP.scope === 'admin' && APP.authSource === 'id') {
                 const base = APP.basePath || '';
                 const slug = APP.tenantSlug || '';
-                const loginUrl = slug ? `${base}/s/${slug}/login` : `${base}/login`;
+                const loginUrl = slug ? `${base}/${slug}/login` : `${base}/login`;
                 window.location.replace(loginUrl);
             }
 

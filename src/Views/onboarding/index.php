@@ -145,7 +145,7 @@
                                     <div class="grid h-10 w-10 place-items-center rounded-2xl bg-[#C5A880] text-sm font-extrabold text-[#121214]">AL</div>
                                     <div>
                                         <p class="text-sm font-extrabold text-white">Atelier Luna Studio</p>
-                                        <p class="text-[11px] text-[#9CA3AF]">mistudio.com/s/atelier-luna</p>
+                                        <p class="text-[11px] text-[#9CA3AF]">mistudio.style/atelier-luna</p>
                                     </div>
                                 </div>
                                 <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-1 text-[10px] font-bold text-emerald-300 ring-1 ring-emerald-400/30">
@@ -464,7 +464,7 @@
                     <label class="label">Nombre del negocio</label>
                     <input id="onb-business-name" type="text" class="input" x-model="form.business_name" required maxlength="120" placeholder="Ej. Estudio Luna Nails & Lashes">
                     <p class="mt-1 text-xs text-slate-500" x-show="previewSlug">
-                        Tu enlace público será: <strong class="text-brand-ink" x-text="(config.base_public_prefix || (window.location.origin + '/s/')) + previewSlug"></strong>
+                        Tu enlace público será: <strong class="text-brand-ink" x-text="(config.base_public_prefix || (window.location.origin + '/')) + previewSlug"></strong>
                     </p>
                     <p class="field-error" x-show="errors.business_name" x-text="errors.business_name"></p>
                 </div>

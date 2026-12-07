@@ -69,7 +69,7 @@ final class OnboardingService
             'is_sandbox'             => $this->mp->isSandbox(),
             'is_dev'                 => $this->isDev,
             'auth_api_configured'    => $this->idAuth->isConfigured(),
-            'base_public_prefix'     => rtrim($this->appUrl, '/') . $this->basePath . '/s/',
+            'base_public_prefix'     => rtrim($this->appUrl, '/') . $this->basePath . '/',
         ];
     }
 
@@ -321,7 +321,7 @@ final class OnboardingService
         $urls = $this->studioUrls((string) $reg['slug']);
         $backUrl = str_starts_with($urls['login_url'], 'https://')
             ? $urls['login_url']
-            : 'https://mistudio.style/s/' . $reg['slug'] . '/login';
+            : 'https://mistudio.style/' . $reg['slug'] . '/login';
 
         $preapprovalPayload = [
             'reason'             => (string) $plan['name'] . ' · ' . $reg['business_name'],
@@ -1025,9 +1025,14 @@ final class OnboardingService
         $base = strtolower(trim((string) preg_replace('/[^a-z0-9]+/i', '-', $clean), '-'));
         $base = substr($base !== '' ? $base : 'estudio', 0, 50);
 
-        $candidate = $base;
+        $candidate = in_array($base, \App\Middlewares\MockTenantMiddleware::RESERVED_ROOT_SEGMENTS, true)
+            ? substr($base, 0, 43) . '-studio'
+            : $base;
         $i = 2;
-        while ($this->tenants->findBySlug($candidate) !== null) {
+        while (
+            in_array($candidate, \App\Middlewares\MockTenantMiddleware::RESERVED_ROOT_SEGMENTS, true)
+            || $this->tenants->findBySlug($candidate) !== null
+        ) {
             $candidate = substr($base, 0, 46) . '-' . $i;
             $i++;
         }
@@ -1041,9 +1046,9 @@ final class OnboardingService
         $prefix = rtrim($this->appUrl, '/') . $this->basePath;
 
         return [
-            'public_url' => "{$prefix}/s/{$slug}",
-            'admin_url'  => "{$prefix}/s/{$slug}/admin",
-            'login_url'  => "{$prefix}/s/{$slug}/login",
+            'public_url' => "{$prefix}/{$slug}",
+            'admin_url'  => "{$prefix}/{$slug}/admin",
+            'login_url'  => "{$prefix}/{$slug}/login",
         ];
     }
 }

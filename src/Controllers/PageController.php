@@ -177,9 +177,17 @@ final class PageController extends Controller
     {
         $tenant = $request->getAttribute('tenant');
 
-        // En desarrollo (?tenant=slug) o en ruta pública /s/{slug}, propagamos el tenant a la API.
+        // En desarrollo (?tenant=slug) o en ruta pública /{slug} (o /s/{slug}), propagamos el tenant a la API.
         $path = $request->getUri()->getPath();
-        $fromPath = preg_match('#^/s/([a-z0-9][a-z0-9-]*)(?:/|$)#i', $path, $pm) ? strtolower($pm[1]) : null;
+        $fromPath = null;
+        if (preg_match('#^/s/([a-z0-9][a-z0-9-]*)(?:/|$)#i', $path, $pm)) {
+            $fromPath = strtolower($pm[1]);
+        } elseif (preg_match('#^/([a-z0-9][a-z0-9-]*)(?:/(?:admin|login))?/?$#i', $path, $pm)) {
+            $cand = strtolower($pm[1]);
+            if (!in_array($cand, \App\Middlewares\MockTenantMiddleware::RESERVED_ROOT_SEGMENTS, true)) {
+                $fromPath = $cand;
+            }
+        }
         $tenantParam = $fromPath ?? (isset($request->getQueryParams()['tenant']) ? (string) $tenant['slug'] : null);
 
         return [

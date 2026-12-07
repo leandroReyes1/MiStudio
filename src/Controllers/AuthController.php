@@ -437,8 +437,8 @@ final class AuthController extends Controller
             'slug'                => $slug,
             'name'                => (string) $tenant['name'],
             'subscription_status' => (string) ($tenant['subscription_status'] ?? 'active'),
-            'admin_url'           => "{$base}/s/{$slug}/admin",
-            'public_url'          => "{$base}/s/{$slug}",
+            'admin_url'           => "{$base}/{$slug}/admin",
+            'public_url'          => "{$base}/{$slug}",
         ], $permissions];
     }
 

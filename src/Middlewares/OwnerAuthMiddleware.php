@@ -131,7 +131,7 @@ final class OwnerAuthMiddleware implements MiddlewareInterface
                     if (!$isApi && $member !== null && !empty($member['tenant_id'])) {
                         $own = $this->tenants->findById((int) $member['tenant_id']);
                         if ($own !== null) {
-                            return $this->applyCookies($this->redirect($this->basePath . '/s/' . $own['slug'] . '/admin'), $cookiesToSet);
+                            return $this->applyCookies($this->redirect($this->basePath . '/' . $own['slug'] . '/admin'), $cookiesToSet);
                         }
                     }
 
@@ -170,7 +170,7 @@ final class OwnerAuthMiddleware implements MiddlewareInterface
                 if ($mismatchById || $mismatchByEmail) {
                     $own = $authUserId !== '' ? $this->tenants->findByExternalOwnerId($authUserId) : null;
                     if (!$isApi && $own !== null) {
-                        return $this->applyCookies($this->redirect($this->basePath . '/s/' . $own['slug'] . '/admin'), $cookiesToSet);
+                        return $this->applyCookies($this->redirect($this->basePath . '/' . $own['slug'] . '/admin'), $cookiesToSet);
                     }
 
                     return $this->applyCookies(
@@ -296,7 +296,7 @@ final class OwnerAuthMiddleware implements MiddlewareInterface
     {
         $tenant = $request->getAttribute('tenant');
         $slug = is_array($tenant) && !empty($tenant['slug']) ? (string) $tenant['slug'] : '';
-        $loginPath = $slug !== '' ? "{$this->basePath}/s/{$slug}/login" : "{$this->basePath}/login";
+        $loginPath = $slug !== '' ? "{$this->basePath}/{$slug}/login" : "{$this->basePath}/login";
 
         return $loginPath . '?next=' . rawurlencode($this->currentPathWithQuery($request));
     }

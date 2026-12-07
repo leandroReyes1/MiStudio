@@ -53,6 +53,14 @@ final class MockTenantMiddleware implements MiddlewareInterface
         '/auth', '/api/auth', '/api/onboarding', '/api/mp', '/api/platform',
     ];
 
+    public const RESERVED_ROOT_SEGMENTS = [
+        'admin', 'api', 'auth', 'assets', 'uploads', 's',
+        'login', 'logout', 'registro', 'suscripcion', 'mistudio',
+        'change-password', 'forgot-password', 'reset-password',
+        'manifest', 'sw', 'static', 'www', 'app', 'mail',
+        'favicon', 'robots', 'sitemap', 'well-known',
+    ];
+
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
     {
         $path = $request->getUri()->getPath();
@@ -113,8 +121,17 @@ final class MockTenantMiddleware implements MiddlewareInterface
     private function resolveSlug(ServerRequestInterface $request): ?string
     {
         $path = $request->getUri()->getPath();
+        // Alias retrocompatible /s/{slug}
         if (preg_match('#^/s/([a-z0-9][a-z0-9-]*)(?:/|$)#i', $path, $m)) {
             return strtolower($m[1]);
+        }
+
+        // Rutas limpias sin /s/: /{slug}, /{slug}/admin, /{slug}/login
+        if (preg_match('#^/([a-z0-9][a-z0-9-]*)(?:/(?:admin|login))?/?$#i', $path, $m)) {
+            $candidate = strtolower($m[1]);
+            if (!in_array($candidate, self::RESERVED_ROOT_SEGMENTS, true)) {
+                return $candidate;
+            }
         }
 
         if ($this->config['allow_header_override']) {
@@ -138,7 +155,7 @@ final class MockTenantMiddleware implements MiddlewareInterface
             }
         }
 
-        // En producción con rutas /s/{slug} sobre el dominio raíz (mistudio.style/s/negocio),
+        // En producción con rutas /{slug} sobre el dominio raíz (mistudio.style/negocio),
         // el SPA envía X-Tenant-Slug en cada llamada a /api/* (y OwnerAuthMiddleware valida
         // pertenencia del dueño/staff en /api/admin/*).
         if (str_starts_with($path, '/api/')) {
@@ -148,13 +165,21 @@ final class MockTenantMiddleware implements MiddlewareInterface
             }
         }
 
-        // Respaldo same-origin por Referer (/s/{slug}) para /manifest.webmanifest o llamadas del SPA.
+        // Respaldo same-origin por Referer (/{slug} o /s/{slug}) para /manifest.webmanifest o llamadas del SPA.
         $referer = trim($request->getHeaderLine('Referer'));
         if ($referer !== '') {
             $refHost = strtolower((string) (parse_url($referer, PHP_URL_HOST) ?: ''));
             $refPath = (string) (parse_url($referer, PHP_URL_PATH) ?: '');
-            if ($refHost === $host && preg_match('#^/s/([a-z0-9][a-z0-9-]*)(?:/|$)#i', $refPath, $rm) === 1) {
-                return strtolower($rm[1]);
+            if ($refHost === $host) {
+                if (preg_match('#^/s/([a-z0-9][a-z0-9-]*)(?:/|$)#i', $refPath, $rm) === 1) {
+                    return strtolower($rm[1]);
+                }
+                if (preg_match('#^/([a-z0-9][a-z0-9-]*)(?:/(?:admin|login))?/?$#i', $refPath, $rm) === 1) {
+                    $refSlug = strtolower($rm[1]);
+                    if (!in_array($refSlug, self::RESERVED_ROOT_SEGMENTS, true)) {
+                        return $refSlug;
+                    }
+                }
             }
         }
 
