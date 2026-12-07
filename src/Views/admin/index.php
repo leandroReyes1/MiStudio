@@ -881,7 +881,12 @@
                                         <p class="font-bold text-slate-900" x-text="p.name"></p>
                                         <p class="whitespace-nowrap font-extrabold text-slate-900" x-text="Fmt.money(p.price)"></p>
                                     </div>
-                                    <p x-show="p.description" class="mt-1 line-clamp-2 text-xs text-slate-500" x-text="p.description"></p>
+                                    <div class="mt-1.5 flex items-center gap-1.5">
+                                        <span class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-bold"
+                                              :class="(p.stock_quantity || 0) <= 0 ? 'bg-rose-50 text-rose-700' : ((p.stock_quantity || 0) <= 3 ? 'bg-amber-50 text-amber-800' : 'bg-emerald-50 text-emerald-700')"
+                                              x-text="(p.stock_quantity || 0) <= 0 ? 'Agotado (0)' : ('Disponibles: ' + p.stock_quantity)"></span>
+                                    </div>
+                                    <p x-show="p.description" class="mt-1.5 line-clamp-2 text-xs text-slate-500" x-text="p.description"></p>
                                     <div class="mt-auto flex items-center justify-between gap-2 border-t border-slate-100 pt-3 mt-4">
                                         <button type="button" @click="toggleProduct(p)" class="relative inline-flex h-6 w-11 items-center rounded-full transition" :class="p.is_active ? 'bg-brand' : 'bg-slate-200'" :aria-label="p.is_active ? 'Desactivar' : 'Activar'">
                                             <span class="inline-block h-5 w-5 transform rounded-full bg-white shadow transition" :class="p.is_active ? 'translate-x-5' : 'translate-x-0.5'"></span>
@@ -908,7 +913,7 @@
                 <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                     <div>
                         <h1 class="text-2xl font-extrabold tracking-tight text-slate-900">Pedidos</h1>
-                        <p class="text-slate-500">Pedidos hechos desde el carrito para recoger y pagar en sucursal.</p>
+                        <p class="text-slate-500">Pedidos de tienda pagados en línea (recoger en sucursal o entrega a domicilio).</p>
                     </div>
                     <button type="button" class="btn-light" @click="loadOrders()">
                         <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
@@ -990,18 +995,55 @@
                                 <div class="min-w-0">
                                     <div class="flex flex-wrap items-center gap-2">
                                         <span class="rounded-lg bg-soft px-2.5 py-1 font-mono text-sm font-extrabold text-soft-contrast" x-text="o.order_code"></span>
-                                        <span class="badge" :class="ORDER_STATUS[o.status]?.cls" x-text="ORDER_STATUS[o.status]?.label || o.status_label"></span>
-                                        <span class="badge bg-slate-100 text-slate-600" x-text="o.pickup_label"></span>
+                                        <span class="badge" :class="ORDER_STATUS[o.status]?.cls" x-text="o.status_label || ORDER_STATUS[o.status]?.label"></span>
+                                        <span class="badge"
+                                              :class="o.pickup_method === 'home_delivery' ? 'bg-sky-50 text-sky-800 ring-1 ring-sky-200' : 'bg-slate-100 text-slate-600'"
+                                              x-text="o.pickup_label"></span>
+                                        <span class="badge"
+                                              :class="o.payment_status === 'paid' ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200' : 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'"
+                                              x-text="o.payment_status === 'paid' ? 'Pagado en línea ✓' : 'Pago pendiente'"></span>
                                     </div>
                                     <p class="mt-2 text-base font-bold text-slate-900">
                                         <span x-text="o.client_name"></span>
                                         <span class="ml-2 text-xs font-medium text-slate-500" x-text="Fmt.phone(o.client_phone)"></span>
                                     </p>
-                                    <p class="text-xs text-slate-400" x-text="formatDateTime(o.created_at) + ' · ' + o.payment_label"></p>
+                                    <p class="text-xs text-slate-400">
+                                        <span x-text="formatDateTime(o.created_at) + ' · ' + o.payment_label"></span>
+                                        <span x-show="o.client_email" x-text="' · ' + o.client_email"></span>
+                                    </p>
                                 </div>
                                 <div class="sm:text-right shrink-0">
                                     <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Total</p>
                                     <p class="text-2xl font-extrabold text-brand" x-text="Fmt.money(o.total_amount)"></p>
+                                </div>
+                            </div>
+
+                            <!-- Dirección completa de entrega a domicilio -->
+                            <div x-show="o.pickup_method === 'home_delivery' && o.delivery_address"
+                                 class="mt-3.5 rounded-2xl border border-sky-200/80 bg-sky-50/55 p-3.5 text-xs text-slate-700 space-y-2">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <span class="inline-flex items-center gap-1.5 font-extrabold text-sky-900">
+                                        <svg class="h-4 w-4 text-sky-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657 13.414 20.9a2 2 0 0 1-2.827 0l-4.244-4.243a8 8 0 1 1 11.314 0Z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/></svg>
+                                        Dirección de entrega a domicilio
+                                    </span>
+                                    <div class="flex items-center gap-1.5">
+                                        <button type="button" @click="copyOrderAddress(o)"
+                                                class="rounded-lg bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50 transition">
+                                            Copiar dirección
+                                        </button>
+                                        <a :href="'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(o.delivery_address_text || '')"
+                                           target="_blank" rel="noopener"
+                                           class="rounded-lg bg-white px-2.5 py-1 text-[11px] font-bold text-sky-700 ring-1 ring-sky-200 hover:bg-sky-50 transition">
+                                            Abrir mapa ↗
+                                        </a>
+                                    </div>
+                                </div>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1">
+                                    <p><strong class="text-slate-900">Calle y número:</strong> <span x-text="(o.delivery_address?.street || '') + ' #' + (o.delivery_address?.ext_number || '') + (o.delivery_address?.int_number ? (' · Int. ' + o.delivery_address.int_number) : '')"></span></p>
+                                    <p><strong class="text-slate-900">Tipo:</strong> <span x-text="deliveryPropertyLabel(o.delivery_address?.property_type)"></span></p>
+                                    <p><strong class="text-slate-900">Colonia / Fracc.:</strong> <span x-text="o.delivery_address?.neighborhood || '—'"></span></p>
+                                    <p><strong class="text-slate-900">Ciudad / Municipio:</strong> <span x-text="(o.delivery_address?.city || '') + (o.delivery_address?.state ? (', ' + o.delivery_address.state) : '') + (o.delivery_address?.postal_code ? (' · C.P. ' + o.delivery_address.postal_code) : '')"></span></p>
+                                    <p x-show="o.delivery_address?.cross_streets" class="sm:col-span-2"><strong class="text-slate-900">Entre calles / Referencias:</strong> <span x-text="o.delivery_address?.cross_streets"></span></p>
                                 </div>
                             </div>
 
@@ -1020,7 +1062,8 @@
                             <!-- Acciones -->
                             <div class="mt-4 flex flex-wrap items-center gap-1.5">
                                 <template x-for="to in (ORDER_TRANSITIONS[o.status] || [])" :key="to">
-                                    <button type="button" class="btn-xs" :class="ORDER_ACTION[to].cls" @click="changeOrderStatus(o, to)" x-text="ORDER_ACTION[to].label"></button>
+                                    <button type="button" class="btn-xs" :class="ORDER_ACTION[to].cls" @click="changeOrderStatus(o, to)"
+                                            x-text="(to === 'ready' && o.pickup_method === 'home_delivery') ? 'Listo para envío' : ORDER_ACTION[to].label"></button>
                                 </template>
                                 <a x-show="['pending', 'ready'].includes(o.status)"
                                    :href="Fmt.wa(o.client_phone, orderWhatsappMessage(o))" target="_blank" rel="noopener"
@@ -1187,18 +1230,44 @@
                         <p class="text-xs text-slate-500">Activa las secciones que necesita tu negocio. Al habilitarlas aparecen automáticamente en tu menú lateral y en tu portal público.</p>
 
                         <div class="mt-4 grid gap-4 sm:grid-cols-2">
-                            <div class="flex items-start justify-between gap-4 rounded-2xl border border-slate-200 p-4">
-                                <div>
-                                    <p class="font-bold text-slate-900">Productos</p>
-                                    <p class="mt-0.5 text-xs text-slate-500">Habilita <strong>Productos</strong> en tu menú lateral y en el menú superior del portal público para subir artículos en venta (foto, precio y descripción).</p>
+                            <div class="rounded-2xl border border-slate-200 p-4 space-y-3">
+                                <div class="flex items-start justify-between gap-4">
+                                    <div>
+                                        <p class="font-bold text-slate-900">Productos</p>
+                                        <p class="mt-0.5 text-xs text-slate-500">Habilita <strong>Productos</strong> con inventario y pago en línea con Mercado Pago.</p>
+                                    </div>
+                                    <button type="button" @click="toggleModule('enable_products')"
+                                            class="relative mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-full transition"
+                                            :class="settings.enable_products ? 'bg-brand' : 'bg-slate-200'"
+                                            aria-label="Activar espacio Productos">
+                                        <span class="inline-block h-5 w-5 transform rounded-full bg-white shadow transition"
+                                              :class="settings.enable_products ? 'translate-x-5' : 'translate-x-0.5'"></span>
+                                    </button>
                                 </div>
-                                <button type="button" @click="toggleModule('enable_products')"
-                                        class="relative mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-full transition"
-                                        :class="settings.enable_products ? 'bg-brand' : 'bg-slate-200'"
-                                        aria-label="Activar espacio Productos">
-                                    <span class="inline-block h-5 w-5 transform rounded-full bg-white shadow transition"
-                                          :class="settings.enable_products ? 'translate-x-5' : 'translate-x-0.5'"></span>
-                                </button>
+
+                                <!-- Modalidades de entrega (aparecen al habilitar Productos; puede elegir una o ambas) -->
+                                <div x-show="settings.enable_products" x-transition class="border-t border-slate-100 pt-3 space-y-2.5">
+                                    <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Modalidades de entrega (elige una o ambas)</p>
+                                    <div class="grid grid-cols-1 gap-2">
+                                        <label class="flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5 cursor-pointer transition"
+                                               :class="settings.products_pickup_enabled ? 'border-brand/60 bg-soft/45' : 'border-slate-200 bg-slate-50/50'">
+                                            <span class="text-xs font-semibold text-slate-800">Recoger en tienda / sucursal</span>
+                                            <input type="checkbox" :checked="settings.products_pickup_enabled"
+                                                   @change="toggleProductDeliveryMode('products_pickup_enabled')"
+                                                   class="rounded border-slate-300 text-brand focus:ring-brand/30">
+                                        </label>
+                                        <label class="flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5 cursor-pointer transition"
+                                               :class="settings.products_delivery_enabled ? 'border-brand/60 bg-soft/45' : 'border-slate-200 bg-slate-50/50'">
+                                            <span class="text-xs font-semibold text-slate-800">Entrega a domicilio (pide dirección completa al cliente)</span>
+                                            <input type="checkbox" :checked="settings.products_delivery_enabled"
+                                                   @change="toggleProductDeliveryMode('products_delivery_enabled')"
+                                                   class="rounded border-slate-300 text-brand focus:ring-brand/30">
+                                        </label>
+                                    </div>
+                                    <p x-show="!settings.mp_connected" class="rounded-xl bg-amber-50 px-3 py-2 text-[11px] font-medium text-amber-800">
+                                        Recuerda vincular tu cuenta de <strong>Mercado Pago</strong> abajo para cobrar productos en línea.
+                                    </p>
+                                </div>
                             </div>
 
                             <div class="flex items-start justify-between gap-4 rounded-2xl border border-slate-200 p-4">
@@ -2288,8 +2357,13 @@
                             <input type="number" step="0.01" min="0" class="input" x-model="productForm.price" required>
                             <p class="field-error" x-show="errors.price" x-text="errors.price"></p>
                         </div>
-                        <div class="flex items-end">
-                            <label class="flex items-center gap-2 pb-2.5 text-sm text-slate-600">
+                        <div>
+                            <label class="label">Cantidad disponible (stock)</label>
+                            <input type="number" step="1" min="0" max="999999" class="input" x-model="productForm.stock_quantity" required placeholder="Ej. 10">
+                            <p class="field-error" x-show="errors.stock_quantity" x-text="errors.stock_quantity"></p>
+                        </div>
+                        <div class="sm:col-span-2 flex items-center">
+                            <label class="flex items-center gap-2 text-sm text-slate-600">
                                 <input type="checkbox" class="rounded border-slate-300 text-brand focus:ring-brand/30" x-model="productForm.is_active"> Visible en el portal
                             </label>
                         </div>

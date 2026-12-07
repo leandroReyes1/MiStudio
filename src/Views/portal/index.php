@@ -332,12 +332,19 @@
                                         <h3 class="font-bold text-slate-900 leading-snug" x-text="product.name"></h3>
                                         <span class="whitespace-nowrap text-base font-extrabold text-brand" x-text="Fmt.money(product.price)"></span>
                                     </div>
+                                    <div class="mt-1.5 flex items-center gap-1.5">
+                                        <span class="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold"
+                                              :class="(product.stock_quantity || 0) <= 0 ? 'bg-rose-50 text-rose-700' : ((product.stock_quantity || 0) <= 3 ? 'bg-amber-50 text-amber-800' : 'bg-emerald-50 text-emerald-700')"
+                                              x-text="(product.stock_quantity || 0) <= 0 ? 'Agotado' : ('Disponibles: ' + product.stock_quantity)"></span>
+                                    </div>
                                     <p x-show="product.description" class="mt-1.5 text-xs text-slate-500 line-clamp-2" x-text="product.description"></p>
                                     <div class="mt-auto pt-4">
-                                        <button type="button" x-show="cartQty(product.id) === 0" @click="addToCart(product)"
-                                                class="btn-primary w-full py-2.5 text-xs">
+                                        <button type="button" x-show="cartQty(product.id) === 0"
+                                                @click="addToCart(product)"
+                                                :disabled="(product.stock_quantity || 0) <= 0"
+                                                class="btn-primary w-full py-2.5 text-xs disabled:opacity-45 disabled:cursor-not-allowed">
                                             <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M16 11V7a4 4 0 0 0-8 0v4M5 9h14l1 12H4L5 9Z"/></svg>
-                                            Agregar al carrito
+                                            <span x-text="(product.stock_quantity || 0) <= 0 ? 'Agotado' : 'Agregar al carrito'"></span>
                                         </button>
                                         <div x-show="cartQty(product.id) > 0" class="flex items-center justify-between gap-2 rounded-xl bg-soft p-1.5 ring-1 ring-brand/40">
                                             <button type="button" @click="updateCartQty(product.id, -1)"
@@ -347,7 +354,8 @@
                                                 <span x-text="cartQty(product.id)"></span> en carrito
                                             </span>
                                             <button type="button" @click="updateCartQty(product.id, 1)"
-                                                    class="grid h-8 w-8 place-items-center rounded-lg bg-white text-slate-900 shadow-xs hover:bg-brand hover:text-brand-contrast transition font-bold"
+                                                    :disabled="cartQty(product.id) >= Number(product.stock_quantity || 0)"
+                                                    class="grid h-8 w-8 place-items-center rounded-lg bg-white text-slate-900 shadow-xs hover:bg-brand hover:text-brand-contrast disabled:opacity-40 transition font-bold"
                                                     aria-label="Agregar uno">+</button>
                                         </div>
                                     </div>
@@ -1010,13 +1018,13 @@
     <div x-show="cartModal" x-transition.opacity class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#121214]/65 p-0 sm:p-4 backdrop-blur-sm" @click.self="closeCart()" @keydown.escape.window="closeCart()">
         <div class="max-h-[92dvh] w-full sm:max-w-lg overflow-hidden rounded-t-3xl sm:rounded-3xl bg-white shadow-2xl flex flex-col">
             <div class="overflow-y-auto px-3.5 py-5 sm:p-6">
-                <!-- Vista A: Carrito + Datos para recoger en sucursal -->
+                <!-- Vista A: Carrito + Entrega (Tienda o Domicilio) + Datos -->
                 <template x-if="!orderReceipt">
                     <div>
                         <div class="flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
                             <div>
                                 <h2 class="text-xl font-extrabold text-slate-900">Tu carrito</h2>
-                                <p class="text-xs text-slate-500">Haz tu pedido y recógelo directamente en la sucursal.</p>
+                                <p class="text-xs text-slate-500">Pago en línea seguro con Mercado Pago.</p>
                             </div>
                             <button type="button" @click="closeCart()" class="rounded-lg p-1 text-slate-400 hover:bg-slate-100">
                                 <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
@@ -1025,7 +1033,7 @@
 
                         <div x-show="!cart.length" class="my-6 rounded-2xl bg-slate-50 p-8 text-center text-sm text-slate-500">
                             <p class="font-semibold text-slate-700">Tu carrito está vacío</p>
-                            <p class="mt-1 text-xs">Agrega los productos que desees y recógelos en sucursal.</p>
+                            <p class="mt-1 text-xs">Agrega los productos que desees para continuar al pago.</p>
                             <button type="button" class="btn-primary mt-4 text-xs" @click="closeCart(); scrollToSection('productos')">Explorar productos</button>
                         </div>
 
@@ -1042,11 +1050,11 @@
                                         </div>
                                         <div class="min-w-0 flex-1">
                                             <p class="truncate text-sm font-bold text-slate-900" x-text="item.name"></p>
-                                            <p class="text-xs text-slate-500"><span x-text="Fmt.money(item.price)"></span> c/u</p>
+                                            <p class="text-xs text-slate-500"><span x-text="Fmt.money(item.price)"></span> c/u · <span x-text="'Máx. ' + productStock(item.product_id)"></span></p>
                                             <div class="mt-1.5 inline-flex items-center gap-1.5 rounded-lg bg-slate-100 p-0.5">
                                                 <button type="button" @click="updateCartQty(item.product_id, -1)" class="grid h-6 w-6 place-items-center rounded-md bg-white text-xs font-bold text-slate-900 shadow-xs hover:bg-soft">−</button>
                                                 <span class="min-w-[20px] text-center text-xs font-bold text-slate-900" x-text="item.quantity"></span>
-                                                <button type="button" @click="updateCartQty(item.product_id, 1)" class="grid h-6 w-6 place-items-center rounded-md bg-white text-xs font-bold text-slate-900 shadow-xs hover:bg-soft">+</button>
+                                                <button type="button" @click="updateCartQty(item.product_id, 1)" :disabled="item.quantity >= productStock(item.product_id)" class="grid h-6 w-6 place-items-center rounded-md bg-white text-xs font-bold text-slate-900 shadow-xs hover:bg-soft disabled:opacity-40">+</button>
                                             </div>
                                         </div>
                                         <div class="text-right shrink-0">
@@ -1057,93 +1065,191 @@
                                 </template>
                             </div>
 
-                            <!-- Aviso de entrega y pago -->
-                            <div class="flex items-start gap-3 rounded-2xl bg-soft/70 p-3.5 text-xs text-soft-contrast">
-                                <svg class="mt-0.5 h-4 w-4 shrink-0 text-brand" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657 13.414 20.9a2 2 0 0 1-2.827 0l-4.244-4.243a8 8 0 1 1 11.314 0Z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/></svg>
-                                <div>
-                                    <p class="font-bold">Recoger en sucursal · Pago al recoger</p>
-                                    <p class="mt-0.5 opacity-90">Te daremos un folio de pedido para presentar en mostrador al recoger tus productos.</p>
-                                </div>
+                            <!-- Aviso si el estudio aún no conecta Mercado Pago -->
+                            <div x-show="!config.mp_enabled" class="rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900">
+                                <strong>Pagos en línea aún no disponibles:</strong> este estudio todavía no conecta su cuenta de Mercado Pago para recibir pedidos de productos.
                             </div>
 
-                            <p x-show="orderErrors.general || orderErrors.items" class="rounded-xl bg-rose-50 p-3 text-xs font-medium text-rose-700" x-text="orderErrors.general || orderErrors.items"></p>
+                            <p x-show="orderErrors.general || orderErrors.items || orderErrors.pickup_method"
+                               class="rounded-xl bg-rose-50 p-3 text-xs font-medium text-rose-700"
+                               x-text="orderErrors.general || orderErrors.items || orderErrors.pickup_method"></p>
 
-                            <!-- Datos del cliente -->
-                            <form class="space-y-3" @submit.prevent="submitOrder()">
+                            <!-- Datos del cliente y modalidad de entrega -->
+                            <form class="space-y-3.5" @submit.prevent="submitOrder()">
+                                <!-- Selector de entrega (si el negocio habilitó ambas o una sola) -->
+                                <div>
+                                    <label class="label">Modalidad de entrega</label>
+                                    <div class="grid gap-2" :class="(config.products_pickup_enabled !== false && config.products_delivery_enabled) ? 'grid-cols-2' : 'grid-cols-1'">
+                                        <button type="button"
+                                                x-show="config.products_pickup_enabled !== false"
+                                                @click="orderForm.pickup_method = 'branch_pickup'"
+                                                class="rounded-2xl border px-3 py-2.5 text-left transition"
+                                                :class="orderForm.pickup_method === 'branch_pickup' ? 'border-brand bg-soft/65 ring-2 ring-brand/25' : 'border-slate-200 bg-slate-50/70'">
+                                            <span class="block text-xs font-extrabold text-slate-900">Recoger en tienda</span>
+                                            <span class="block text-[10px] text-slate-500">Presenta tu folio en sucursal</span>
+                                        </button>
+                                        <button type="button"
+                                                x-show="config.products_delivery_enabled"
+                                                @click="orderForm.pickup_method = 'home_delivery'"
+                                                class="rounded-2xl border px-3 py-2.5 text-left transition"
+                                                :class="orderForm.pickup_method === 'home_delivery' ? 'border-brand bg-soft/65 ring-2 ring-brand/25' : 'border-slate-200 bg-slate-50/70'">
+                                            <span class="block text-xs font-extrabold text-slate-900">Entrega a domicilio</span>
+                                            <span class="block text-[10px] text-slate-500">Envío a tu dirección exacta</span>
+                                        </button>
+                                    </div>
+                                </div>
+
                                 <div class="grid gap-3 sm:grid-cols-2">
                                     <div>
-                                        <label class="label">Tu nombre completo</label>
-                                        <input type="text" class="input" x-model="orderForm.name" placeholder="¿Quién recoge el pedido?" required maxlength="120">
+                                        <label class="label">Tu nombre completo *</label>
+                                        <input type="text" class="input" x-model="orderForm.name" placeholder="Nombre de quien recibe" required maxlength="120">
                                         <p class="field-error" x-show="orderErrors.client_name" x-text="orderErrors.client_name"></p>
                                     </div>
                                     <div>
-                                        <label class="label">WhatsApp (10 dígitos)</label>
+                                        <label class="label">WhatsApp (10 dígitos) *</label>
                                         <input type="tel" class="input" x-model="orderForm.phone" placeholder="55 1234 5678" required inputmode="tel">
                                         <p class="field-error" x-show="orderErrors.client_phone" x-text="orderErrors.client_phone"></p>
                                     </div>
                                 </div>
                                 <div>
-                                    <label class="label">Correo electrónico <span class="normal-case text-slate-400">(opcional · para comprobante)</span></label>
+                                    <label class="label">Correo electrónico <span class="normal-case text-slate-400">(para comprobante de pago)</span></label>
                                     <input type="email" class="input" x-model="orderForm.email" placeholder="tu@correo.com">
                                 </div>
-                                <div x-show="config.mp_enabled">
-                                    <label class="label">Método de pago</label>
-                                    <div class="grid grid-cols-2 gap-2">
-                                        <button type="button" @click="orderForm.payment_method = 'pay_at_branch'"
-                                                class="rounded-xl border px-3 py-2 text-xs font-bold transition"
-                                                :class="orderForm.payment_method === 'pay_at_branch' ? 'border-brand bg-soft/60 text-slate-900 ring-2 ring-brand/20' : 'border-slate-200 text-slate-600'">
-                                            Pagar al recoger
-                                        </button>
-                                        <button type="button" @click="orderForm.payment_method = 'mercado_pago'"
-                                                class="rounded-xl border px-3 py-2 text-xs font-bold transition"
-                                                :class="orderForm.payment_method === 'mercado_pago' ? 'border-brand bg-soft/60 text-slate-900 ring-2 ring-brand/20' : 'border-slate-200 text-slate-600'">
-                                            Pagar con Mercado Pago
-                                        </button>
+
+                                <!-- Dirección completa cuando elige Entrega a domicilio -->
+                                <div x-show="orderForm.pickup_method === 'home_delivery'" x-transition
+                                     class="rounded-2xl border border-brand/30 bg-soft/35 p-3.5 space-y-3">
+                                    <p class="text-xs font-extrabold uppercase tracking-wider text-brand-ink">Dirección de entrega</p>
+
+                                    <div>
+                                        <label class="label">Tipo de inmueble *</label>
+                                        <div class="grid grid-cols-2 gap-1.5">
+                                            <template x-for="pt in [
+                                                { id: 'casa', label: 'Casa' },
+                                                { id: 'departamento', label: 'Departamento' },
+                                                { id: 'residencia', label: 'Residencia / Privada' },
+                                                { id: 'oficina', label: 'Oficina / Local' }
+                                            ]" :key="pt.id">
+                                                <button type="button" @click="orderForm.delivery_address.property_type = pt.id"
+                                                        class="rounded-xl border px-2.5 py-2 text-xs font-bold transition"
+                                                        :class="orderForm.delivery_address.property_type === pt.id ? 'border-brand bg-white text-slate-900 ring-1 ring-brand/40' : 'border-slate-200 bg-white/60 text-slate-600'">
+                                                    <span x-text="pt.label"></span>
+                                                </button>
+                                            </template>
+                                        </div>
+                                        <p class="field-error" x-show="orderErrors.property_type" x-text="orderErrors.property_type"></p>
+                                    </div>
+
+                                    <div>
+                                        <label class="label">Calle *</label>
+                                        <input type="text" class="input bg-white" x-model="orderForm.delivery_address.street" :required="orderForm.pickup_method === 'home_delivery'" maxlength="160" placeholder="Ej. Av. Reforma">
+                                        <p class="field-error" x-show="orderErrors.street" x-text="orderErrors.street"></p>
+                                    </div>
+
+                                    <div class="grid grid-cols-2 gap-2.5">
+                                        <div>
+                                            <label class="label">Núm. exterior *</label>
+                                            <input type="text" class="input bg-white" x-model="orderForm.delivery_address.ext_number" :required="orderForm.pickup_method === 'home_delivery'" maxlength="30" placeholder="Ej. 245">
+                                            <p class="field-error" x-show="orderErrors.ext_number" x-text="orderErrors.ext_number"></p>
+                                        </div>
+                                        <div>
+                                            <label class="label">Núm. interior <span class="normal-case text-slate-400">(opcional)</span></label>
+                                            <input type="text" class="input bg-white" x-model="orderForm.delivery_address.int_number" maxlength="30" placeholder="Ej. Depto 4B">
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <label class="label">Colonia / Fraccionamiento *</label>
+                                        <input type="text" class="input bg-white" x-model="orderForm.delivery_address.neighborhood" :required="orderForm.pickup_method === 'home_delivery'" maxlength="120" placeholder="Ej. Col. Centro">
+                                        <p class="field-error" x-show="orderErrors.neighborhood" x-text="orderErrors.neighborhood"></p>
+                                    </div>
+
+                                    <div>
+                                        <label class="label">Entre calles y referencias <span class="normal-case text-slate-400">(recomendado)</span></label>
+                                        <input type="text" class="input bg-white" x-model="orderForm.delivery_address.cross_streets" maxlength="200" placeholder="Ej. Entre Juárez e Hidalgo, portón blanco">
+                                    </div>
+
+                                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                        <div>
+                                            <label class="label">Municipio / Ciudad *</label>
+                                            <input type="text" class="input bg-white" x-model="orderForm.delivery_address.city" :required="orderForm.pickup_method === 'home_delivery'" maxlength="120" placeholder="Ciudad">
+                                            <p class="field-error" x-show="orderErrors.city" x-text="orderErrors.city"></p>
+                                        </div>
+                                        <div>
+                                            <label class="label">Estado *</label>
+                                            <input type="text" class="input bg-white" x-model="orderForm.delivery_address.state" :required="orderForm.pickup_method === 'home_delivery'" maxlength="120" placeholder="Estado">
+                                            <p class="field-error" x-show="orderErrors.state" x-text="orderErrors.state"></p>
+                                        </div>
+                                        <div>
+                                            <label class="label">Código Postal *</label>
+                                            <input type="text" class="input bg-white" x-model="orderForm.delivery_address.postal_code" :required="orderForm.pickup_method === 'home_delivery'" maxlength="10" inputmode="numeric" placeholder="Ej. 06000">
+                                            <p class="field-error" x-show="orderErrors.postal_code" x-text="orderErrors.postal_code"></p>
+                                        </div>
                                     </div>
                                 </div>
+
                                 <div>
                                     <label class="label">Notas del pedido <span class="normal-case text-slate-400">(opcional)</span></label>
-                                    <input type="text" class="input" x-model="orderForm.notes" maxlength="500" placeholder="Ej. Paso a recogerlo hoy por la tarde">
+                                    <input type="text" class="input" x-model="orderForm.notes" maxlength="500" placeholder="Indicaciones adicionales para tu entrega">
                                 </div>
 
                                 <div class="flex items-center justify-between border-t border-slate-100 pt-3">
-                                    <span class="text-sm font-bold text-slate-700">Total a pagar en sucursal</span>
+                                    <div>
+                                        <span class="block text-xs font-semibold text-slate-500">Pago en línea · Mercado Pago</span>
+                                        <span class="text-sm font-bold text-slate-800">Total a pagar</span>
+                                    </div>
                                     <span class="text-xl font-extrabold text-slate-900" x-text="Fmt.money(cartTotal)"></span>
                                 </div>
 
-                                <button type="submit" class="btn-primary w-full py-3.5 text-sm font-bold shadow-md" :disabled="orderSubmitting">
-                                    <span x-text="orderSubmitting ? 'Registrando pedido…' : 'Confirmar pedido para recoger'"></span>
+                                <button type="submit" class="btn-primary w-full py-3.5 text-sm font-bold shadow-md disabled:opacity-50" :disabled="orderSubmitting || !config.mp_enabled">
+                                    <span x-text="orderSubmitting ? 'Preparando pago…' : 'Continuar al pago en línea →'"></span>
                                 </button>
                             </form>
                         </div>
                     </div>
                 </template>
 
-                <!-- Vista B: Comprobante con Folio del pedido -->
-                <template x-if="orderReceipt">
+                <!-- Vista B (EXCLUSIVA DE PAGO): Solo pasarela Mercado Pago hasta confirmar el pago -->
+                <template x-if="orderReceipt && orderReceipt.payment_status !== 'paid'">
+                    <div>
+                        <div class="flex items-start justify-between gap-3 border-b border-slate-100 pb-3.5">
+                            <div>
+                                <h2 class="text-lg font-extrabold text-slate-900">Pago seguro en línea</h2>
+                                <p class="text-xs text-slate-500" x-text="orderReceipt.pickup_label + ' · Al aprobarse tu pago verás tu ficha.'"></p>
+                            </div>
+                            <button type="button" @click="closeCart()" class="rounded-lg p-1 text-slate-400 hover:bg-slate-100">
+                                <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
+                            </button>
+                        </div>
+
+                        <div class="mt-4 w-full overflow-hidden rounded-2xl sm:rounded-3xl border border-brand/40 bg-white p-3 sm:p-4 text-left shadow-sm">
+                            <div class="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                                <p class="text-sm font-extrabold text-slate-900">Ingresa los datos de tu tarjeta</p>
+                                <span class="text-lg font-extrabold text-brand-ink" x-text="Fmt.money(orderReceipt.total_amount)"></span>
+                            </div>
+                            <p x-show="mpBrickError" class="mb-2 rounded-xl bg-rose-50 p-2 text-xs font-semibold text-rose-700" x-text="mpBrickError"></p>
+                            <div x-show="mpBrickLoading" class="mb-2 flex items-center justify-center gap-2 rounded-xl bg-slate-50 py-6 text-xs font-medium text-slate-500">
+                                <span class="h-4 w-4 animate-spin rounded-full border-2 border-brand/30 border-t-brand"></span>
+                                <span>Cargando formulario seguro de Mercado Pago…</span>
+                            </div>
+                            <div id="mp-order-brick" class="w-full min-w-0 max-w-full overflow-x-hidden"></div>
+                        </div>
+                    </div>
+                </template>
+
+                <!-- Vista C (FINAL): Ficha del pedido solo tras aprobar el pago -->
+                <template x-if="orderReceipt && orderReceipt.payment_status === 'paid'">
                     <div class="text-center">
                         <div class="mx-auto grid h-14 w-14 place-items-center rounded-full bg-emerald-100 text-emerald-700">
                             <svg class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7"/></svg>
                         </div>
-                        <h2 class="mt-3 text-2xl font-extrabold text-slate-900">¡Pedido registrado!</h2>
-                        <p class="mt-1 text-sm text-slate-500">Presenta este folio en sucursal para recoger tus productos, <strong class="text-slate-800" x-text="orderReceipt.client.name"></strong>.</p>
+                        <h2 class="mt-3 text-2xl font-extrabold text-slate-900">¡Pedido pagado y confirmado!</h2>
+                        <p class="mt-1 text-sm text-slate-500">
+                            <span x-show="orderReceipt.pickup_method === 'home_delivery'">Prepararemos tu envío a la dirección indicada, <strong class="text-slate-800" x-text="orderReceipt.client.name"></strong>.</span>
+                            <span x-show="orderReceipt.pickup_method !== 'home_delivery'">Presenta este folio en sucursal para recoger tus productos, <strong class="text-slate-800" x-text="orderReceipt.client.name"></strong>.</span>
+                        </p>
 
-                        <!-- Pago en línea del pedido con Mercado Pago (100% responsive) -->
-                        <div x-show="orderReceipt.payment_method === 'mercado_pago' && orderReceipt.payment_status !== 'paid' && config.mp_enabled"
-                             class="mt-4 w-full overflow-hidden rounded-2xl sm:rounded-3xl border border-brand/40 bg-white p-3 sm:p-4 text-left shadow-sm">
-                            <div class="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                                <p class="text-sm font-extrabold text-slate-900">Completa tu pago en línea</p>
-                                <span class="text-base font-extrabold text-brand-ink" x-text="Fmt.money(orderReceipt.total_amount)"></span>
-                            </div>
-                            <p x-show="mpBrickError" class="mb-2 rounded-xl bg-rose-50 p-2 text-xs font-semibold text-rose-700" x-text="mpBrickError"></p>
-                            <div x-show="mpBrickLoading" class="mb-2 flex items-center justify-center gap-2 rounded-xl bg-slate-50 py-5 text-xs font-medium text-slate-500">
-                                <span class="h-4 w-4 animate-spin rounded-full border-2 border-brand/30 border-t-brand"></span>
-                                <span>Cargando formulario de pago…</span>
-                            </div>
-                            <div id="mp-order-brick" class="w-full min-w-0 max-w-full overflow-x-hidden"></div>
-                        </div>
-
-                        <div class="mt-5 rounded-3xl border border-dashed border-slate-300 bg-soft/45 p-5 text-left text-sm">
+                        <div class="mt-5 rounded-3xl border border-dashed border-slate-300 bg-soft/45 p-4 sm:p-5 text-left text-sm">
                             <div class="mb-3 flex items-center justify-between border-b border-black/5 pb-3">
                                 <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Folio de pedido</span>
                                 <span class="font-mono text-xl font-extrabold text-slate-900" x-text="orderReceipt.code"></span>
@@ -1156,13 +1262,17 @@
                                     </div>
                                 </template>
                             </div>
+                            <div x-show="orderReceipt.delivery_address_text" class="mt-3 rounded-2xl bg-white/80 p-3 text-xs text-slate-700 ring-1 ring-black/5">
+                                <p class="font-bold text-slate-900">Dirección de envío:</p>
+                                <p class="mt-0.5 leading-relaxed" x-text="orderReceipt.delivery_address_text"></p>
+                            </div>
                             <div class="mt-3 flex items-center justify-between border-t border-black/5 pt-3">
                                 <div>
                                     <p class="text-xs font-semibold text-slate-500" x-text="orderReceipt.pickup_label"></p>
-                                    <span class="badge mt-1 bg-amber-100 text-amber-800" x-text="orderReceipt.status_label"></span>
+                                    <span class="badge mt-1 bg-emerald-100 text-emerald-800">Pagado en línea ✓</span>
                                 </div>
                                 <div class="text-right">
-                                    <p class="text-xs text-slate-500">Total al recoger</p>
+                                    <p class="text-xs text-slate-500">Total pagado</p>
                                     <p class="text-lg font-extrabold text-slate-900" x-text="Fmt.money(orderReceipt.total_amount)"></p>
                                 </div>
                             </div>

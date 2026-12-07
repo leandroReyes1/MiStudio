@@ -10,6 +10,7 @@ use App\Exceptions\ValidationException;
 use App\Repositories\ClientRepository;
 use App\Repositories\OrderRepository;
 use App\Repositories\ProductRepository;
+use App\Repositories\TenantRepository;
 use App\Support\BookingPolicy;
 use App\Support\Transaction;
 use App\Support\Validator;
@@ -36,10 +37,20 @@ final class OrderService
         'cancelled' => [],
     ];
 
+    public const PROPERTY_TYPES = ['casa', 'departamento', 'residencia', 'oficina'];
+
+    public const PROPERTY_LABELS = [
+        'casa'         => 'Casa',
+        'departamento' => 'Departamento',
+        'residencia'   => 'Residencia / Privada',
+        'oficina'      => 'Oficina / Local',
+    ];
+
     public function __construct(
         private readonly OrderRepository $orders,
         private readonly ProductRepository $products,
         private readonly ClientRepository $clients,
+        private readonly TenantRepository $tenants,
         private readonly Transaction $transaction,
         private readonly BookingPolicy $policy,
     ) {
@@ -107,7 +118,10 @@ final class OrderService
             );
         }
 
-        $this->orders->updateStatus($tenantId, $orderId, 'cancelled');
+        $this->transaction->run(function () use ($tenantId, $orderId, $order): void {
+            $this->orders->updateStatus($tenantId, $orderId, 'cancelled');
+            $this->restoreOrderStock($tenantId, $order['items'] ?? []);
+        });
         $updated = $this->get($tenantId, $orderId);
         $updated['can_cancel'] = false;
 
@@ -115,20 +129,72 @@ final class OrderService
     }
 
     /**
-     * Crea un pedido público desde el carrito (recoger en sucursal).
+     * Crea un pedido público desde el carrito (pago exclusivamente en línea vía Mercado Pago,
+     * con stock validado y entrega en sucursal o a domicilio según configuración del estudio).
      *
      * @param array<string, mixed> $input
      * @return array<string, mixed>
      */
     public function createPublic(int $tenantId, array $input, ?int $authenticatedClientId = null): array
     {
+        $tenant = $this->tenants->findById($tenantId);
+        if ($tenant === null || empty($tenant['mp_connected_at']) || empty($tenant['mp_public_key'])) {
+            throw new ConflictException(
+                'Este estudio aún no ha conectado su cuenta de Mercado Pago para recibir pagos en línea de productos.',
+                'MP_NOT_CONNECTED',
+            );
+        }
+
+        $pickupEnabled = array_key_exists('products_pickup_enabled', $tenant) ? (bool) $tenant['products_pickup_enabled'] : true;
+        $deliveryEnabled = (bool) ($tenant['products_delivery_enabled'] ?? false);
+
         $v = new Validator($input);
         $clientName = $v->string('client_name', required: true, min: 2, max: 120);
         $clientPhone = $v->phone('client_phone', required: true, countryCode: $this->policy->countryCode);
         $clientEmail = $v->email('client_email');
-        $paymentMethod = $v->in('payment_method', ['pay_at_branch', 'mercado_pago']) ?? 'pay_at_branch';
+        $defaultPickup = $pickupEnabled ? 'branch_pickup' : 'home_delivery';
+        $pickupMethod = $v->in('pickup_method', ['branch_pickup', 'home_delivery']) ?? $defaultPickup;
         $notes = $v->string('notes', max: 500);
+
+        if ($pickupMethod === 'branch_pickup' && !$pickupEnabled) {
+            $v->addError('pickup_method', 'Este estudio solo ofrece entrega a domicilio para productos.');
+        }
+        if ($pickupMethod === 'home_delivery' && !$deliveryEnabled) {
+            $v->addError('pickup_method', 'Este estudio solo ofrece recoger en sucursal para productos.');
+        }
+
+        $deliveryAddress = null;
+        if ($pickupMethod === 'home_delivery') {
+            $rawAddr = is_array($input['delivery_address'] ?? null) ? $input['delivery_address'] : [];
+            $av = new Validator($rawAddr);
+            $street = $av->string('street', required: true, min: 2, max: 160);
+            $extNumber = $av->string('ext_number', required: true, min: 1, max: 30);
+            $intNumber = $av->string('int_number', max: 30);
+            $propertyType = $av->in('property_type', self::PROPERTY_TYPES, required: true);
+            $neighborhood = $av->string('neighborhood', required: true, min: 2, max: 120);
+            $crossStreets = $av->string('cross_streets', max: 200);
+            $city = $av->string('city', required: true, min: 2, max: 120);
+            $state = $av->string('state', required: true, min: 2, max: 120);
+            $postalCode = $av->string('postal_code', required: true, min: 4, max: 10);
+            $av->validate();
+
+            $deliveryAddress = [
+                'street'        => $street,
+                'ext_number'    => $extNumber,
+                'int_number'    => $intNumber,
+                'property_type' => $propertyType,
+                'neighborhood'  => $neighborhood,
+                'cross_streets' => $crossStreets,
+                'city'          => $city,
+                'state'         => $state,
+                'postal_code'   => $postalCode,
+            ];
+        }
+
         $v->validate();
+
+        // Los pedidos de productos se pagan exclusivamente en línea con Mercado Pago
+        $paymentMethod = 'mercado_pago';
 
         $rawItems = $input['items'] ?? null;
         if (!is_array($rawItems) || $rawItems === []) {
@@ -138,7 +204,7 @@ final class OrderService
             throw new ValidationException(['items' => 'Máximo 50 productos distintos por pedido.']);
         }
 
-        // Agrupa cantidades por product_id y verifica cada producto en servidor.
+        // Agrupa cantidades por product_id y verifica cada producto + stock en servidor.
         $qtyByProduct = [];
         foreach ($rawItems as $idx => $row) {
             if (!is_array($row)) {
@@ -159,6 +225,15 @@ final class OrderService
             if ($product === null || !$product['is_active']) {
                 throw new NotFoundException('Uno de los productos de tu carrito ya no está disponible.');
             }
+            $available = (int) ($product['stock_quantity'] ?? 0);
+            if ($available < $qty) {
+                throw new ConflictException(
+                    $available <= 0
+                        ? sprintf('"%s" está agotado por el momento.', $product['name'])
+                        : sprintf('Solo quedan %d unidad(es) disponibles de "%s".', $available, $product['name']),
+                    'INSUFFICIENT_STOCK',
+                );
+            }
             $unit = (float) $product['price'];
             $line = round($unit * $qty, 2);
             $total = round($total + $line, 2);
@@ -171,38 +246,52 @@ final class OrderService
             ];
         }
 
-        $orderId = $this->transaction->run(function () use ($tenantId, $authenticatedClientId, $clientName, $clientPhone, $clientEmail, $paymentMethod, $notes, $total, $resolvedItems): int {
+        $orderId = $this->transaction->run(function () use ($tenantId, $authenticatedClientId, $clientName, $clientPhone, $clientEmail, $pickupMethod, $deliveryAddress, $paymentMethod, $notes, $total, $resolvedItems): int {
+            foreach ($resolvedItems as $item) {
+                if (!$this->products->decrementStock($tenantId, (int) $item['product_id'], (int) $item['quantity'])) {
+                    throw new ConflictException(
+                        sprintf('Ya no hay suficientes unidades disponibles de "%s". Actualiza tu carrito.', $item['product_name']),
+                        'INSUFFICIENT_STOCK',
+                    );
+                }
+            }
+
             $clientId = $authenticatedClientId ?? $this->clients->upsertByPhone($tenantId, (string) $clientName, (string) $clientPhone);
 
             return $this->orders->create($tenantId, [
-                'client_id'      => $clientId,
-                'client_name'    => (string) $clientName,
-                'client_phone'   => (string) $clientPhone,
-                'client_email'   => $clientEmail,
-                'notes'          => $notes,
-                'total_amount'   => $total,
-                'payment_method' => $paymentMethod,
-                'payment_status' => 'pending',
-                'status'         => 'pending',
+                'client_id'        => $clientId,
+                'client_name'      => (string) $clientName,
+                'client_phone'     => (string) $clientPhone,
+                'client_email'     => $clientEmail,
+                'notes'            => $notes,
+                'total_amount'     => $total,
+                'pickup_method'    => $pickupMethod,
+                'delivery_address' => $deliveryAddress,
+                'payment_method'   => $paymentMethod,
+                'payment_status'   => 'pending',
+                'status'           => 'pending',
             ], $resolvedItems);
         });
 
         $order = $this->get($tenantId, $orderId);
 
         return [
-            'id'             => $order['id'],
-            'code'           => $order['order_code'],
-            'status'         => $order['status'],
-            'status_label'   => $order['status_label'],
-            'pickup_label'   => $order['pickup_label'],
-            'payment_method' => $order['payment_method'],
-            'payment_status' => $order['payment_status'],
-            'payment_label'  => $order['payment_label'],
-            'total_amount'   => $order['total_amount'],
-            'notes'          => $order['notes'],
-            'client'         => ['name' => $order['client_name'], 'phone' => $order['client_phone'], 'email' => $order['client_email']],
-            'items'          => $order['items'],
-            'created_at'     => $order['created_at'],
+            'id'                    => $order['id'],
+            'code'                  => $order['order_code'],
+            'status'                => $order['status'],
+            'status_label'          => $order['status_label'],
+            'pickup_method'         => $order['pickup_method'],
+            'pickup_label'          => $order['pickup_label'],
+            'delivery_address'      => $order['delivery_address'],
+            'delivery_address_text' => $order['delivery_address_text'],
+            'payment_method'        => $order['payment_method'],
+            'payment_status'        => $order['payment_status'],
+            'payment_label'         => $order['payment_label'],
+            'total_amount'          => $order['total_amount'],
+            'notes'                 => $order['notes'],
+            'client'                => ['name' => $order['client_name'], 'phone' => $order['client_phone'], 'email' => $order['client_email']],
+            'items'                 => $order['items'],
+            'created_at'            => $order['created_at'],
         ];
     }
 
@@ -232,9 +321,24 @@ final class OrderService
         }
 
         $paymentStatus = $to === 'delivered' ? 'paid' : null;
-        $this->orders->updateStatus($tenantId, $id, (string) $to, $paymentStatus);
+        $this->transaction->run(function () use ($tenantId, $id, $to, $from, $paymentStatus, $order): void {
+            $this->orders->updateStatus($tenantId, $id, (string) $to, $paymentStatus);
+            if ($to === 'cancelled' && $from !== 'cancelled') {
+                $this->restoreOrderStock($tenantId, $order['items'] ?? []);
+            }
+        });
 
         return $this->get($tenantId, $id);
+    }
+
+    /** @param list<array<string, mixed>> $items */
+    private function restoreOrderStock(int $tenantId, array $items): void
+    {
+        foreach ($items as $item) {
+            if (!empty($item['product_id']) && !empty($item['quantity'])) {
+                $this->products->incrementStock($tenantId, (int) $item['product_id'], (int) $item['quantity']);
+            }
+        }
     }
 
     /**
@@ -243,12 +347,44 @@ final class OrderService
      */
     private function withLabels(array $order): array
     {
-        $order['status_label'] = self::STATUS_LABELS[$order['status']] ?? $order['status'];
-        $order['pickup_label'] = 'Recoger en sucursal';
+        $isDelivery = ($order['pickup_method'] ?? 'branch_pickup') === 'home_delivery';
+        $order['status_label'] = ($isDelivery && ($order['status'] ?? '') === 'ready')
+            ? 'Listo para envío'
+            : (self::STATUS_LABELS[$order['status']] ?? $order['status']);
+        $order['pickup_label'] = $isDelivery ? 'Entrega a domicilio' : 'Recoger en sucursal';
         $order['payment_label'] = $order['payment_method'] === 'mercado_pago'
-            ? 'Mercado Pago'
+            ? 'Pago en línea (Mercado Pago)'
             : 'Pago al recoger en sucursal';
+        $order['delivery_address_text'] = self::formatDeliveryAddress($order['delivery_address'] ?? null);
 
         return $order;
+    }
+
+    /** @param mixed $addr */
+    private static function formatDeliveryAddress(mixed $addr): ?string
+    {
+        if (!is_array($addr)) {
+            return null;
+        }
+        $type = self::PROPERTY_LABELS[(string) ($addr['property_type'] ?? '')] ?? (string) ($addr['property_type'] ?? '');
+        $line1 = trim((string) ($addr['street'] ?? '') . ' #' . (string) ($addr['ext_number'] ?? ''));
+        if (!empty($addr['int_number'])) {
+            $line1 .= ' Int. ' . trim((string) $addr['int_number']);
+        }
+        if ($type !== '') {
+            $line1 .= ' (' . $type . ')';
+        }
+        $parts = array_filter([
+            $line1,
+            !empty($addr['neighborhood']) ? 'Col. ' . trim((string) $addr['neighborhood']) : null,
+            !empty($addr['cross_streets']) ? 'Entre calles / Ref: ' . trim((string) $addr['cross_streets']) : null,
+            trim(implode(', ', array_filter([
+                trim((string) ($addr['city'] ?? '')),
+                trim((string) ($addr['state'] ?? '')),
+                !empty($addr['postal_code']) ? 'C.P. ' . trim((string) $addr['postal_code']) : null,
+            ]))),
+        ]);
+
+        return $parts !== [] ? implode(' · ', $parts) : null;
     }
 }

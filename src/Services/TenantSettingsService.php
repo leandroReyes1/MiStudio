@@ -62,6 +62,8 @@ final class TenantSettingsService
             'secondary_color'    => $tenant['secondary_color'],
             'theme_mode'         => ($tenant['theme_mode'] ?? 'light') === 'dark' ? 'dark' : 'light',
             'enable_products'           => (bool) ($tenant['enable_products'] ?? false),
+            'products_pickup_enabled'   => array_key_exists('products_pickup_enabled', $tenant) ? (bool) $tenant['products_pickup_enabled'] : true,
+            'products_delivery_enabled' => (bool) ($tenant['products_delivery_enabled'] ?? false),
             'enable_promotions'         => (bool) ($tenant['enable_promotions'] ?? false),
             'auto_confirm_appointments' => (bool) ($tenant['auto_confirm_appointments'] ?? false),
             'chat_retention_days'       => self::normalizeRetentionDays($tenant['chat_retention_days'] ?? 7),
@@ -99,6 +101,8 @@ final class TenantSettingsService
         }
 
         $tenant['enable_products'] = (bool) ($tenant['enable_products'] ?? false);
+        $tenant['products_pickup_enabled'] = array_key_exists('products_pickup_enabled', $tenant) ? (bool) $tenant['products_pickup_enabled'] : true;
+        $tenant['products_delivery_enabled'] = (bool) ($tenant['products_delivery_enabled'] ?? false);
         $tenant['enable_promotions'] = (bool) ($tenant['enable_promotions'] ?? false);
         $tenant['auto_confirm_appointments'] = (bool) ($tenant['auto_confirm_appointments'] ?? false);
         $tenant['chat_retention_days'] = self::normalizeRetentionDays($tenant['chat_retention_days'] ?? 7);
@@ -243,6 +247,8 @@ final class TenantSettingsService
             'secondary_color'   => $v->hexColor('secondary_color', required: true),
             'theme_mode'        => $v->in('theme_mode', ['light', 'dark']) ?? 'light',
             'enable_products'           => $v->bool('enable_products', default: false),
+            'products_pickup_enabled'   => $v->bool('products_pickup_enabled', default: true),
+            'products_delivery_enabled' => $v->bool('products_delivery_enabled', default: false),
             'enable_promotions'         => $v->bool('enable_promotions', default: false),
             'auto_confirm_appointments' => $v->bool('auto_confirm_appointments', default: false),
             'chat_retention_days'       => $this->retentionDays($v, $merged),
@@ -256,6 +262,11 @@ final class TenantSettingsService
             $data[$field] = $this->linkUrl($v, $merged, $field, $profileUrl);
         }
         $v->validate();
+
+        // Si Productos está activo, siempre garantizar al menos una modalidad de entrega activa
+        if ($data['enable_products'] && !$data['products_pickup_enabled'] && !$data['products_delivery_enabled']) {
+            $data['products_pickup_enabled'] = true;
+        }
 
         $this->tenants->updateBranding($tenantId, $data);
 

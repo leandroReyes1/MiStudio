@@ -9,8 +9,8 @@ namespace App\Repositories;
  */
 final class ProductRepository extends Repository
 {
-    private const COLUMNS = 'id, name, description, price, image_url, is_active, sort_order, created_at, updated_at';
-    private const WRITABLE = ['name', 'description', 'price', 'image_url', 'is_active', 'sort_order'];
+    private const COLUMNS = 'id, name, description, price, stock_quantity, image_url, is_active, sort_order, created_at, updated_at';
+    private const WRITABLE = ['name', 'description', 'price', 'stock_quantity', 'image_url', 'is_active', 'sort_order'];
 
     /** @return list<array<string, mixed>> */
     public function all(int $tenantId, bool $onlyActive = false): array
@@ -50,6 +50,38 @@ final class ProductRepository extends Repository
         return $this->deleteRow('products', $tenantId, $id) > 0;
     }
 
+    /** Descuenta stock de forma atómica si hay piezas suficientes. */
+    public function decrementStock(int $tenantId, int $id, int $qty): bool
+    {
+        $stmt = $this->run(
+            'UPDATE products
+             SET stock_quantity = stock_quantity - :qty_sub
+             WHERE tenant_id = :tenant_id AND id = :id AND stock_quantity >= :qty_min',
+            [
+                'qty_sub'   => $qty,
+                'qty_min'   => $qty,
+                'tenant_id' => $tenantId,
+                'id'        => $id,
+            ],
+        );
+
+        return $stmt->rowCount() > 0;
+    }
+
+    /** Restaura stock cuando un pedido se cancela. */
+    public function incrementStock(int $tenantId, int $id, int $qty): void
+    {
+        if ($qty <= 0) {
+            return;
+        }
+        $this->run(
+            'UPDATE products
+             SET stock_quantity = stock_quantity + :qty
+             WHERE tenant_id = :tenant_id AND id = :id',
+            ['qty' => $qty, 'tenant_id' => $tenantId, 'id' => $id],
+        );
+    }
+
     /**
      * @param array<string, mixed> $row
      * @return array<string, mixed>
@@ -58,6 +90,7 @@ final class ProductRepository extends Repository
     {
         $row['id'] = (int) $row['id'];
         $row['price'] = (float) $row['price'];
+        $row['stock_quantity'] = (int) ($row['stock_quantity'] ?? 0);
         $row['is_active'] = (bool) $row['is_active'];
         $row['sort_order'] = (int) $row['sort_order'];
 

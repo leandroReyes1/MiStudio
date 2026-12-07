@@ -10,7 +10,7 @@ namespace App\Repositories;
 final class OrderRepository extends Repository
 {
     private const COLUMNS = 'id, client_id, order_code, client_name, client_phone, client_email, notes, total_amount, '
-        . 'pickup_method, payment_method, payment_status, mp_payment_id, status, created_at, updated_at';
+        . 'pickup_method, delivery_address, payment_method, payment_status, mp_payment_id, status, created_at, updated_at';
 
     /**
      * @return list<array<string, mixed>>
@@ -81,18 +81,20 @@ final class OrderRepository extends Repository
         $tmpCode = 'TMP-' . bin2hex(random_bytes(6));
 
         $orderId = $this->insertRow('product_orders', $tenantId, [
-            'client_id'      => $order['client_id'],
-            'order_code'     => $tmpCode,
-            'client_name'    => $order['client_name'],
-            'client_phone'   => $order['client_phone'],
-            'client_email'   => $order['client_email'] ?? null,
-            'notes'          => $order['notes'],
-            'total_amount'   => $order['total_amount'],
-            'pickup_method'  => 'branch_pickup',
-            'payment_method' => $order['payment_method'] ?? 'pay_at_branch',
-            'payment_method' => $order['payment_method'] ?? 'pay_at_branch',
-            'payment_status' => $order['payment_status'] ?? 'pending',
-            'status'         => $order['status'] ?? 'pending',
+            'client_id'        => $order['client_id'],
+            'order_code'       => $tmpCode,
+            'client_name'      => $order['client_name'],
+            'client_phone'     => $order['client_phone'],
+            'client_email'     => $order['client_email'] ?? null,
+            'notes'            => $order['notes'],
+            'total_amount'     => $order['total_amount'],
+            'pickup_method'    => $order['pickup_method'] ?? 'branch_pickup',
+            'delivery_address' => isset($order['delivery_address']) && is_array($order['delivery_address'])
+                ? (string) json_encode($order['delivery_address'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
+                : null,
+            'payment_method'   => $order['payment_method'] ?? 'mercado_pago',
+            'payment_status'   => $order['payment_status'] ?? 'pending',
+            'status'           => $order['status'] ?? 'pending',
         ]);
 
         $code = sprintf('P-%06d', $orderId);
@@ -212,6 +214,12 @@ final class OrderRepository extends Repository
         $row['id'] = (int) $row['id'];
         $row['client_id'] = $row['client_id'] !== null ? (int) $row['client_id'] : null;
         $row['total_amount'] = (float) $row['total_amount'];
+        if (isset($row['delivery_address']) && is_string($row['delivery_address']) && $row['delivery_address'] !== '') {
+            $decoded = json_decode($row['delivery_address'], true);
+            $row['delivery_address'] = is_array($decoded) ? $decoded : null;
+        } elseif (!is_array($row['delivery_address'] ?? null)) {
+            $row['delivery_address'] = null;
+        }
 
         return $row;
     }

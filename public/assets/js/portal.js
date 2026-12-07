@@ -108,7 +108,24 @@ function portal() {
         // Carrito de productos y pedidos (recoger en sucursal o pago en línea MP)
         cart: [],
         cartModal: false,
-        orderForm: { name: '', phone: '', email: '', notes: '', payment_method: 'pay_at_branch' },
+        orderForm: {
+            name: '',
+            phone: '',
+            email: '',
+            notes: '',
+            pickup_method: 'branch_pickup',
+            delivery_address: {
+                property_type: 'casa',
+                street: '',
+                ext_number: '',
+                int_number: '',
+                neighborhood: '',
+                cross_streets: '',
+                city: '',
+                state: '',
+                postal_code: '',
+            },
+        },
         orderErrors: {},
         orderSubmitting: false,
         orderReceipt: null,
@@ -616,10 +633,24 @@ function portal() {
             return found ? found.quantity : 0;
         },
 
+        productStock(productId) {
+            const p = this.products.find((x) => Number(x.id) === Number(productId));
+            return p ? Math.max(0, Number(p.stock_quantity ?? 0)) : 99;
+        },
+
         addToCart(product) {
+            const maxStock = Math.max(0, Number(product.stock_quantity ?? 0));
+            if (maxStock <= 0) {
+                this.notify(`"${product.name}" está agotado por el momento.`);
+                return;
+            }
             const existing = this.cart.find((c) => Number(c.product_id) === Number(product.id));
             if (existing) {
-                existing.quantity = Math.min(99, existing.quantity + 1);
+                if (existing.quantity >= maxStock) {
+                    this.notify(`Solo hay ${maxStock} unidad(es) disponibles de "${product.name}".`);
+                    return;
+                }
+                existing.quantity = Math.min(maxStock, 99, existing.quantity + 1);
             } else {
                 this.cart.push({
                     product_id: product.id,
@@ -636,11 +667,15 @@ function portal() {
         updateCartQty(productId, delta) {
             const idx = this.cart.findIndex((c) => Number(c.product_id) === Number(productId));
             if (idx === -1) return;
+            const maxStock = this.productStock(productId);
             const next = this.cart[idx].quantity + delta;
             if (next <= 0) {
                 this.cart.splice(idx, 1);
+            } else if (delta > 0 && next > maxStock) {
+                this.notify(`Solo hay ${maxStock} unidad(es) disponibles de "${this.cart[idx].name}".`);
+                return;
             } else {
-                this.cart[idx].quantity = Math.min(99, next);
+                this.cart[idx].quantity = Math.min(maxStock, 99, next);
             }
             this.persistCart();
         },
@@ -655,12 +690,31 @@ function portal() {
             this.orderReceipt = null;
             if (!this.orderForm.name) this.orderForm.name = this.client?.name || this.form.name || '';
             if (!this.orderForm.phone) this.orderForm.phone = this.client?.phone ? Fmt.phone(this.client.phone) : (this.form.phone || '');
+            if (!this.orderForm.email) this.orderForm.email = this.client?.email || this.form.email || '';
+            const pickupOn = this.config.products_pickup_enabled !== false;
+            const deliveryOn = Boolean(this.config.products_delivery_enabled);
+            if (this.orderForm.pickup_method === 'home_delivery' && !deliveryOn) {
+                this.orderForm.pickup_method = 'branch_pickup';
+            } else if (this.orderForm.pickup_method === 'branch_pickup' && !pickupOn && deliveryOn) {
+                this.orderForm.pickup_method = 'home_delivery';
+            }
             this.cartModal = true;
+            this.syncBodyScroll();
         },
 
         closeCart() {
+            if (this.orderReceipt && this.orderReceipt.payment_status !== 'paid') {
+                if (!window.confirm('¿Salir antes de completar tu pago? Tu pedido quedará pendiente de pago.')) {
+                    return;
+                }
+            }
+            if (this._orderBrick?.unmount) {
+                try { this._orderBrick.unmount(); } catch (_) {}
+                this._orderBrick = null;
+            }
             this.cartModal = false;
             this.orderErrors = {};
+            this.syncBodyScroll();
         },
 
         async submitOrder() {
@@ -669,35 +723,64 @@ function portal() {
                 this.orderErrors.items = 'Tu carrito está vacío.';
                 return;
             }
+            if (!this.config.mp_enabled) {
+                this.orderErrors.general = 'Este estudio aún no ha conectado Mercado Pago para cobros en línea.';
+                return;
+            }
             if ((this.orderForm.name || '').trim().length < 2) {
                 this.orderErrors.client_name = 'Escribe tu nombre completo.';
             }
             if ((this.orderForm.phone || '').replace(/\D/g, '').length < 10) {
                 this.orderErrors.client_phone = 'Escribe un WhatsApp de 10 dígitos.';
             }
+
+            const isDelivery = this.orderForm.pickup_method === 'home_delivery';
+            const addr = this.orderForm.delivery_address || {};
+            if (isDelivery) {
+                if (!(addr.street || '').trim()) this.orderErrors.street = 'Ingresa la calle.';
+                if (!(addr.ext_number || '').trim()) this.orderErrors.ext_number = 'Ingresa el número exterior.';
+                if (!(addr.property_type || '').trim()) this.orderErrors.property_type = 'Selecciona el tipo de vivienda.';
+                if (!(addr.neighborhood || '').trim()) this.orderErrors.neighborhood = 'Ingresa la colonia o fraccionamiento.';
+                if (!(addr.city || '').trim()) this.orderErrors.city = 'Ingresa el municipio o ciudad.';
+                if (!(addr.state || '').trim()) this.orderErrors.state = 'Ingresa el estado.';
+                if (!(addr.postal_code || '').trim() || (addr.postal_code || '').trim().length < 4) this.orderErrors.postal_code = 'Ingresa un código postal válido.';
+            }
             if (Object.keys(this.orderErrors).length) return;
 
             this.orderSubmitting = true;
             try {
-                const { data } = await Api.post('/api/public/orders', {
+                const payload = {
                     client_name: this.orderForm.name.trim(),
                     client_phone: this.orderForm.phone,
                     client_email: (this.orderForm.email || this.client?.email || '').trim() || undefined,
-                    payment_method: this.config.mp_enabled ? (this.orderForm.payment_method || 'pay_at_branch') : 'pay_at_branch',
+                    pickup_method: this.orderForm.pickup_method,
+                    payment_method: 'mercado_pago',
                     notes: this.orderForm.notes,
                     items: this.cart.map((c) => ({ product_id: c.product_id, quantity: c.quantity })),
-                });
+                };
+                if (isDelivery) {
+                    payload.delivery_address = {
+                        property_type: addr.property_type || 'casa',
+                        street: (addr.street || '').trim(),
+                        ext_number: (addr.ext_number || '').trim(),
+                        int_number: (addr.int_number || '').trim() || undefined,
+                        neighborhood: (addr.neighborhood || '').trim(),
+                        cross_streets: (addr.cross_streets || '').trim() || undefined,
+                        city: (addr.city || '').trim(),
+                        state: (addr.state || '').trim(),
+                        postal_code: (addr.postal_code || '').trim(),
+                    };
+                }
+
+                const { data } = await Api.post('/api/public/orders', payload);
                 this.orderReceipt = data;
                 this.cart = [];
                 this.persistCart();
                 this.orderForm.notes = '';
+                // Refresca stock del catálogo inmediatamente
+                Api.get('/api/public/products').then((r) => { this.products = r.data || []; }).catch(() => {});
                 if (this.client) this.loadMyOrders();
-                if (data.payment_method === 'mercado_pago' && data.payment_status !== 'paid' && this.config.mp_enabled) {
-                    this.$nextTick(() => this.mountStudioBrick('order', data.id, Number(data.total_amount), data.client?.email || this.orderForm.email || this.client?.email || ''));
-                    this.notify(`Pedido ${data.code} creado. Completa tu pago con Mercado Pago.`);
-                } else {
-                    this.notify(`¡Pedido ${data.code} registrado para recoger en sucursal!`);
-                }
+                this.$nextTick(() => this.mountStudioBrick('order', data.id, Number(data.total_amount), data.client?.email || this.orderForm.email || this.client?.email || ''));
             } catch (error) {
                 if (error.status === 422) {
                     this.orderErrors = error.details || {};
@@ -2010,6 +2093,10 @@ function portal() {
                             Api.post(endpoint, body).then(({ data }) => {
                                 resolve();
                                 if (kind === 'appointment' && data.appointment) {
+                                    if (data.status === 'rejected') {
+                                        this.mpBrickError = 'Pago rechazado por el banco. Verifica los datos o intenta con otra tarjeta.';
+                                        return;
+                                    }
                                     const isFull = Boolean(data.is_full_paid || this.apptPaymentMode === 'full');
                                     this.receipt = {
                                         ...this.receipt,
@@ -2034,12 +2121,20 @@ function portal() {
                                             : 'Pago en proceso de validación.'
                                     );
                                 } else if (kind === 'order' && data.order) {
+                                    if (data.status === 'rejected') {
+                                        this.mpBrickError = 'Pago rechazado por el banco. Verifica los datos o intenta con otra tarjeta.';
+                                        return;
+                                    }
                                     this.orderReceipt = {
                                         ...this.orderReceipt,
                                         payment_status: data.order.payment_status,
                                     };
+                                    if (data.order.payment_status === 'paid' && this._orderBrick?.unmount) {
+                                        try { this._orderBrick.unmount(); } catch (_) {}
+                                        this._orderBrick = null;
+                                    }
                                     if (this.client) this.loadMyOrders();
-                                    this.notify(data.status === 'approved' ? '¡Pago aprobado! Tu pedido quedó liquidado.' : 'Pago en proceso de validación.');
+                                    this.notify(data.status === 'approved' ? '¡Pago aprobado! Tu pedido quedó confirmado.' : 'Pago en proceso de validación.');
                                 }
                             }).catch((err) => {
                                 this.mpBrickError = err.message;

@@ -2219,6 +2219,48 @@ function admin() {
             }
         },
 
+        async toggleProductDeliveryMode(key) {
+            const otherKey = key === 'products_pickup_enabled' ? 'products_delivery_enabled' : 'products_pickup_enabled';
+            const nextVal = !Boolean(this.settings[key]);
+            if (!nextVal && !Boolean(this.settings[otherKey])) {
+                this.notify('Debe quedar activa al menos una modalidad de entrega (tienda o domicilio).', 'error');
+                // Fuerza re-render del checkbox
+                this.settings = { ...this.settings };
+                return;
+            }
+            try {
+                const { data } = await Api.put('/api/admin/settings', { [key]: nextVal });
+                this.settings = data;
+                this.settingsForm.products_pickup_enabled = data.products_pickup_enabled;
+                this.settingsForm.products_delivery_enabled = data.products_delivery_enabled;
+                const label = key === 'products_delivery_enabled' ? 'Entrega a domicilio' : 'Recoger en tienda';
+                this.notify(`${label} ${nextVal ? 'activada' : 'desactivada'}.`);
+            } catch (error) {
+                this.notify(error.message, 'error');
+            }
+        },
+
+        deliveryPropertyLabel(type) {
+            const map = {
+                casa: 'Casa',
+                departamento: 'Departamento',
+                residencia: 'Residencia / Privada',
+                oficina: 'Oficina / Local',
+            };
+            return map[type] || type || '—';
+        },
+
+        async copyOrderAddress(order) {
+            const text = order?.delivery_address_text || '';
+            if (!text) return;
+            try {
+                await navigator.clipboard.writeText(text);
+                this.notify('Dirección copiada al portapapeles.');
+            } catch (_) {
+                this.notify('No se pudo copiar la dirección.', 'error');
+            }
+        },
+
         async toggleModule(key) {
             const next = !this.settings[key];
             try {
@@ -2284,8 +2326,8 @@ function admin() {
             this.errors = {};
             this.clearPendingProductImage();
             this.productForm = product
-                ? { ...product }
-                : { id: null, name: '', description: '', price: '', image_url: null, is_active: true };
+                ? { ...product, stock_quantity: Number(product.stock_quantity ?? 0) }
+                : { id: null, name: '', description: '', price: '', stock_quantity: 1, image_url: null, is_active: true };
             this.modal = 'product';
         },
 
@@ -2313,8 +2355,12 @@ function admin() {
             this.errors = {};
             const f = this.productForm;
             const payload = {
-                name: f.name, description: f.description, price: f.price,
-                image_url: this.productImageRemoved ? null : f.image_url, is_active: f.is_active,
+                name: f.name,
+                description: f.description,
+                price: f.price,
+                stock_quantity: Math.max(0, parseInt(f.stock_quantity, 10) || 0),
+                image_url: this.productImageRemoved ? null : f.image_url,
+                is_active: f.is_active,
             };
             try {
                 let saved;

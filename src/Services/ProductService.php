@@ -23,11 +23,12 @@ final class ProductService
     public function publicList(int $tenantId): array
     {
         return array_map(static fn (array $p): array => [
-            'id'          => $p['id'],
-            'name'        => $p['name'],
-            'description' => $p['description'],
-            'price'       => $p['price'],
-            'image_url'   => $p['image_url'],
+            'id'             => $p['id'],
+            'name'           => $p['name'],
+            'description'    => $p['description'],
+            'price'          => $p['price'],
+            'stock_quantity' => $p['stock_quantity'],
+            'image_url'      => $p['image_url'],
         ], $this->products->all($tenantId, onlyActive: true));
     }
 
@@ -107,12 +108,13 @@ final class ProductService
             : $v->url('image_url', max: 500);
 
         $data = [
-            'name'        => $v->string('name', required: true, max: 120, min: 2),
-            'description' => $v->string('description', max: 2000),
-            'price'       => $v->decimal('price', required: true, min: 0, max: 999999.99),
-            'image_url'   => $imageUrl,
-            'is_active'   => $v->bool('is_active', default: true),
-            'sort_order'  => $v->int('sort_order', min: 0, max: 65000) ?? 0,
+            'name'           => $v->string('name', required: true, max: 120, min: 2),
+            'description'    => $v->string('description', max: 2000),
+            'price'          => $v->decimal('price', required: true, min: 0, max: 999999.99),
+            'stock_quantity' => $v->int('stock_quantity', min: 0, max: 999999) ?? 0,
+            'image_url'      => $imageUrl,
+            'is_active'      => $v->bool('is_active', default: true),
+            'sort_order'     => $v->int('sort_order', min: 0, max: 65000) ?? 0,
         ];
         $v->validate();
 
