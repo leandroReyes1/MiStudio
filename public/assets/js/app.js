@@ -24,6 +24,7 @@
         async request(method, path, { params, body, formData } = {}) {
             const headers = { Accept: 'application/json' };
             if (body !== undefined) headers['Content-Type'] = 'application/json';
+            if (APP.tenantSlug) headers['X-Tenant-Slug'] = APP.tenantSlug;
 
             const isPrivate = APP.scope === 'admin'
                 || path.startsWith('/api/admin')

@@ -128,19 +128,37 @@ final class MockTenantMiddleware implements MiddlewareInterface
         $host = strtolower($request->getUri()->getHost());
         $suffix = '.' . $this->config['base_domain'];
 
-        if ($this->config['base_domain'] === '' || !str_ends_with($host, $suffix)) {
-            return null; // Dominio raíz (citas.test), localhost o IP.
+        if ($this->config['base_domain'] !== '' && str_ends_with($host, $suffix)) {
+            // a.b.citas.test -> se toma la etiqueta inmediata al dominio base ("b").
+            $labels = explode('.', substr($host, 0, -strlen($suffix)));
+            $slug = (string) end($labels);
+
+            if ($slug !== '' && !in_array($slug, $this->config['reserved_subdomains'], true)) {
+                return $slug;
+            }
         }
 
-        // a.b.citas.test -> se toma la etiqueta inmediata al dominio base ("b").
-        $labels = explode('.', substr($host, 0, -strlen($suffix)));
-        $slug = (string) end($labels);
-
-        if ($slug === '' || in_array($slug, $this->config['reserved_subdomains'], true)) {
-            return null;
+        // En producción con rutas /s/{slug} sobre el dominio raíz (mistudio.style/s/negocio),
+        // el SPA envía X-Tenant-Slug en cada llamada a /api/* (y OwnerAuthMiddleware valida
+        // pertenencia del dueño/staff en /api/admin/*).
+        if (str_starts_with($path, '/api/')) {
+            $hdrSlug = strtolower(trim($request->getHeaderLine('X-Tenant-Slug')));
+            if ($hdrSlug !== '' && preg_match('/^[a-z0-9][a-z0-9-]{0,62}$/', $hdrSlug) === 1) {
+                return $hdrSlug;
+            }
         }
 
-        return $slug;
+        // Respaldo same-origin por Referer (/s/{slug}) para /manifest.webmanifest o llamadas del SPA.
+        $referer = trim($request->getHeaderLine('Referer'));
+        if ($referer !== '') {
+            $refHost = strtolower((string) (parse_url($referer, PHP_URL_HOST) ?: ''));
+            $refPath = (string) (parse_url($referer, PHP_URL_PATH) ?: '');
+            if ($refHost === $host && preg_match('#^/s/([a-z0-9][a-z0-9-]*)(?:/|$)#i', $refPath, $rm) === 1) {
+                return strtolower($rm[1]);
+            }
+        }
+
+        return null;
     }
 
     private function tenantNotFound(ServerRequestInterface $request, ?string $slug): ResponseInterface
