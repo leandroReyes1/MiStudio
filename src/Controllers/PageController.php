@@ -132,12 +132,28 @@ final class PageController extends Controller
     {
         $tenant = $request->getAttribute('tenant');
         $basePath = (string) ($this->settings['app']['base_path'] ?? '');
-        $tenantParam = isset($request->getQueryParams()['tenant']) ? (string) $tenant['slug'] : null;
-        $query = $tenantParam !== null ? '?tenant=' . rawurlencode($tenantParam) : '';
-        $startUrl = ($basePath !== '' ? $basePath : '') . '/' . $query;
-        $scope = ($basePath !== '' ? $basePath : '') . '/';
+        $prefix = $basePath !== '' ? rtrim($basePath, '/') : '';
+        $scopeParam = strtolower(trim((string) ($request->getQueryParams()['scope'] ?? 'portal')));
+        $isAdminPwa = $scopeParam === 'admin';
 
-        $baseAssets = ($basePath !== '' ? $basePath : '') . '/assets';
+        if (is_array($tenant) && !empty($tenant['slug'])) {
+            $slug = (string) $tenant['slug'];
+            $startUrl = $isAdminPwa ? "{$prefix}/{$slug}/admin" : "{$prefix}/{$slug}";
+            $rawName = (string) $tenant['name'];
+            $name = $isAdminPwa ? "Panel · {$rawName}" : $rawName;
+            $shortName = mb_strlen($rawName) > 16 ? mb_substr($rawName, 0, 16) : $rawName;
+            $description = $isAdminPwa
+                ? "Panel administrativo de {$rawName} en MiStudio"
+                : (string) ($tenant['tagline'] ?? 'Agenda y administra tus citas en línea');
+        } else {
+            $startUrl = $prefix . '/';
+            $name = 'MiStudio';
+            $shortName = 'MiStudio';
+            $description = 'Agenda, citas y tienda en línea para estudios y salones';
+        }
+
+        $scope = $prefix . '/';
+        $baseAssets = $prefix . '/assets';
         // Íconos PNG con dimensiones reales exactas (192x192 y 512x512) requeridos por Chrome/Edge/Android para instalar PWA.
         $icons = [
             ['src' => "{$baseAssets}/brand/app-icon-192.png", 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'any'],
@@ -146,14 +162,11 @@ final class PageController extends Controller
             ['src' => "{$baseAssets}/brand/app-icon-512.png", 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'maskable'],
         ];
 
-        $name = (string) $tenant['name'];
-        $shortName = mb_strlen($name) > 16 ? mb_substr($name, 0, 16) : $name;
-
         $manifest = [
             'id'                          => $startUrl,
             'name'                        => $name,
             'short_name'                  => $shortName,
-            'description'                 => (string) ($tenant['tagline'] ?? 'Agenda y administra tus citas en línea'),
+            'description'                 => $description,
             'start_url'                   => $startUrl,
             'scope'                       => $scope,
             'display'                     => 'standalone',

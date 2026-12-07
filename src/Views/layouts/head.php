@@ -19,9 +19,21 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="<?= $e($tenant['name']) ?>">
-<?php if (($appConfig['scope'] ?? 'portal') === 'portal'): ?>
-<link rel="manifest" href="<?= $e($basePath) ?>/manifest.webmanifest<?= $e($tenantQuery ?? '') ?>">
-<?php endif; ?>
+<?php
+    $pwaScope = (string) ($appConfig['scope'] ?? 'portal');
+    $pwaSlug = (string) ($appConfig['tenantSlug'] ?? '');
+    if (in_array($pwaScope, ['portal', 'admin', 'onboarding'], true)) {
+        $mParams = [];
+        if ($pwaSlug !== '' && $pwaScope !== 'onboarding') {
+            $mParams['tenant'] = $pwaSlug;
+        }
+        if ($pwaScope === 'admin') {
+            $mParams['scope'] = 'admin';
+        }
+        $mQuery = $mParams ? ('?' . http_build_query($mParams)) : '';
+?>
+<link rel="manifest" href="<?= $e($basePath) ?>/manifest.webmanifest<?= $e($mQuery) ?>">
+<?php } ?>
 <link rel="icon" type="image/png" sizes="512x512" href="<?= $e($basePath) ?>/assets/brand/app-icon.png?v=2">
 <link rel="shortcut icon" type="image/png" href="<?= $e($basePath) ?>/assets/brand/app-icon.png?v=2">
 <link rel="apple-touch-icon" href="<?= $e($basePath) ?>/assets/brand/app-icon.png?v=2">

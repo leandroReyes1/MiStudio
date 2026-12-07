@@ -1,5 +1,5 @@
 /* Service Worker · MiStudio (PWA instalable + Notificaciones y Llamadas) */
-const SW_VERSION = 'mistudio-pwa-v4';
+const SW_VERSION = 'mistudio-pwa-v5';
 
 self.addEventListener('install', (event) => {
     self.skipWaiting();
@@ -9,14 +9,17 @@ self.addEventListener('activate', (event) => {
     event.waitUntil(self.clients.claim());
 });
 
-/* Fetch listener: nunca interceptar peticiones cross-origin (Mercado Pago Bricks, Google, CDNs) */
+/* Fetch passthrough SOLO para same-origin (requerido para instalabilidad PWA en Chromium sin tocar Mercado Pago/CDNs) */
 self.addEventListener('fetch', (event) => {
     if (event.request.method !== 'GET') return;
+    let url;
     try {
-        if (new URL(event.request.url).origin !== self.location.origin) return;
+        url = new URL(event.request.url);
     } catch (_) {
         return;
     }
+    if (url.origin !== self.location.origin) return;
+    event.respondWith(fetch(event.request));
 });
 
 /* Mensajes desde la app para mostrar/cerrar notificaciones nativas y alertas de llamada */
