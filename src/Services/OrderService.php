@@ -52,6 +52,7 @@ final class OrderService
         private readonly ClientRepository $clients,
         private readonly TenantRepository $tenants,
         private readonly ClientAddressService $addresses,
+        private readonly MercadoPagoService $mercadoPago,
         private readonly Transaction $transaction,
         private readonly BookingPolicy $policy,
     ) {
@@ -119,12 +120,16 @@ final class OrderService
             );
         }
 
+        // Reembolso automático en Mercado Pago ANTES de cancelar (si falla, el pedido no se cancela)
+        $refund = $this->mercadoPago->refundProductOrder($tenantId, $order);
+
         $this->transaction->run(function () use ($tenantId, $orderId, $order): void {
             $this->orders->updateStatus($tenantId, $orderId, 'cancelled');
             $this->restoreOrderStock($tenantId, $order['items'] ?? []);
         });
         $updated = $this->get($tenantId, $orderId);
         $updated['can_cancel'] = false;
+        $updated['refund'] = $refund;
 
         return $updated;
     }
@@ -325,6 +330,13 @@ final class OrderService
         }
 
         $paymentStatus = $to === 'delivered' ? 'paid' : null;
+
+        // Cancelación de un pedido pagado en línea: reembolso automático en Mercado Pago antes de cancelar
+        $refund = null;
+        if ($to === 'cancelled') {
+            $refund = $this->mercadoPago->refundProductOrder($tenantId, $order);
+        }
+
         $this->transaction->run(function () use ($tenantId, $id, $to, $from, $paymentStatus, $order): void {
             $this->orders->updateStatus($tenantId, $id, (string) $to, $paymentStatus);
             if ($to === 'cancelled' && $from !== 'cancelled') {
@@ -332,7 +344,12 @@ final class OrderService
             }
         });
 
-        return $this->get($tenantId, $id);
+        $updated = $this->get($tenantId, $id);
+        if ($refund !== null) {
+            $updated['refund'] = $refund;
+        }
+
+        return $updated;
     }
 
     /** @param list<array<string, mixed>> $items */
@@ -356,9 +373,14 @@ final class OrderService
             ? 'Listo para envío'
             : (self::STATUS_LABELS[$order['status']] ?? $order['status']);
         $order['pickup_label'] = $isDelivery ? 'Entrega a domicilio' : 'Recoger en sucursal';
-        $order['payment_label'] = $order['payment_method'] === 'mercado_pago'
-            ? 'Pago en línea (Mercado Pago)'
-            : 'Pago al recoger en sucursal';
+        $order['payment_label'] = match ((string) ($order['payment_status'] ?? '')) {
+            'refunded' => 'Reembolsado a tu tarjeta (Mercado Pago)',
+            'paid'     => 'Pagado en línea (Mercado Pago)',
+            default    => $order['payment_method'] === 'mercado_pago'
+                ? 'Pago en línea pendiente (Mercado Pago)'
+                : 'Pago al recoger en sucursal',
+        };
+        $order['is_refunded'] = ($order['payment_status'] ?? '') === 'refunded';
         $order['delivery_address_text'] = self::formatDeliveryAddress($order['delivery_address'] ?? null);
 
         return $order;

@@ -214,6 +214,22 @@ final class MercadoPagoClient
         return $this->request('GET', '/v1/payments/' . rawurlencode($paymentId), null, $accessToken ?: $this->platformToken());
     }
 
+    /**
+     * Reembolso total de un pago (POST /v1/payments/{id}/refunds) con el token de la cuenta que cobró.
+     *
+     * @return array<string, mixed>
+     */
+    public function refundPayment(string $paymentId, ?string $accessToken = null, ?string $idempotencyKey = null): array
+    {
+        return $this->request(
+            'POST',
+            '/v1/payments/' . rawurlencode($paymentId) . '/refunds',
+            [],
+            $accessToken ?: $this->platformToken(),
+            $idempotencyKey,
+        );
+    }
+
     /** Verifica firma x-signature del webhook de Mercado Pago cuando MP_WEBHOOK_SECRET está configurado. */
     public function verifyWebhookSignature(?string $xSignature, ?string $xRequestId, string $dataId): bool
     {
@@ -290,7 +306,10 @@ final class MercadoPagoClient
             CURLOPT_TIMEOUT        => 20,
         ];
         if ($payload !== null) {
-            $opts[CURLOPT_POSTFIELDS] = (string) json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            // Un arreglo vacío debe viajar como objeto JSON ({}) y no como lista ([])
+            $opts[CURLOPT_POSTFIELDS] = $payload === []
+                ? '{}'
+                : (string) json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         }
 
         curl_setopt_array($ch, $opts);

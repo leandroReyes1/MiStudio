@@ -621,6 +621,13 @@ final class MercadoPagoService
             return ['received' => true, 'kind' => 'subscription', 'status' => $status, 'suspended' => $suspended];
         }
 
+        // Reembolso o contracargo de un pedido de productos (incluye devoluciones manuales desde Mercado Pago)
+        if (in_array($status, ['refunded', 'charged_back'], true) && preg_match('/^order:(\d+):(\d+)$/', $externalRef, $m)) {
+            $this->orders->markRefunded((int) $m[1], (int) $m[2]);
+
+            return ['received' => true, 'kind' => 'product_order', 'status' => $status, 'refunded' => true];
+        }
+
         if (!$isApproved) {
             return ['received' => true, 'status' => $status, 'activated' => false];
         }
@@ -652,6 +659,64 @@ final class MercadoPagoService
         }
 
         return ['received' => true, 'status' => $status, 'activated' => false];
+    }
+
+    /**
+     * Reembolso total y automático de un pedido de productos pagado en línea.
+     * Usa el token OAuth del estudio que cobró. Los anticipos/pagos de citas NO se reembolsan (política de no reembolso).
+     *
+     * @param array<string, mixed> $order
+     * @return array{refunded: bool, refund_id: string|null, amount: float}
+     */
+    public function refundProductOrder(int $tenantId, array $order): array
+    {
+        $orderId = (int) $order['id'];
+        $mpPaymentId = trim((string) ($order['mp_payment_id'] ?? ''));
+        $amount = (float) ($order['total_amount'] ?? 0);
+
+        if (($order['payment_status'] ?? '') !== 'paid' || $mpPaymentId === '') {
+            return ['refunded' => false, 'refund_id' => null, 'amount' => 0.0];
+        }
+
+        $creds = $this->requireStudioAccessToken($tenantId);
+
+        try {
+            $res = $this->mp->refundPayment($mpPaymentId, $creds['access_token'], "refund-ord-{$tenantId}-{$orderId}");
+        } catch (AppException $e) {
+            // Si Mercado Pago indica que ya estaba reembolsado, se considera exitoso
+            $current = [];
+            try {
+                $current = $this->mp->getPayment($mpPaymentId, $creds['access_token']);
+            } catch (\Throwable) {
+            }
+            if (strtolower((string) ($current['status'] ?? '')) !== 'refunded') {
+                throw new ConflictException(
+                    'No se pudo reembolsar el pago en Mercado Pago: ' . $e->getMessage() . ' El pedido no fue cancelado; intenta de nuevo o haz la devolución desde tu cuenta de Mercado Pago.',
+                    'REFUND_FAILED',
+                );
+            }
+            $res = ['id' => null, 'status' => 'approved'];
+        }
+
+        $this->payments->record([
+            'tenant_id'       => $tenantId,
+            'kind'            => 'product_order',
+            'reference_id'    => $orderId,
+            'mp_payment_id'   => null,
+            'payment_method'  => 'refund',
+            'amount'          => -1 * $amount,
+            'marketplace_fee' => 0,
+            'status'          => 'refunded',
+            'raw_payload'     => (string) json_encode(['refund' => $res, 'payment_id' => $mpPaymentId], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+        ]);
+
+        $this->orders->markRefunded($tenantId, $orderId);
+
+        return [
+            'refunded'  => true,
+            'refund_id' => isset($res['id']) ? (string) $res['id'] : null,
+            'amount'    => $amount,
+        ];
     }
 
     private function confirmPaidAppointment(int $tenantId, int $appointmentId, ?string $mpPaymentId, ?float $paidAmount = null): void

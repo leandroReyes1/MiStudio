@@ -917,6 +917,10 @@
                             <span>Cargando formulario seguro de Mercado Pago…</span>
                         </div>
                         <div id="mp-appt-brick" class="w-full min-w-0 max-w-full overflow-x-hidden"></div>
+                        <p class="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-900 ring-1 ring-amber-200">
+                            <strong>Política de no reembolso:</strong> los anticipos y pagos de servicios no son reembolsables, ya que tu horario y espacio quedan apartados exclusivamente para ti.
+                            <button type="button" @click="legalModal = 'terms'" class="font-bold underline">Ver términos</button>
+                        </p>
                     </div>
                 </div>
 
@@ -1310,6 +1314,10 @@
                                 <button type="submit" class="btn-primary w-full py-3.5 text-sm font-bold shadow-md disabled:opacity-50" :disabled="orderSubmitting || !config.mp_enabled">
                                     <span x-text="orderSubmitting ? 'Preparando pago…' : 'Continuar al pago en línea →'"></span>
                                 </button>
+                                <p class="text-center text-[11px] leading-relaxed text-slate-500">
+                                    Puedes cancelar mientras tu pedido esté pendiente y te reembolsamos automáticamente.
+                                    <button type="button" @click="legalModal = 'terms'" class="font-bold text-brand-ink underline">Ver términos</button>
+                                </p>
                             </form>
                         </div>
                     </div>
@@ -1973,9 +1981,15 @@
                                 </div>
                                 <div class="text-right shrink-0">
                                     <p class="text-base font-extrabold text-slate-900" x-text="Fmt.money(order.total_amount)"></p>
-                                    <p class="text-[11px] font-semibold" :class="order.payment_status === 'paid' ? 'text-emerald-700' : 'text-slate-400'"
-                                       x-text="order.payment_status === 'paid' ? 'Pagado' : 'Pago al recoger'"></p>
+                                    <p class="text-[11px] font-semibold" :class="order.payment_status === 'paid' ? 'text-emerald-700' : (order.payment_status === 'refunded' ? 'text-violet-700' : 'text-slate-400')"
+                                       x-text="order.payment_status === 'paid' ? 'Pagado' : (order.payment_status === 'refunded' ? 'Reembolsado' : 'Pago pendiente')"></p>
                                 </div>
+                            </div>
+
+                            <!-- Aviso de reembolso -->
+                            <div x-show="order.payment_status === 'refunded'" class="mt-3 flex items-start gap-2 rounded-xl bg-violet-50 px-3 py-2 text-xs font-semibold text-violet-800">
+                                <svg class="h-4 w-4 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 15 3 9m0 0 6-6M3 9h12a6 6 0 0 1 0 12h-3"/></svg>
+                                <span>Reembolso de <strong x-text="Fmt.money(order.total_amount)"></strong> enviado a tu tarjeta. Puede tardar de 2 a 10 días hábiles en reflejarse según tu banco.</span>
                             </div>
 
                             <!-- Aviso cuando ya está listo para recoger -->
@@ -1995,8 +2009,9 @@
                                 <p x-show="order.notes" class="border-t border-slate-200/70 pt-1.5 italic text-slate-500">Nota: <span x-text="order.notes"></span></p>
                             </div>
 
-                            <div x-show="order.can_cancel" class="mt-3 flex items-center justify-end border-t border-slate-100 pt-2.5 text-xs">
-                                <button type="button" @click="cancelMyOrder(order)" class="btn-xs ring-rose-200 text-rose-600 hover:bg-rose-50">Cancelar pedido</button>
+                            <div x-show="order.can_cancel" class="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-xs">
+                                <span x-show="order.payment_status === 'paid'" class="text-[11px] text-slate-500">Si cancelas, te reembolsamos automáticamente.</span>
+                                <button type="button" @click="cancelMyOrder(order)" class="btn-xs ml-auto ring-rose-200 text-rose-600 hover:bg-rose-50">Cancelar pedido</button>
                             </div>
                         </div>
                     </template>
@@ -2121,9 +2136,21 @@
             </div>
 
             <div x-show="legalModal === 'terms'" class="mt-4 space-y-3 text-xs sm:text-sm leading-relaxed text-slate-600">
-                <p>Al reservar una cita o registrar un pedido a través de <strong class="text-slate-800">MiStudio</strong>, aceptas acudir puntualmente al horario confirmado o recoger tus productos en la sucursal de <strong class="text-slate-800" x-text="config.name"></strong> presentando tu folio.</p>
-                <p>Los precios, horarios, disponibilidad, políticas de cancelación y entrega de servicios o productos son responsabilidad exclusiva de cada negocio participante.</p>
-                <p><strong class="text-slate-800">Desarrollo Tecnológico de Antequera S.A.S. de C.V. (Nagual Tech Studio)</strong> provee y mantiene la infraestructura tecnológica de reservas y gestión.</p>
+                <p>Al reservar una cita o registrar un pedido a través de <strong class="text-slate-800">MiStudio</strong>, aceptas acudir puntualmente al horario confirmado o recoger tus productos en la sucursal de <strong class="text-slate-800" x-text="config.name"></strong> presentando tu folio (o recibirlos en la dirección indicada cuando elijas entrega a domicilio).</p>
+
+                <div class="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-amber-900">
+                    <p class="font-extrabold">Servicios y citas · Política de NO reembolso</p>
+                    <p class="mt-1">Los anticipos y pagos completos de servicios <strong>no son reembolsables</strong> bajo ninguna circunstancia (cancelación, inasistencia o llegada tarde), ya que al confirmar tu cita el horario, el espacio y el personal quedan apartados exclusivamente para ti y esa disponibilidad se pierde para otros clientes.</p>
+                </div>
+
+                <div class="rounded-2xl border border-emerald-200 bg-emerald-50 p-3 text-emerald-900">
+                    <p class="font-extrabold">Productos · Reembolso automático</p>
+                    <p class="mt-1">Puedes cancelar tu pedido de productos desde <strong>Mis compras</strong> mientras siga en estado <strong>Pendiente</strong>. Si el pedido ya estaba pagado en línea, se te reembolsará <strong>automáticamente el total</strong> a la misma tarjeta mediante Mercado Pago. Si el establecimiento cancela tu pedido, también recibirás el reembolso automático.</p>
+                    <p class="mt-1">Una vez que el pedido está <strong>Listo</strong>, enviado o entregado ya no puede cancelarse desde la app. El reembolso puede tardar de <strong>2 a 10 días hábiles</strong> en reflejarse según tu banco.</p>
+                </div>
+
+                <p>Los precios, horarios, disponibilidad, existencias y entrega de servicios o productos son responsabilidad exclusiva de cada negocio participante.</p>
+                <p><strong class="text-slate-800">Desarrollo Tecnológico de Antequera S.A.S. de C.V. (Nagual Tech Studio)</strong> provee y mantiene la infraestructura tecnológica de reservas, pagos y gestión.</p>
             </div>
 
             <button type="button" class="btn-primary mt-5 w-full py-2.5 text-xs" @click="legalModal = null">Entendido</button>

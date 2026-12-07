@@ -195,13 +195,22 @@ final class OrderRepository extends Repository
 
     public function markPaidOnline(int $tenantId, int $id, ?string $mpPaymentId): void
     {
+        // Nunca revive un pedido ya reembolsado (webhooks tardíos de Mercado Pago)
         $this->run(
             "UPDATE product_orders
              SET payment_method = 'mercado_pago',
                  payment_status = 'paid',
                  mp_payment_id = COALESCE(:mp_payment_id, mp_payment_id)
-             WHERE tenant_id = :tenant_id AND id = :id",
+             WHERE tenant_id = :tenant_id AND id = :id AND payment_status <> 'refunded'",
             ['mp_payment_id' => $mpPaymentId, 'tenant_id' => $tenantId, 'id' => $id],
+        );
+    }
+
+    public function markRefunded(int $tenantId, int $id): void
+    {
+        $this->run(
+            "UPDATE product_orders SET payment_status = 'refunded' WHERE tenant_id = :tenant_id AND id = :id",
+            ['tenant_id' => $tenantId, 'id' => $id],
         );
     }
 

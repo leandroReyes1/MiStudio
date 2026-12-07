@@ -1000,8 +1000,8 @@
                                               :class="o.pickup_method === 'home_delivery' ? 'bg-sky-50 text-sky-800 ring-1 ring-sky-200' : 'bg-slate-100 text-slate-600'"
                                               x-text="o.pickup_label"></span>
                                         <span class="badge"
-                                              :class="o.payment_status === 'paid' ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200' : 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'"
-                                              x-text="o.payment_status === 'paid' ? 'Pagado en línea ✓' : 'Pago pendiente'"></span>
+                                              :class="o.payment_status === 'paid' ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200' : (o.payment_status === 'refunded' ? 'bg-violet-50 text-violet-700 ring-1 ring-violet-200' : 'bg-amber-50 text-amber-800 ring-1 ring-amber-200')"
+                                              x-text="o.payment_status === 'paid' ? 'Pagado en línea ✓' : (o.payment_status === 'refunded' ? 'Reembolsado ↩' : 'Pago pendiente')"></span>
                                     </div>
                                     <p class="mt-2 text-base font-bold text-slate-900">
                                         <span x-text="o.client_name"></span>
@@ -1846,8 +1846,13 @@
                         <p><strong>1. Licencia y suscripción:</strong> El acceso al Panel Administrativo y Portal Público de <strong class="text-slate-800">MiStudio</strong> se otorga bajo suscripción mensual activa (o cortesía autorizada). La falta de pago, cancelación o contracargo puede suspender temporalmente el acceso hasta regularizar la cuenta.</p>
                         <p><strong>2. Responsabilidad del establecimiento:</strong> El titular del negocio es el único responsable de los servicios ofrecidos, precios, disponibilidad de agenda, calidad de atención, políticas de cancelación, entrega de productos y cumplimiento fiscal ante sus clientes finales.</p>
                         <p><strong>3. Cobros en línea (Mercado Pago):</strong> Al vincular su cuenta propia mediante OAuth, los anticipos y pagos de productos se procesan directamente hacia la cuenta de Mercado Pago del establecimiento. MiStudio no retiene fondos de clientes ni responde por contracargos o disputas comerciales entre el negocio y sus clientes.</p>
-                        <p><strong>4. Cuentas de personal (Staff) y seguridad:</strong> El administrador es responsable de asignar y revocar oportunamente el acceso del personal desde la sección de Equipo. La autenticación y sesiones se gestionan de forma centralizada mediante <strong>ID · Access &amp; Identity</strong>.</p>
-                        <p><strong>5. Uso aceptable y soporte:</strong> El chat directo, llamadas en la app y material multimedia deben utilizarse exclusivamente para fines lícitos del negocio. Para soporte técnico, facturación o aclaraciones escribe a <a href="mailto:contacto@mistudio.style" class="font-bold text-brand-ink hover:underline">contacto@mistudio.style</a>.</p>
+                        <p><strong>4. Política de reembolsos:</strong></p>
+                        <ul class="ml-4 list-disc space-y-1.5">
+                            <li><strong>Servicios y citas — sin reembolso:</strong> los anticipos y pagos completos de servicios <strong>no son reembolsables</strong>, ya que el horario, espacio y personal quedan apartados para el cliente. Cancelar una cita en el panel no genera ninguna devolución automática; cualquier excepción queda a criterio del establecimiento y debe gestionarse manualmente desde su cuenta de Mercado Pago.</li>
+                            <li><strong>Productos — reembolso automático:</strong> al cancelar un pedido pagado en línea (por el cliente mientras esté <em>Pendiente</em>, o por el establecimiento en <em>Pendiente</em> o <em>Listo</em>), MiStudio solicita a Mercado Pago el <strong>reembolso total automático</strong> desde la cuenta del establecimiento y regresa las existencias al inventario. Si Mercado Pago rechaza el reembolso (por ejemplo, saldo insuficiente en la cuenta), el pedido <strong>no se cancela</strong> hasta resolverlo. El establecimiento es responsable de contar con saldo disponible para cubrir los reembolsos.</li>
+                        </ul>
+                        <p><strong>5. Cuentas de personal (Staff) y seguridad:</strong> El administrador es responsable de asignar y revocar oportunamente el acceso del personal desde la sección de Equipo. La autenticación y sesiones se gestionan de forma centralizada mediante <strong>ID · Access &amp; Identity</strong>.</p>
+                        <p><strong>6. Uso aceptable y soporte:</strong> El chat directo, llamadas en la app y material multimedia deben utilizarse exclusivamente para fines lícitos del negocio. Para soporte técnico, facturación o aclaraciones escribe a <a href="mailto:contacto@mistudio.style" class="font-bold text-brand-ink hover:underline">contacto@mistudio.style</a>.</p>
                     </div>
                     <div class="mt-6 flex justify-end">
                         <button type="button" class="btn-primary px-6" @click="closeModal()">Entendido</button>

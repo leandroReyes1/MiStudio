@@ -1091,7 +1091,7 @@ function admin() {
         },
 
         async changeStatus(appointment, status) {
-            if (status === 'cancelled' && !confirm(`¿Cancelar la cita de ${appointment.client_name} a las ${appointment.start_time}?`)) return;
+            if (status === 'cancelled' && !confirm(`¿Cancelar la cita de ${appointment.client_name} a las ${appointment.start_time}?${appointment.payment_status === 'paid' ? '\n\nNota: los anticipos de servicios no se reembolsan automáticamente (política de no reembolso).' : ''}`)) return;
             try {
                 const response = await Api.patch(`/api/admin/appointments/${appointment.id}/status`, { status });
                 Object.assign(appointment, response.data);
@@ -2447,11 +2447,21 @@ function admin() {
         },
 
         async changeOrderStatus(order, status) {
-            if (status === 'cancelled' && !confirm(`¿Cancelar el pedido ${order.order_code} de ${order.client_name}?`)) return;
+            if (status === 'cancelled') {
+                const paidOnline = order.payment_status === 'paid' && order.mp_payment_id;
+                const msg = paidOnline
+                    ? `¿Cancelar el pedido ${order.order_code} de ${order.client_name}?\n\nSe hará un REEMBOLSO AUTOMÁTICO de ${Fmt.money(order.total_amount)} a la tarjeta del cliente desde tu cuenta de Mercado Pago y el stock regresará al inventario.`
+                    : `¿Cancelar el pedido ${order.order_code} de ${order.client_name}?`;
+                if (!confirm(msg)) return;
+            }
             try {
                 const { data } = await Api.patch(`/api/admin/orders/${order.id}/status`, { status });
                 Object.assign(order, data);
-                this.notify(`Pedido ${order.order_code} marcado como "${ORDER_STATUS[status].label}".`);
+                if (status === 'cancelled' && data?.refund?.refunded) {
+                    this.notify(`Pedido ${order.order_code} cancelado y reembolsado (${Fmt.money(data.refund.amount)}) al cliente.`);
+                } else {
+                    this.notify(`Pedido ${order.order_code} marcado como "${ORDER_STATUS[status].label}".`);
+                }
                 this.loadOrders({ silent: true });
             } catch (error) {
                 this.notify(error.message, 'error');

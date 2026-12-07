@@ -1633,7 +1633,11 @@ function portal() {
         },
 
         async cancelMyAppointment(appt) {
-            if (!confirm(`¿Seguro que deseas cancelar tu cita ${appt.code} (${appt.service_name})?`)) return;
+            const hasPayment = ['paid', 'pending'].includes(appt.payment_status) && Number(appt.deposit_amount || 0) > 0;
+            const msg = hasPayment
+                ? `¿Seguro que deseas cancelar tu cita ${appt.code} (${appt.service_name})?\n\nImportante: los anticipos y pagos de servicios NO son reembolsables, ya que el horario y el espacio quedaron apartados para ti.`
+                : `¿Seguro que deseas cancelar tu cita ${appt.code} (${appt.service_name})?`;
+            if (!confirm(msg)) return;
             try {
                 await Api.patch(`/api/public/me/appointments/${appt.id}/cancel`, {});
                 await this.loadMyAppointments();
@@ -1681,11 +1685,17 @@ function portal() {
         },
 
         async cancelMyOrder(order) {
-            if (!confirm(`¿Seguro que deseas cancelar tu pedido ${order.order_code}?`)) return;
+            const paid = order.payment_status === 'paid';
+            const msg = paid
+                ? `¿Seguro que deseas cancelar tu pedido ${order.order_code}?\n\nTe reembolsaremos automáticamente ${Fmt.money(order.total_amount)} a la tarjeta con la que pagaste. El dinero puede tardar de 2 a 10 días hábiles en reflejarse, según tu banco.`
+                : `¿Seguro que deseas cancelar tu pedido ${order.order_code}?`;
+            if (!confirm(msg)) return;
             try {
-                await Api.patch(`/api/public/me/orders/${order.id}/cancel`, {});
+                const { data } = await Api.patch(`/api/public/me/orders/${order.id}/cancel`, {});
                 await this.loadMyOrders();
-                this.notify(`Pedido ${order.order_code} cancelado.`);
+                this.notify(data?.refund?.refunded
+                    ? `Pedido ${order.order_code} cancelado. Reembolso de ${Fmt.money(data.refund.amount)} enviado a tu tarjeta.`
+                    : `Pedido ${order.order_code} cancelado.`);
             } catch (error) {
                 this.notify(error.message);
             }
