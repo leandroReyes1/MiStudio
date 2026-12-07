@@ -1183,8 +1183,8 @@
                                                             </span>
                                                             <div class="min-w-0">
                                                                 <div class="flex flex-wrap items-center gap-1.5">
-                                                                    <span class="text-xs font-extrabold text-slate-900" x-text="addr.label || addr.property_label"></span>
-                                                                    <span x-show="addr.label" class="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600" x-text="addr.property_label"></span>
+                                                                    <span class="text-xs font-extrabold text-slate-900" x-text="client?.name || 'Mi dirección'"></span>
+                                                                    <span class="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600" x-text="addr.property_label"></span>
                                                                     <span x-show="addr.is_default" class="rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">Predeterminada</span>
                                                                 </div>
                                                                 <p class="mt-1 text-xs leading-relaxed text-slate-600" x-text="addr.summary_text"></p>
@@ -1216,11 +1216,6 @@
                                                     class="text-[11px] font-bold text-slate-600 hover:text-slate-900 hover:underline">
                                                 ← Mis direcciones
                                             </button>
-                                        </div>
-
-                                        <div>
-                                            <label class="label">Nombre o etiqueta <span class="normal-case text-slate-400">(opcional · ej. Casa, Trabajo)</span></label>
-                                            <input type="text" class="input bg-white" x-model="orderForm.delivery_address.label" maxlength="60" placeholder="Ej. Mi casa, Oficina">
                                         </div>
 
                                         <div>
@@ -1881,7 +1876,8 @@
                                     <div class="flex items-start justify-between gap-2">
                                         <div class="min-w-0">
                                             <div class="flex flex-wrap items-center gap-1.5">
-                                                <span class="font-extrabold text-slate-900" x-text="addr.label || addr.property_label"></span>
+                                                <span class="font-extrabold text-slate-900" x-text="client?.name || 'Mi dirección'"></span>
+                                                <span class="rounded-full bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 ring-1 ring-slate-200" x-text="addr.property_label"></span>
                                                 <span x-show="addr.is_default" class="rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">Predeterminada</span>
                                             </div>
                                             <p class="mt-1 leading-relaxed text-slate-600" x-text="addr.summary_text"></p>

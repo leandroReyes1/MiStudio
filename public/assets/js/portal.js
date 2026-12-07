@@ -804,7 +804,7 @@ function portal() {
             try {
                 const addr = this.orderForm.delivery_address || {};
                 const { data } = await Api.post('/api/public/me/addresses', {
-                    label: (addr.label || '').trim() || undefined,
+                    label: (this.client?.name || '').trim().slice(0, 60) || undefined,
                     property_type: addr.property_type || 'casa',
                     street: (addr.street || '').trim(),
                     ext_number: (addr.ext_number || '').trim(),
@@ -955,7 +955,7 @@ function portal() {
                     } else {
                         const addr = this.orderForm.delivery_address || {};
                         payload.delivery_address = {
-                            label: (addr.label || '').trim() || undefined,
+                            label: (this.client?.name || '').trim().slice(0, 60) || undefined,
                             property_type: addr.property_type || 'casa',
                             street: (addr.street || '').trim(),
                             ext_number: (addr.ext_number || '').trim(),
