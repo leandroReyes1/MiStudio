@@ -199,7 +199,7 @@
                     <div>
                         <p class="font-extrabold">
                             <span x-show="settings.subscription_info?.in_grace_period">
-                                Tu periodo de prueba terminó (<span x-text="settings.subscription_info?.expires_date_label"></span>) · Último día para pagar
+                                Tu prueba gratuita terminó (<span x-text="settings.subscription_info?.expires_date_label"></span>) · ¡Aún estás a tiempo de activar tu plan hoy!
                             </span>
                             <span x-show="!settings.subscription_info?.in_grace_period">
                                 Tu periodo de prueba vence
@@ -208,7 +208,7 @@
                             </span>
                         </p>
                         <p class="mt-0.5 text-xs opacity-85" x-show="settings.subscription_info?.in_grace_period">
-                            Hoy puedes seguir usando tu panel mientras completas tu pago. Si no pagas hoy, tu cuenta se suspenderá automáticamente mañana.
+                            Hoy sigues teniendo acceso completo a tu estudio. Activa tu membresía antes de que termine el día para seguir recibiendo citas y pedidos sin pausas (si no, tu estudio se pausará temporalmente mañana hasta que completes tu pago).
                         </p>
                         <p class="mt-0.5 text-xs opacity-85" x-show="!settings.subscription_info?.in_grace_period">
                             Activa tu suscripción <strong>MiStudio Plus</strong> ahora sin perder ni un día: tu plan pagado comenzará a correr al terminar tu prueba.
@@ -230,8 +230,8 @@
                     <div>
                         <p class="font-extrabold">
                             <span x-show="settings.subscription_info?.in_grace_period">
-                                Tu suscripción venció (<span x-text="settings.subscription_info?.expires_date_label"></span>) ·
-                                <span x-text="settings.subscription_info?.grace_days_left <= 0 ? 'Se suspende hoy' : (settings.subscription_info?.grace_days_left === 1 ? '1 día antes de suspensión' : (settings.subscription_info?.grace_days_left + ' días antes de suspensión'))"></span>
+                                Tu periodo venció (<span x-text="settings.subscription_info?.expires_date_label"></span>) ·
+                                <span x-text="settings.subscription_info?.grace_days_left <= 0 ? '¡Aún puedes renovar hoy sin pausas!' : (settings.subscription_info?.grace_days_left === 1 ? 'Te queda 1 día de cortesía para renovar' : ('Te quedan ' + settings.subscription_info?.grace_days_left + ' días de cortesía para renovar'))"></span>
                             </span>
                             <span x-show="!settings.subscription_info?.in_grace_period">
                                 Tu plan de Pago único vence
@@ -240,7 +240,7 @@
                             </span>
                         </p>
                         <p class="mt-0.5 text-xs opacity-85" x-show="settings.subscription_info?.in_grace_period">
-                            Tienes 5 días de gracia tras tu fecha de corte antes de que tu cuenta se suspenda automáticamente. Renueva ahora para continuar sin interrupciones.
+                            Te damos 5 días de cortesía tras tu fecha de corte para que renueves con calma y tu estudio siga operando sin interrupciones (después se pausará temporalmente hasta completar tu pago).
                         </p>
                         <p class="mt-0.5 text-xs opacity-85" x-show="!settings.subscription_info?.in_grace_period">
                             Como pagaste en modo <strong>Pago único</strong>, no se cobra automáticamente. Renueva hoy sin perder días (se suman a tu vigencia actual) o activa <strong>Cargo automático en Mercado Pago</strong>.
