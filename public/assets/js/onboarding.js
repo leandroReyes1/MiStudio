@@ -394,6 +394,9 @@ function onboarding() {
             }
             this.activation = data;
             this.step = 3;
+            if (data?.payment_id || data?.mp_preapproval_id) {
+                console.info('[MiStudio Suscripción] payment_id:', data.payment_id || data.mp_preapproval_id);
+            }
             // Sin redirección automática: el usuario decide cuándo iniciar sesión desde la pantalla de confirmación.
             this.cancelAutoRedirect();
             window.scrollTo({ top: 0, behavior: 'smooth' });

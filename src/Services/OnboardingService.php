@@ -891,6 +891,9 @@ final class OnboardingService
             'status'                  => $reg['status'],
             'amount'                  => $reg['amount'],
             'payment_method'          => $reg['payment_method'],
+            'payment_id'              => $reg['mp_payment_id'] ?? null,
+            'mp_payment_id'           => $reg['mp_payment_id'] ?? null,
+            'mp_preapproval_id'       => $reg['mp_preapproval_id'] ?? null,
             'tenant_id'               => $reg['tenant_id'],
             'subscription_expires_at' => $tenant['subscription_expires_at'] ?? $tenant['subscription_renews_at'] ?? null,
             'spei'                    => $reg['payment_method'] === 'spei' ? [

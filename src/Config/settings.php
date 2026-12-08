@@ -82,8 +82,8 @@ return [
 
     'mp' => [
         'app_id'                 => (string) $env('MP_APP_ID', ''),
-        'public_key'             => (string) $env('MP_PUBLIC_KEY', ''),
-        'access_token'           => (string) ($env('MERCADOPAGO_ACCESS_TOKEN', '') ?: $env('MP_ACCESS_TOKEN', '')),
+        'public_key'             => (string) ($env('MP_SUBSCRIPTION_PUBLIC_KEY', '') ?: $env('MP_PUBLIC_KEY', '')),
+        'access_token'           => (string) ($env('MP_SUBSCRIPTION_ACCESS_TOKEN', '') ?: ($env('MERCADOPAGO_ACCESS_TOKEN', '') ?: $env('MP_ACCESS_TOKEN', ''))),
         'client_secret'          => (string) $env('MP_CLIENT_SECRET', ''),
         'redirect_uri'           => $mpRedirectUri,
         'webhook_url'            => $mpWebhookUrl,

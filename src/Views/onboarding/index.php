@@ -704,6 +704,13 @@
                     <p class="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-slate-400">Enlace público para tus clientes</p>
                     <p class="mt-0.5 break-all font-mono text-[11px] sm:text-xs font-semibold text-brand-ink" x-text="activation?.public_url"></p>
                 </div>
+                <div x-show="activation?.payment_id || activation?.mp_preapproval_id" class="border-t border-slate-200/80 pt-2.5">
+                    <p class="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-slate-400">ID de pago (payment_id)</p>
+                    <div class="mt-1 flex items-center justify-between gap-2">
+                        <span class="break-all font-mono text-xs sm:text-sm font-extrabold text-emerald-700" x-text="activation?.payment_id || activation?.mp_preapproval_id"></span>
+                        <button type="button" @click="copyText(activation?.payment_id || activation?.mp_preapproval_id, 'payment_id copiado')" class="btn-xs shrink-0 ring-brand/40 text-brand-ink hover:bg-soft">Copiar</button>
+                    </div>
+                </div>
             </div>
 
             <div class="mx-auto mt-5 sm:mt-6 flex max-w-md flex-col gap-2.5">
