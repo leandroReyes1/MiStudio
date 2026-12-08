@@ -731,11 +731,27 @@ final class OnboardingService
                 if (!$prov['ok']) {
                     $errMsg = (string) ($prov['data']['error'] ?? $prov['data']['message'] ?? 'Error aprovisionando cuenta en ID.');
                     $errCode = (string) ($prov['data']['code'] ?? 'ID_PROVISION_FAILED');
-                    throw new AppException($errMsg, $prov['status'] >= 400 ? $prov['status'] : 502, $errCode);
-                }
+                    $isAlreadyExists = $prov['status'] === 409
+                        || stripos($errCode, 'EXIST') !== false
+                        || stripos($errMsg, 'ya existe') !== false
+                        || stripos($errMsg, 'already exists') !== false;
 
-                $authUserId = isset($prov['data']['user']['id']) ? (string) $prov['data']['user']['id'] : $authUserId;
-                $sentViaId = !empty($prov['data']['emailSent']);
+                    if ($isAlreadyExists) {
+                        // El pago ya fue aprobado y el usuario ya existe en ID: continúa activando el estudio
+                        // para que inicie sesión con sus credenciales existentes de ID (AuthController lo vincula por correo).
+                        error_log(sprintf(
+                            '[OnboardingService] Usuario "%s" ya existía en ID (HTTP %d); activando estudio "%s" con su cuenta ID existente.',
+                            (string) $reg['owner_email'],
+                            (int) $prov['status'],
+                            (string) $reg['slug'],
+                        ));
+                    } else {
+                        throw new AppException($errMsg, $prov['status'] >= 400 ? $prov['status'] : 502, $errCode);
+                    }
+                } else {
+                    $authUserId = isset($prov['data']['user']['id']) ? (string) $prov['data']['user']['id'] : $authUserId;
+                    $sentViaId = !empty($prov['data']['emailSent']);
+                }
             }
         }
 
@@ -1068,19 +1084,34 @@ final class OnboardingService
             $prov = $this->idAuth->provisionUser($provPayload, "comped-{$tenantId}");
 
             if (!$prov['ok']) {
-                $this->tenants->updateSubscriptionStatus($tenantId, 'suspended');
-                throw new AppException(
-                    (string) ($prov['data']['error'] ?? 'No se pudo aprovisionar la cuenta de cortesía en ID.'),
-                    $prov['status'] >= 400 ? $prov['status'] : 502,
-                    (string) ($prov['data']['code'] ?? 'ID_PROVISION_FAILED'),
-                );
-            }
+                $errMsg = (string) ($prov['data']['error'] ?? 'No se pudo aprovisionar la cuenta de cortesía en ID.');
+                $errCode = (string) ($prov['data']['code'] ?? 'ID_PROVISION_FAILED');
+                $isAlreadyExists = $prov['status'] === 409
+                    || stripos($errCode, 'EXIST') !== false
+                    || stripos($errMsg, 'ya existe') !== false
+                    || stripos($errMsg, 'already exists') !== false;
 
-            if (!empty($prov['data']['user']['id'])) {
-                $externalUserId = (string) $prov['data']['user']['id'];
-                $this->tenants->setExternalOwnerId($tenantId, $externalUserId);
+                if ($isAlreadyExists) {
+                    error_log(sprintf(
+                        '[OnboardingService] Usuario de cortesía "%s" ya existía en ID; estudio "%s" activo con sus credenciales existentes.',
+                        $email,
+                        $slug,
+                    ));
+                } else {
+                    $this->tenants->updateSubscriptionStatus($tenantId, 'suspended');
+                    throw new AppException(
+                        $errMsg,
+                        $prov['status'] >= 400 ? $prov['status'] : 502,
+                        $errCode,
+                    );
+                }
+            } else {
+                if (!empty($prov['data']['user']['id'])) {
+                    $externalUserId = (string) $prov['data']['user']['id'];
+                    $this->tenants->setExternalOwnerId($tenantId, $externalUserId);
+                }
+                $sentViaId = !empty($prov['data']['emailSent']);
             }
-            $sentViaId = !empty($prov['data']['emailSent']);
         }
 
         $this->mailer->sendWelcomeStudio($email, (string) $ownerName, (string) $businessName, $urls['admin_url'], $urls['public_url']);
