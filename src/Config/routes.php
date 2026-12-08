@@ -19,6 +19,7 @@ use App\Controllers\MercadoPagoController;
 use App\Controllers\OnboardingController;
 use App\Controllers\PageController;
 use App\Controllers\SuperAdminController;
+use App\Controllers\TestCheckoutProController;
 use App\Controllers\Portal\BookingController;
 use App\Controllers\Portal\ClientAuthController;
 use App\Controllers\Portal\OrderController as PortalOrderController;
@@ -61,6 +62,9 @@ return static function (App $app): void {
     $app->get('/pwa-icon/{size:192|512}.png', [PageController::class, 'pwaIcon']);
     $app->get('/robots.txt', [PageController::class, 'robotsTxt']);
     $app->get('/sitemap.xml', [PageController::class, 'sitemapXml']);
+    // Ruta temporal aislada para certificación Checkout Pro (pruebaMiStudio)
+    $app->get('/test-checkout-pro[/]', [TestCheckoutProController::class, 'index']);
+    $app->post('/test-checkout-pro/create', [TestCheckoutProController::class, 'create']);
     $app->get('/api/app-version', [PageController::class, 'appVersion']);
 
     // ---------------------------------------------------------------------
