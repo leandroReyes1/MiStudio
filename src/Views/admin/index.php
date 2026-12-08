@@ -190,67 +190,58 @@
                 </div>
             </div>
 
-            <!-- Banner de aviso: Periodo de prueba / cortesía por vencer (últimos 3 días o día de gracia para pagar) -->
-            <div x-show="!booting && isAdmin && settings.subscription_info?.trial_expiring_soon" x-transition
-                 class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3.5 text-xs sm:text-sm shadow-xs"
+            <!-- Banner breve y cerrable: Periodo de prueba (1 día antes o 2 días de gracia) -->
+            <div x-show="!booting && isAdmin && !subBannerDismissed && settings.subscription_info?.trial_expiring_soon" x-transition
+                 class="mb-4 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border px-4 py-3 text-xs sm:text-sm shadow-xs"
                  :class="settings.subscription_info?.in_grace_period ? 'border-rose-300 bg-rose-50 text-rose-950' : 'border-amber-300 bg-amber-50 text-amber-950'">
-                <div class="flex items-start gap-2.5 min-w-0 flex-1">
-                    <svg class="mt-0.5 h-5 w-5 shrink-0" :class="settings.subscription_info?.in_grace_period ? 'text-rose-600' : 'text-amber-600'" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6l4 2m6-2a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z"/></svg>
-                    <div>
-                        <p class="font-extrabold">
-                            <span x-show="settings.subscription_info?.in_grace_period">
-                                Tu prueba gratuita terminó (<span x-text="settings.subscription_info?.expires_date_label"></span>) · ¡Aún estás a tiempo de activar tu plan hoy!
-                            </span>
-                            <span x-show="!settings.subscription_info?.in_grace_period">
-                                Tu periodo de prueba vence
-                                <span x-text="settings.subscription_info?.days_left <= 0 ? 'hoy' : (settings.subscription_info?.days_left === 1 ? 'mañana' : ('en ' + settings.subscription_info?.days_left + ' días'))"></span>
-                                (<span x-text="settings.subscription_info?.expires_date_label"></span>).
-                            </span>
-                        </p>
-                        <p class="mt-0.5 text-xs opacity-85" x-show="settings.subscription_info?.in_grace_period">
-                            Hoy sigues teniendo acceso completo a tu estudio. Activa tu membresía antes de que termine el día para seguir recibiendo citas y pedidos sin pausas (si no, tu estudio se pausará temporalmente mañana hasta que completes tu pago).
-                        </p>
-                        <p class="mt-0.5 text-xs opacity-85" x-show="!settings.subscription_info?.in_grace_period">
-                            Activa tu suscripción <strong>MiStudio Plus</strong> ahora sin perder ni un día: tu plan pagado comenzará a correr al terminar tu prueba.
-                        </p>
-                    </div>
+                <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                    <svg class="h-4 w-4 shrink-0" :class="settings.subscription_info?.in_grace_period ? 'text-rose-600' : 'text-amber-600'" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6l4 2m6-2a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z"/></svg>
+                    <p class="font-semibold leading-snug">
+                        <span x-show="settings.subscription_info?.in_grace_period">
+                            Tu prueba terminó ·
+                            <span x-text="settings.subscription_info?.grace_days_left <= 0 ? '¡Aún puedes activar tu plan hoy!' : (settings.subscription_info?.grace_days_left === 1 ? 'Te queda 1 día de cortesía para activar tu plan.' : ('Te quedan ' + settings.subscription_info?.grace_days_left + ' días de cortesía para activar tu plan.'))"></span>
+                        </span>
+                        <span x-show="!settings.subscription_info?.in_grace_period">
+                            <span x-text="settings.subscription_info?.days_left <= 0 ? 'Tu prueba termina hoy.' : 'Te queda 1 día de prueba.'"></span>
+                            Activa tu plan cuando gustes sin perder días.
+                        </span>
+                    </p>
                 </div>
-                <a :href="settings.subscription_info?.renew_url || 'https://mistudio.style/?renew=1'"
-                   class="shrink-0 rounded-xl bg-[#1E1E1E] px-4 py-2 text-xs font-extrabold text-[#FAF8F5] shadow-sm hover:bg-brand hover:text-brand-contrast transition">
-                    Procesar pago / Suscribirme →
-                </a>
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <a :href="settings.subscription_info?.renew_url || 'https://mistudio.style/?renew=1'"
+                       class="rounded-xl bg-[#1E1E1E] px-3.5 py-1.5 text-xs font-extrabold text-[#FAF8F5] shadow-sm hover:bg-brand hover:text-brand-contrast transition">
+                        Activar plan →
+                    </a>
+                    <button type="button" @click="dismissSubBanner()" aria-label="Cerrar aviso"
+                            class="rounded-lg p-1.5 opacity-60 hover:opacity-100 hover:bg-black/5 transition">✕</button>
+                </div>
             </div>
 
-            <!-- Banner de aviso: Membresía Pago único por vencer o en periodo de gracia (5 días) -->
-            <div x-show="!booting && isAdmin && settings.subscription_info?.renewal_expiring_soon && !settings.subscription_info?.trial_expiring_soon" x-transition
-                 class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3.5 text-xs sm:text-sm shadow-xs"
+            <!-- Banner breve y cerrable: Renovación (1 día antes o 3 días de gracia) -->
+            <div x-show="!booting && isAdmin && !subBannerDismissed && settings.subscription_info?.renewal_expiring_soon && !settings.subscription_info?.trial_expiring_soon" x-transition
+                 class="mb-4 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border px-4 py-3 text-xs sm:text-sm shadow-xs"
                  :class="settings.subscription_info?.is_expired ? 'border-rose-300 bg-rose-50 text-rose-950' : 'border-amber-300 bg-amber-50 text-amber-950'">
-                <div class="flex items-start gap-2.5 min-w-0 flex-1">
-                    <svg class="mt-0.5 h-5 w-5 shrink-0" :class="settings.subscription_info?.is_expired ? 'text-rose-600' : 'text-amber-600'" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6l4 2m6-2a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z"/></svg>
-                    <div>
-                        <p class="font-extrabold">
-                            <span x-show="settings.subscription_info?.in_grace_period">
-                                Tu periodo venció (<span x-text="settings.subscription_info?.expires_date_label"></span>) ·
-                                <span x-text="settings.subscription_info?.grace_days_left <= 0 ? '¡Aún puedes renovar hoy sin pausas!' : (settings.subscription_info?.grace_days_left === 1 ? 'Te queda 1 día de cortesía para renovar' : ('Te quedan ' + settings.subscription_info?.grace_days_left + ' días de cortesía para renovar'))"></span>
-                            </span>
-                            <span x-show="!settings.subscription_info?.in_grace_period">
-                                Tu plan de Pago único vence
-                                <span x-text="settings.subscription_info?.days_left <= 0 ? 'hoy' : (settings.subscription_info?.days_left === 1 ? 'mañana' : ('en ' + settings.subscription_info?.days_left + ' días'))"></span>
-                                (<span x-text="settings.subscription_info?.expires_date_label"></span>).
-                            </span>
-                        </p>
-                        <p class="mt-0.5 text-xs opacity-85" x-show="settings.subscription_info?.in_grace_period">
-                            Te damos 5 días de cortesía tras tu fecha de corte para que renueves con calma y tu estudio siga operando sin interrupciones (después se pausará temporalmente hasta completar tu pago).
-                        </p>
-                        <p class="mt-0.5 text-xs opacity-85" x-show="!settings.subscription_info?.in_grace_period">
-                            Como pagaste en modo <strong>Pago único</strong>, no se cobra automáticamente. Renueva hoy sin perder días (se suman a tu vigencia actual) o activa <strong>Cargo automático en Mercado Pago</strong>.
-                        </p>
-                    </div>
+                <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                    <svg class="h-4 w-4 shrink-0" :class="settings.subscription_info?.is_expired ? 'text-rose-600' : 'text-amber-600'" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6l4 2m6-2a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z"/></svg>
+                    <p class="font-semibold leading-snug">
+                        <span x-show="settings.subscription_info?.in_grace_period">
+                            Tu periodo venció ·
+                            <span x-text="settings.subscription_info?.grace_days_left <= 0 ? '¡Aún puedes renovar hoy sin pausas!' : (settings.subscription_info?.grace_days_left === 1 ? 'Te queda 1 día de cortesía para renovar.' : ('Te quedan ' + settings.subscription_info?.grace_days_left + ' días de cortesía para renovar.'))"></span>
+                        </span>
+                        <span x-show="!settings.subscription_info?.in_grace_period">
+                            <span x-text="settings.subscription_info?.days_left <= 0 ? 'Tu plan vence hoy.' : 'Tu plan vence mañana.'"></span>
+                            Renueva en 1 clic para seguir sin pausas.
+                        </span>
+                    </p>
                 </div>
-                <a :href="settings.subscription_info?.renew_url || 'https://mistudio.style/?renew=1'"
-                   class="shrink-0 rounded-xl bg-[#1E1E1E] px-4 py-2 text-xs font-extrabold text-[#FAF8F5] shadow-sm hover:bg-brand hover:text-brand-contrast transition">
-                    Renovar ahora →
-                </a>
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <a :href="settings.subscription_info?.renew_url || 'https://mistudio.style/?renew=1'"
+                       class="rounded-xl bg-[#1E1E1E] px-3.5 py-1.5 text-xs font-extrabold text-[#FAF8F5] shadow-sm hover:bg-brand hover:text-brand-contrast transition">
+                        Renovar ahora →
+                    </a>
+                    <button type="button" @click="dismissSubBanner()" aria-label="Cerrar aviso"
+                            class="rounded-lg p-1.5 opacity-60 hover:opacity-100 hover:bg-black/5 transition">✕</button>
+                </div>
             </div>
 
             <!-- Banner de permisos de notificaciones y llamadas en el dispositivo -->

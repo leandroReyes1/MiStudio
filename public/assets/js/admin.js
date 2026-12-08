@@ -158,6 +158,7 @@ function admin() {
         call: { status: 'idle', callId: null, clientId: null, peerName: '', peerSubtitle: '', muted: false, durationSec: 0, minimized: false },
         callNotifPermission: ('Notification' in window) ? Notification.permission : 'unsupported',
         permBannerDismissed: false,
+        subBannerDismissed: false,
         isStandalone: false,
         canInstallPwa: false,
         installBannerOpen: false,
@@ -2046,6 +2047,13 @@ function admin() {
             this._markAdminNotifHandled();
         },
 
+        dismissSubBanner() {
+            this.subBannerDismissed = true;
+            try {
+                sessionStorage.setItem('mistudio_sub_banner_dismissed', '1');
+            } catch (_) {}
+        },
+
         _permsPromptKey() {
             return `mistudio_first_perms_prompted_admin_${window.APP?.tenantSlug || 'default'}`;
         },
@@ -2062,6 +2070,11 @@ function admin() {
             if (notifAlreadyHandled || this.callNotifPermission !== 'default') {
                 this.permBannerDismissed = true;
             }
+            try {
+                if (sessionStorage.getItem('mistudio_sub_banner_dismissed') === '1') {
+                    this.subBannerDismissed = true;
+                }
+            } catch (_) {}
 
             if (window.__pwaDeferredPrompt) {
                 this.deferredInstallPrompt = window.__pwaDeferredPrompt;

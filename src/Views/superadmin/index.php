@@ -419,9 +419,7 @@ $assetVer = (string) ($appConfig['appVersion'] ?? '1');
                         <div class="space-y-1">
                             <p class="text-sm font-bold text-white">Días de prueba gratuita para nuevos estudios</p>
                             <p class="text-xs text-zinc-400 leading-relaxed max-w-2xl">
-                                Se aplica solo en la <strong>primera suscripción</strong> (las renovaciones posteriores son meses normales):
-                                en <strong>Cargo automático</strong> el cliente autoriza con $0 hoy y Mercado Pago cobra al terminar la prueba;
-                                en <strong>Pago único</strong> entra gratis por X días, recibe aviso antes de vencer y tiene el día siguiente (día X+1) para pagar antes de suspenderse automáticamente. Pon <strong>0</strong> para desactivar.
+                                Aplica solo en la <strong>primera suscripción</strong>: avisos por correo a 5d y 3d, aviso en panel a 1d y <strong>2 días de cortesía</strong> al terminar la prueba en ambos métodos (3 días de cortesía en meses pagados). Pon <strong>0</strong> para desactivar.
                             </p>
                         </div>
                         <div class="flex items-center gap-2 shrink-0">

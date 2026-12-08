@@ -163,7 +163,8 @@ final class TenantSettingsService
                             $graceDaysLeft = max(0, (int) $todayMid->diff($cutMid)->format('%r%a'));
                             $trialExpiringSoon = true;
                         }
-                    } elseif ($daysLeft <= 3) {
+                    } elseif ($daysLeft <= 1) {
+                        // En el panel solo aparece desde 1 día antes (5d y 3d se envían únicamente por correo).
                         $trialExpiringSoon = true;
                     }
                 }
@@ -176,7 +177,8 @@ final class TenantSettingsService
                             $graceDaysLeft = max(0, (int) $todayMid->diff($cutMid)->format('%r%a'));
                             $renewalExpiringSoon = true;
                         }
-                    } elseif (!$autoRenews && $rawDays <= 5) {
+                    } elseif (!$autoRenews && $rawDays <= 1) {
+                        // En el panel solo aparece desde 1 día antes (5d y 3d se envían únicamente por correo).
                         $renewalExpiringSoon = true;
                     }
                 }

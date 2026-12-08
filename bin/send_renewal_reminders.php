@@ -3,11 +3,13 @@
 declare(strict_types=1);
 
 /**
- * Script CLI / Cron diario para enviar recordatorios escalonados por correo a estudios
- * en modalidad Pago único (sin cargo automático MP):
- *  - 5 días antes de vencer (renewal_notice_5d_sent_at)
- *  - 1 día antes de vencer  (renewal_notice_1d_sent_at)
- *  - Día del vencimiento    (renewal_notice_0d_sent_at)
+ * Script CLI / Cron diario para enviar recordatorios escalonados por correo:
+ *  - 5 días antes de vencer / fin de prueba (solo correo)
+ *  - 3 días antes de vencer / fin de prueba (solo correo)
+ *  - 1 día antes de vencer / fin de prueba  (correo + banner breve en panel)
+ * Y suspender automáticamente cuentas pasados sus días de cortesía:
+ *  - 3 días de gracia en suscripciones pagadas (Automático y Pago único)
+ *  - 2 días de gracia al terminar el periodo de prueba (ambos métodos)
  *
  * Uso en VPS (crontab -e):
  *   0 9 * * * /usr/bin/php /var/www/mistudio/bin/send_renewal_reminders.php >> /var/log/mistudio-renewal-reminders.log 2>&1
@@ -47,11 +49,11 @@ foreach ($candidates as $tenant) {
         $daysLeft = (int) $todayMid->diff($expMid)->format('%r%a');
 
         $stage = null;
-        if ($daysLeft <= 0 && empty($tenant['renewal_notice_0d_sent_at'])) {
-            $stage = '0d';
-        } elseif ($daysLeft === 1 && empty($tenant['renewal_notice_1d_sent_at'])) {
+        if ($daysLeft <= 1 && $daysLeft >= 0 && empty($tenant['renewal_notice_1d_sent_at'])) {
             $stage = '1d';
-        } elseif ($daysLeft >= 2 && $daysLeft <= 5 && empty($tenant['renewal_notice_5d_sent_at'])) {
+        } elseif ($daysLeft >= 2 && $daysLeft <= 3 && empty($tenant['renewal_notice_0d_sent_at'])) {
+            $stage = '3d';
+        } elseif ($daysLeft >= 4 && $daysLeft <= 5 && empty($tenant['renewal_notice_5d_sent_at'])) {
             $stage = '5d';
         }
 
@@ -60,14 +62,26 @@ foreach ($candidates as $tenant) {
         }
 
         $renewUrl = 'https://mistudio.style/?renew=1&email=' . rawurlencode($email);
-        $mailer->sendRenewalReminder(
-            $email,
-            (string) ($tenant['owner_name'] ?: $tenant['name']),
-            (string) $tenant['name'],
-            max(0, $daysLeft),
-            $exp->format('d/m/Y'),
-            $renewUrl,
-        );
+        $isTrial = ((string) ($tenant['subscription_status'] ?? '') === 'courtesy') || !empty($tenant['is_courtesy']);
+        if ($isTrial) {
+            $mailer->sendTrialExpiringSoon(
+                $email,
+                (string) ($tenant['owner_name'] ?: $tenant['name']),
+                (string) $tenant['name'],
+                max(0, $daysLeft),
+                $exp->format('d/m/Y'),
+                $renewUrl,
+            );
+        } else {
+            $mailer->sendRenewalReminder(
+                $email,
+                (string) ($tenant['owner_name'] ?: $tenant['name']),
+                (string) $tenant['name'],
+                max(0, $daysLeft),
+                $exp->format('d/m/Y'),
+                $renewUrl,
+            );
+        }
         $tenants->markRenewalReminderSent((int) $tenant['id'], $stage);
         $sent++;
         echo sprintf(

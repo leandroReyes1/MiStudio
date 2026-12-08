@@ -714,7 +714,7 @@
                         Prueba MiStudio gratis durante <span x-text="trialDays"></span> días sin ingresar tarjeta hoy
                     </p>
                     <p class="text-xs text-slate-600 leading-relaxed max-w-md mx-auto">
-                        Te enviaremos un recordatorio antes de terminar tu prueba. Al concluir tus <strong x-text="trialDays"></strong> días, tendrás el <strong>día <span x-text="trialDays + 1"></span></strong> completo para activar tu plan (<span x-text="formatPlanAmount(selectedPlan?.transaction_amount || 0)"></span>) mientras sigues usando tu estudio con normalidad; si prefieres no continuar, tu estudio simplemente se pausará al finalizar ese día.
+                        Te enviaremos un recordatorio antes de terminar tu prueba. Al concluir tus <strong x-text="trialDays"></strong> días tendrás <strong>2 días de cortesía</strong> para activar tu plan (<span x-text="formatPlanAmount(selectedPlan?.transaction_amount || 0)"></span>) sin interrupciones; si prefieres no continuar, tu estudio se pausará al terminar esos días.
                     </p>
                     <button type="button" @click="startFreeTrial()" :disabled="startingTrial"
                             class="btn-primary mt-1 w-full sm:w-auto px-6 py-3">

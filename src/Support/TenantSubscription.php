@@ -13,10 +13,10 @@ use DateTimeImmutable;
 final class TenantSubscription
 {
     /** Días de gracia tras la fecha de corte para suscripciones pagadas (Automático y Pago único). */
-    public const GRACE_PERIOD_DAYS = 5;
+    public const GRACE_PERIOD_DAYS = 3;
 
-    /** Días de gracia tras vencer los días de prueba gratuita (ej. día 16 para pagar antes de suspender). */
-    public const TRIAL_GRACE_DAYS = 1;
+    /** Días de gracia tras vencer los días de prueba gratuita (ambos métodos de pago). */
+    public const TRIAL_GRACE_DAYS = 2;
 
     /**
      * @param array<string, mixed> $tenant
