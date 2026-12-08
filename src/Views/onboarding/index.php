@@ -686,8 +686,42 @@
 
             <p x-show="errors.general" class="mt-4 rounded-xl bg-rose-50 p-3 text-xs font-semibold text-rose-700" x-text="errors.general"></p>
 
-            <!-- Tab A: Checkout Brick de Mercado Pago (Tarjeta) -->
-            <div x-show="payTab === 'card'" class="mt-4 sm:mt-5 overflow-x-hidden">
+            <!-- Tab A: Tarjeta (Cargo automático o Pago único para tarjetas de débito) -->
+            <div x-show="payTab === 'card'" class="mt-4 sm:mt-5 overflow-x-hidden space-y-3">
+                <div class="grid grid-cols-2 gap-1.5 rounded-2xl border border-slate-200 bg-slate-50/80 p-1 text-[11px] font-bold">
+                    <button type="button" @click="setCardBillingMode('recurring')"
+                            class="rounded-xl px-2.5 py-2 text-center transition"
+                            :class="cardBillingMode === 'recurring' ? 'bg-white text-slate-900 shadow-xs ring-1 ring-brand/40' : 'text-slate-500 hover:text-slate-800'">
+                        Cargo automático
+                        <span class="block text-[9px] font-medium text-slate-400">Cancela cuando quieras</span>
+                    </button>
+                    <button type="button" @click="setCardBillingMode('one_time')"
+                            class="rounded-xl px-2.5 py-2 text-center transition"
+                            :class="cardBillingMode === 'one_time' ? 'bg-white text-slate-900 shadow-xs ring-1 ring-brand/40' : 'text-slate-500 hover:text-slate-800'">
+                        Pago único (Débito / Crédito)
+                        <span class="block text-[9px] font-medium text-slate-400">Acepta cualquier tarjeta</span>
+                    </button>
+                </div>
+
+                <!-- Recuperación inmediata cuando el banco bloquea /preapproval en débito (CC_VAL_433) -->
+                <div x-show="recurringFallbackOpen" x-transition
+                     class="rounded-2xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-950 space-y-2.5">
+                    <p class="font-extrabold">Tu banco bloqueó el cargo automático con esta tarjeta (común en débito).</p>
+                    <p class="text-amber-900/90 leading-relaxed">
+                        Puedes completar tu pago ahora mismo con esta misma tarjeta en modo <strong>Pago único por el periodo elegido</strong> (con activación inmediata y aviso antes de vencer).
+                    </p>
+                    <div class="flex flex-wrap gap-2">
+                        <button type="button" @click="switchToOneTimeCard()"
+                                class="rounded-xl bg-[#1E1E1E] px-3.5 py-2 text-xs font-extrabold text-[#FAF8F5] hover:bg-brand hover:text-brand-contrast transition">
+                            Pagar con esta tarjeta ahora →
+                        </button>
+                        <a x-show="selectedPlan?.init_point" :href="selectedPlan?.init_point" target="_blank" rel="noopener"
+                           class="rounded-xl border border-amber-400 bg-white px-3.5 py-2 text-xs font-bold text-amber-900 hover:bg-amber-100 transition">
+                            Cargo automático en Mercado Pago ↗
+                        </a>
+                    </div>
+                </div>
+
                 <div id="mp-card-brick-container" class="min-h-[220px]"></div>
                 <p x-show="brickError" class="mt-3 rounded-xl bg-amber-50 p-3 text-xs text-amber-800" x-text="brickError"></p>
             </div>

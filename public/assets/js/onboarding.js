@@ -57,6 +57,8 @@ function onboarding() {
         devOtpCode: null,
 
         payTab: 'card',
+        cardBillingMode: 'recurring', // 'recurring' | 'one_time'
+        recurringFallbackOpen: false,
         brickController: null,
         brickError: null,
         speiData: null,
@@ -306,6 +308,21 @@ function onboarding() {
             }
         },
 
+        setCardBillingMode(mode) {
+            const next = mode === 'one_time' ? 'one_time' : 'recurring';
+            if (this.cardBillingMode === next) return;
+            this.cardBillingMode = next;
+            this.recurringFallbackOpen = false;
+            this.errors = {};
+        },
+
+        switchToOneTimeCard() {
+            this.cardBillingMode = 'one_time';
+            this.recurringFallbackOpen = false;
+            this.errors = {};
+            this.mountCardBrick();
+        },
+
         async mountCardBrick(attempt = 0) {
             const pk = this.config.mp_public_key || window.APP?.mpPublicKey || '';
             if (!pk || pk.startsWith('PEGA_') || pk.startsWith('<')) {
@@ -354,13 +371,19 @@ function onboarding() {
                         onReady: () => {},
                         onSubmit: (cardFormData) => new Promise((resolve, reject) => {
                             this.errors = {};
+                            this.recurringFallbackOpen = false;
+                            const deviceId = (typeof window.MP_DEVICE_SESSION_ID === 'string' && window.MP_DEVICE_SESSION_ID.trim())
+                                ? window.MP_DEVICE_SESSION_ID.trim()
+                                : undefined;
                             Api.post(`/api/onboarding/${this.registration.registration_id}/pay/subscription`, {
                                 plan_slug: this.selectedPlanSlug,
+                                billing_mode: this.cardBillingMode,
                                 card_token_id: cardFormData.token,
                                 payment_method_id: cardFormData.payment_method_id,
                                 issuer_id: cardFormData.issuer_id ? String(cardFormData.issuer_id) : undefined,
                                 installments: 1,
                                 payer_email: cardFormData.payer?.email || this.registration.owner_email,
+                                device_id: deviceId,
                             }).then(({ data }) => {
                                 resolve();
                                 if (data.status === 'paid') {
@@ -370,6 +393,12 @@ function onboarding() {
                                     this.notify('Pago en validación. Te redirigiremos al confirmarse.');
                                 }
                             }).catch((err) => {
+                                if (err?.code === 'RECURRING_CARD_REJECTED') {
+                                    this.recurringFallbackOpen = true;
+                                    this.errors = {};
+                                    resolve();
+                                    return;
+                                }
                                 this.errors = { general: err.message };
                                 reject(err);
                             });

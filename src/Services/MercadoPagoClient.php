@@ -182,11 +182,12 @@ final class MercadoPagoClient
      * Crea una suscripción recurrente con tarjeta (/preapproval).
      *
      * @param array<string, mixed> $payload
+     * @param list<string>         $extraHeaders
      * @return array<string, mixed>
      */
-    public function createPreapproval(array $payload, ?string $idempotencyKey = null): array
+    public function createPreapproval(array $payload, ?string $idempotencyKey = null, array $extraHeaders = []): array
     {
-        return $this->request('POST', '/preapproval', $payload, $this->platformToken(), $idempotencyKey);
+        return $this->request('POST', '/preapproval', $payload, $this->platformToken(), $idempotencyKey, $extraHeaders);
     }
 
     /** @return array<string, mixed> */

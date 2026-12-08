@@ -314,15 +314,22 @@ final class OnboardingService
         }
 
         $plan = $this->resolvePlanForRegistration($reg);
+        $billingMode = (string) ($input['billing_mode'] ?? 'recurring');
+        if (!in_array($billingMode, ['recurring', 'one_time'], true)) {
+            $billingMode = 'recurring';
+        }
 
-        if ($this->mp->isTestCredentials()) {
-            return $this->payInitialChargeSandbox($regId, $reg, $plan, $input);
+        if ($this->mp->isTestCredentials() || $billingMode === 'one_time') {
+            return $this->payWithOneTimeCardCharge($regId, $reg, $plan, $input);
         }
 
         $v = new Validator($input);
         $cardToken = $v->string('card_token_id', required: true, min: 8, max: 160);
         $payerEmail = $this->safePayerEmail((string) ($v->email('payer_email') ?? $reg['owner_email']), $regId);
         $v->validate();
+
+        $deviceId = self::safeDeviceId($input['device_id'] ?? null);
+        $extraHeaders = $deviceId !== null ? ['X-meli-session-id: ' . $deviceId] : [];
 
         $urls = $this->studioUrls((string) $reg['slug']);
         $backUrl = str_starts_with($urls['login_url'], 'https://')
@@ -347,12 +354,33 @@ final class OnboardingService
             $preapprovalPayload['preapproval_plan_id'] = (string) $plan['mercado_pago_plan_id'];
         }
 
-        $mpRes = $this->createPreapprovalWithPlanRecovery(
-            $preapprovalPayload,
-            $plan,
-            $backUrl,
-            "onb-sub-{$regId}-" . substr(sha1((string) $cardToken), 0, 12),
-        );
+        try {
+            $mpRes = $this->createPreapprovalWithPlanRecovery(
+                $preapprovalPayload,
+                $plan,
+                $backUrl,
+                "onb-sub-{$regId}-" . substr(sha1((string) $cardToken), 0, 12),
+                $extraHeaders,
+            );
+        } catch (AppException $e) {
+            $rawMsg = $e->getMessage();
+            if (
+                str_contains($rawMsg, 'CC_VAL_')
+                || stripos($rawMsg, 'validation') !== false
+                || stripos($rawMsg, 'rejected') !== false
+            ) {
+                throw new AppException(
+                    'Tu banco no permitió validar el cargo automático con esta tarjeta (común en tarjetas de débito). Puedes pagar con esta misma tarjeta en modo "Pago único" o activar el cargo automático desde Mercado Pago.',
+                    422,
+                    'RECURRING_CARD_REJECTED',
+                    [
+                        'init_point' => $plan['init_point'] ?? null,
+                        'mp_detail'  => $rawMsg,
+                    ],
+                );
+            }
+            throw $e;
+        }
 
         $mpStatus = strtolower((string) ($mpRes['status'] ?? 'pending'));
         $preapprovalId = (string) ($mpRes['id'] ?? '');
@@ -382,16 +410,17 @@ final class OnboardingService
     }
 
     /**
-     * Sandbox (TEST-): cobra el primer periodo del plan con POST /v1/payments usando el token de Bricks
-     * y activa la suscripción en MiStudio al recibir status "approved". La vigencia se calcula igual
-     * (+1, +3 o +12 meses) en activateRegistration().
+     * Cobro único con tarjeta (débito o crédito) vía POST /v1/payments.
+     * Usado en Sandbox (TEST-) y también en Producción cuando el cliente elige "Pago único con tarjeta"
+     * (aceptado por tarjetas de débito mexicanas cuyos bancos bloquean /preapproval con CC_VAL_433).
+     * La vigencia se calcula igual (+1, +3 o +12 meses) en activateRegistration().
      *
      * @param array<string, mixed> $reg
      * @param array<string, mixed> $plan
      * @param array<string, mixed> $input
      * @return array<string, mixed>
      */
-    private function payInitialChargeSandbox(int $regId, array $reg, array $plan, array $input): array
+    private function payWithOneTimeCardCharge(int $regId, array $reg, array $plan, array $input): array
     {
         $v = new Validator($input);
         $cardToken = $v->string('card_token_id', required: true, min: 8, max: 160);
@@ -400,20 +429,51 @@ final class OnboardingService
         $payerEmail = $this->safePayerEmail((string) ($v->email('payer_email') ?? $reg['owner_email']), $regId);
         $v->validate();
 
+        $deviceId = self::safeDeviceId($input['device_id'] ?? null);
+        $extraHeaders = $deviceId !== null ? ['X-meli-session-id: ' . $deviceId] : [];
+
         $amount = (float) $plan['transaction_amount'];
+        [$firstName, $lastName] = self::splitOwnerName((string) ($reg['owner_name'] ?? ''));
+
+        $payer = array_filter([
+            'email'      => $payerEmail,
+            'first_name' => $firstName,
+            'last_name'  => $lastName,
+        ], static fn (string $val): bool => $val !== '');
+
+        $additionalInfo = [
+            'items' => [[
+                'id'          => (string) $plan['slug'],
+                'title'       => mb_substr((string) $plan['name'], 0, 120),
+                'description' => mb_substr('Membresía MiStudio Plus · ' . (string) $reg['business_name'], 0, 200),
+                'category_id' => 'services',
+                'quantity'    => 1,
+                'unit_price'  => $amount,
+            ]],
+            'payer' => array_filter([
+                'first_name' => $firstName,
+                'last_name'  => $lastName,
+            ], static fn (string $val): bool => $val !== ''),
+        ];
+        if (($ip = self::detectClientIp()) !== null) {
+            $additionalInfo['ip_address'] = $ip;
+        }
+
         $payload = [
-            'transaction_amount' => $amount,
-            'token'              => $cardToken,
-            'description'        => (string) $plan['name'] . ' · ' . $reg['business_name'],
-            'installments'       => 1,
-            'payment_method_id'  => $paymentMethodId,
-            'external_reference' => "sub:{$regId}",
-            'payer'              => ['email' => $payerEmail],
-            'metadata'           => [
+            'transaction_amount'   => $amount,
+            'token'                => $cardToken,
+            'description'          => (string) $plan['name'] . ' · ' . $reg['business_name'],
+            'statement_descriptor' => 'MISTUDIO',
+            'installments'         => 1,
+            'payment_method_id'    => $paymentMethodId,
+            'external_reference'   => "sub:{$regId}",
+            'payer'                => $payer,
+            'additional_info'      => $additionalInfo,
+            'metadata'             => [
                 'plan_slug'      => (string) $plan['slug'],
                 'frequency'      => (int) $plan['frequency'],
                 'frequency_type' => (string) $plan['frequency_type'],
-                'sandbox_flow'   => 'v1_payments',
+                'billing_mode'   => $this->mp->isTestCredentials() ? 'sandbox_v1_payments' : 'one_time_card',
             ],
         ];
         if ($issuerId !== null && $issuerId !== '') {
@@ -426,7 +486,8 @@ final class OnboardingService
         $mpRes = $this->mp->createPayment(
             $payload,
             null,
-            "onb-pay-{$regId}-" . substr(sha1($cardToken), 0, 12),
+            "onb-pay-{$regId}-" . substr(sha1((string) $cardToken), 0, 12),
+            $extraHeaders,
         );
 
         $mpId = (string) ($mpRes['id'] ?? '');
@@ -438,7 +499,7 @@ final class OnboardingService
             'kind'           => 'subscription',
             'reference_id'   => $regId,
             'mp_payment_id'  => $mpId !== '' ? $mpId : null,
-            'payment_method' => 'card_sandbox_payment',
+            'payment_method' => $this->mp->isTestCredentials() ? 'card_sandbox_payment' : 'card_one_time',
             'amount'         => $amount,
             'currency'       => (string) $plan['currency_id'],
             'status'         => $mpStatus,
@@ -446,7 +507,7 @@ final class OnboardingService
         ]);
 
         error_log(sprintf(
-            '[MercadoPago Sandbox] POST /v1/payments sub:%d plan=%s amount=%.2f payer=%s => id=%s status=%s detail=%s',
+            '[MercadoPago Subscription One-Time] POST /v1/payments sub:%d plan=%s amount=%.2f payer=%s => id=%s status=%s detail=%s',
             $regId,
             (string) $plan['slug'],
             $amount,
@@ -467,8 +528,16 @@ final class OnboardingService
         }
 
         if ($mpStatus === 'rejected' || $mpStatus === 'cancelled') {
+            $friendly = match ($statusDetail) {
+                'cc_rejected_high_risk'                => 'Mercado Pago rechazó este pago por seguridad. Intenta con otra tarjeta o usa SPEI / CLABE.',
+                'cc_rejected_insufficient_amount'      => 'Fondos insuficientes en tu tarjeta. Intenta con otra tarjeta o SPEI.',
+                'cc_rejected_bad_filled_security_code' => 'Código de seguridad (CVV) incorrecto. Verifícalo e intenta de nuevo.',
+                'cc_rejected_call_for_authorize'       => 'Tu banco requiere autorización para este pago. Autorízalo en tu app bancaria o usa otra tarjeta.',
+                'cc_rejected_card_disabled'            => 'Tu tarjeta está desactivada para compras en línea. Actívala en tu app bancaria o usa otra.',
+                default                                => 'Tu banco o Mercado Pago rechazó el pago' . ($statusDetail !== '' ? " ({$statusDetail})" : '') . '. Revisa los datos o intenta con otra tarjeta o SPEI.',
+            };
             throw new AppException(
-                'Mercado Pago rechazó el pago' . ($statusDetail !== '' ? " ({$statusDetail})" : '') . '. Revisa los datos de la tarjeta o usa otra.',
+                $friendly,
                 422,
                 'PAYMENT_REJECTED',
                 ['mp_status' => $mpStatus, 'status_detail' => $statusDetail, 'payment_id' => $mpId],
@@ -477,7 +546,7 @@ final class OnboardingService
 
         // pending / in_process: queda en validación y se activa por webhook (external_reference sub:{id})
         $this->registrations->setPaymentPending($regId, [
-            'payment_method' => 'card_subscription',
+            'payment_method' => 'card_one_time',
             'mp_payment_id'  => $mpId !== '' ? $mpId : null,
         ]);
 
@@ -1093,10 +1162,10 @@ final class OnboardingService
      * @param array<string, mixed> $plan
      * @return array<string, mixed>
      */
-    private function createPreapprovalWithPlanRecovery(array $payload, array $plan, string $backUrl, string $idempotencyKey): array
+    private function createPreapprovalWithPlanRecovery(array $payload, array $plan, string $backUrl, string $idempotencyKey, array $extraHeaders = []): array
     {
         try {
-            return $this->mp->createPreapproval($payload, $idempotencyKey);
+            return $this->mp->createPreapproval($payload, $idempotencyKey, $extraHeaders);
         } catch (AppException $e) {
             $planId = (string) ($payload['preapproval_plan_id'] ?? '');
             if ($e->errorCode() !== 'MP_API_ERROR' || $planId === '' || $this->mpPlanExists($planId)) {
@@ -1251,5 +1320,43 @@ final class OnboardingService
             'admin_url'  => \App\Support\StudioUrl::adminUrl($slug, $this->appUrl, $this->basePath, $this->baseDomain, $this->useSubdomains),
             'login_url'  => \App\Support\StudioUrl::loginUrl($slug, $this->appUrl, $this->basePath, $this->baseDomain, $this->useSubdomains),
         ];
+    }
+
+    private static function safeDeviceId(mixed $raw): ?string
+    {
+        if (!is_scalar($raw)) {
+            return null;
+        }
+        $clean = preg_replace('/[^A-Za-z0-9_\-:.]/', '', (string) $raw) ?? '';
+
+        return $clean !== '' ? substr($clean, 0, 200) : null;
+    }
+
+    /** @return array{0: string, 1: string} */
+    private static function splitOwnerName(string $fullName): array
+    {
+        $clean = trim((string) preg_replace('/\s+/', ' ', $fullName));
+        if ($clean === '') {
+            return ['', ''];
+        }
+        $parts = explode(' ', $clean, 2);
+
+        return [$parts[0], $parts[1] ?? $parts[0]];
+    }
+
+    private static function detectClientIp(): ?string
+    {
+        foreach (['HTTP_CF_CONNECTING_IP', 'HTTP_X_FORWARDED_FOR', 'REMOTE_ADDR'] as $key) {
+            $raw = trim((string) ($_SERVER[$key] ?? ''));
+            if ($raw === '') {
+                continue;
+            }
+            $ip = trim(explode(',', $raw)[0]);
+            if (filter_var($ip, FILTER_VALIDATE_IP) !== false) {
+                return $ip;
+            }
+        }
+
+        return null;
     }
 }
