@@ -214,7 +214,7 @@ function onboarding() {
                 this.registration = data;
                 this.step = 2;
                 this.$nextTick(() => this.mountCardBrick());
-                this.notify('Datos guardados. Completa tu suscripción con Mercado Pago.');
+                this.notify('Datos guardados. Completa tu pago en línea para activar tu suscripción.');
             } catch (error) {
                 if (error.status === 422) {
                     this.errors = error.details || { general: error.message };
@@ -278,7 +278,7 @@ function onboarding() {
             }
             if (typeof window.MercadoPago !== 'function') {
                 if (attempt >= 15) {
-                    this.brickError = 'No se pudo cargar el SDK de Mercado Pago. Recarga la página con Ctrl+Shift+R o desactiva bloqueadores de anuncios.';
+                    this.brickError = 'No se pudo cargar la pasarela de pago en línea. Recarga la página con Ctrl+Shift+R o desactiva bloqueadores de anuncios.';
                     return;
                 }
                 if (attempt === 2 && !document.querySelector('script[data-mp-fallback]')) {
@@ -340,13 +340,13 @@ function onboarding() {
                         }),
                         onError: (err) => {
                             console.error('[MercadoPago Brick onError]', err);
-                            this.brickError = err?.message || 'Error al cargar el formulario de tarjeta de Mercado Pago.';
+                            this.brickError = err?.message || 'Error al cargar el formulario de pago con tarjeta.';
                         },
                     },
                 });
             } catch (error) {
                 console.error('[MercadoPago Brick catch]', error);
-                this.brickError = error?.message || 'No se pudo cargar el formulario de Mercado Pago.';
+                this.brickError = error?.message || 'No se pudo cargar el formulario de pago en línea.';
             }
         },
 

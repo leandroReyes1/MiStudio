@@ -62,7 +62,7 @@
                 <button type="button" @click="scrollTo('funciones')" class="hover:text-[#C5A880] transition">Funciones</button>
                 <button type="button" @click="scrollTo('experiencia')" class="hover:text-[#C5A880] transition">Experiencia</button>
                 <button type="button" @click="scrollTo('como-funciona')" class="hover:text-[#C5A880] transition">Cómo funciona</button>
-                <button type="button" @click="scrollTo('plan')" class="hover:text-[#C5A880] transition">Plan Pro</button>
+                <button type="button" @click="scrollTo('plan')" class="hover:text-[#C5A880] transition">Plan Plus</button>
             </nav>
 
             <div class="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
@@ -107,7 +107,7 @@
                     </h1>
 
                     <p class="mx-auto max-w-xl text-sm leading-relaxed text-[#D1D5DB] sm:text-base lg:mx-0">
-                        Tu propio portal de citas 24/7, cobros directos con <strong class="text-white">Mercado Pago</strong>, tienda de productos, chat y llamadas en la app, y calendarios listos para publicar en tus historias.
+                        Tu propio portal de citas 24/7, <strong class="text-white">pagos en línea directos a tu cuenta</strong>, tienda de productos, chat privado con tus clientes y calendarios listos para publicar en tus historias.
                     </p>
 
                     <div class="flex flex-col items-center gap-2.5 pt-1 sm:flex-row sm:gap-3 sm:pt-2 sm:justify-center lg:justify-start">
@@ -181,7 +181,7 @@
                                         <span class="shrink-0 rounded-xl bg-[#C5A880]/20 px-2 py-1 sm:px-2.5 font-mono text-[11px] sm:text-xs font-extrabold text-[#E5D3B3]">10:30</span>
                                         <div class="min-w-0">
                                             <p class="truncate text-[11px] sm:text-xs font-bold text-white">Sofía Morales · Lifting + Diseño</p>
-                                            <p class="truncate text-[10px] sm:text-[11px] text-[#9CA3AF]">Anticipo pagado con Mercado Pago</p>
+                                            <p class="truncate text-[10px] sm:text-[11px] text-[#9CA3AF]">Anticipo pagado en línea</p>
                                         </div>
                                     </div>
                                     <span class="shrink-0 rounded-full bg-emerald-500/20 px-2 py-0.5 sm:px-2.5 text-[9px] sm:text-[10px] font-bold text-emerald-300">Confirmada</span>
@@ -219,7 +219,7 @@
                                 </span>
                                 <div class="min-w-0">
                                     <p class="truncate text-[10px] font-extrabold text-white">+$450 anticipo</p>
-                                    <p class="truncate text-[9px] text-[#9CA3AF]">Mercado Pago</p>
+                                    <p class="truncate text-[9px] text-[#9CA3AF]">Pago en línea</p>
                                 </div>
                             </div>
                             <div class="flex items-center gap-2 rounded-2xl border border-white/15 bg-[#1A1A1E]/95 px-2.5 py-2 shadow-lg">
@@ -245,7 +245,7 @@
                             </span>
                             <div>
                                 <p class="text-[11px] font-extrabold text-white">+$450 anticipo directo</p>
-                                <p class="text-[10px] text-[#9CA3AF]">Mercado Pago · Al instante</p>
+                                <p class="text-[10px] text-[#9CA3AF]">Pago en línea · Al instante</p>
                             </div>
                         </div>
 
@@ -315,9 +315,9 @@
                     <span class="inline-grid h-11 w-11 sm:h-12 sm:w-12 place-items-center rounded-2xl bg-emerald-50 text-emerald-700">
                         <svg class="h-5 w-5 sm:h-6 sm:w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 8.25h19.5M2.25 9h19.5m-16.5 5.25h6m-6 2.25h3m-3.75 3h15a2.25 2.25 0 0 0 2.25-2.25V6.75A2.25 2.25 0 0 0 19.5 4.5h-15a2.25 2.25 0 0 0-2.25 2.25v10.5A2.25 2.25 0 0 0 4.5 19.5Z"/></svg>
                     </span>
-                    <h3 class="mt-3.5 sm:mt-4 text-lg sm:text-xl font-extrabold text-slate-900">Cobros directos a tu Mercado Pago</h3>
+                    <h3 class="mt-3.5 sm:mt-4 text-lg sm:text-xl font-extrabold text-slate-900">Pagos en línea directo a tu cuenta</h3>
                     <p class="mt-2 text-xs sm:text-sm leading-relaxed text-slate-500">
-                        Vincula tu propia cuenta de Mercado Pago en segundos. Cobra anticipos del 25%, 50% o 100% para reducir cancelaciones y recibe el dinero de citas y productos directo en tu cuenta.
+                        Vincula tu cuenta de cobros en línea en segundos desde tu Panel Administrativo. Cobra anticipos o pagos completos para reducir cancelaciones y recibe el dinero de citas y productos directo en tu cuenta.
                     </p>
                 </div>
 
@@ -337,9 +337,9 @@
                     <span class="inline-grid h-11 w-11 place-items-center rounded-2xl bg-soft text-brand-ink">
                         <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 0 1-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8Z"/></svg>
                     </span>
-                    <h3 class="mt-3.5 sm:mt-4 text-base sm:text-lg font-extrabold text-slate-900">Chat privado y llamadas en vivo</h3>
+                    <h3 class="mt-3.5 sm:mt-4 text-base sm:text-lg font-extrabold text-slate-900">Chat privado con tus clientes</h3>
                     <p class="mt-2 text-xs sm:text-sm leading-relaxed text-slate-500">
-                        Resuelve dudas dentro de la plataforma con mensajes temporales configurables y llamadas de voz sin mezclar tu teléfono personal.
+                        Resuelve dudas dentro de la plataforma con mensajes temporales configurables y notificaciones en tiempo real, sin mezclar tu teléfono personal.
                     </p>
                 </div>
 
@@ -361,7 +361,7 @@
                             <span class="inline-flex items-center rounded-full bg-[#C5A880]/15 px-3 py-1 text-[10px] sm:text-[11px] font-bold uppercase tracking-widest text-[#E5D3B3]">Tienda + Expediente de clientes</span>
                             <h3 class="font-['Plus_Jakarta_Sans'] text-xl sm:text-3xl font-extrabold text-white">Vende tus productos y conoce a cada cliente al detalle</h3>
                             <p class="text-xs sm:text-sm leading-relaxed text-[#D1D5DB]">
-                                Activa tu catálogo con carrito de compras (pago en línea o al recoger en sucursal con folio), guarda notas técnicas por cliente, consulta su historial completo y controla inasistencias desde un panel elegante y rápido.
+                                Activa tu catálogo con control de stock, pago en línea, entrega a domicilio o recolección en sucursal con folio, guarda notas técnicas por cliente, consulta su historial completo y controla inasistencias desde un panel elegante y rápido.
                             </p>
                         </div>
                         <div class="lg:col-span-4 flex lg:justify-end">
@@ -393,12 +393,12 @@
                     <div class="rounded-3xl border border-slate-200/80 bg-[#FAF8F5] p-5 sm:p-6">
                         <span class="font-mono text-xs font-extrabold text-brand-ink">02 / MEMBRESÍA</span>
                         <h3 class="mt-2 text-base sm:text-lg font-extrabold text-slate-900">Activa tu suscripción</h3>
-                        <p class="mt-1.5 text-xs sm:text-sm text-slate-500">Paga de forma segura con tarjeta (débito o crédito) o transferencia SPEI a través de Mercado Pago.</p>
+                        <p class="mt-1.5 text-xs sm:text-sm text-slate-500">Paga de forma segura en línea con tarjeta (débito o crédito) o transferencia SPEI.</p>
                     </div>
                     <div class="rounded-3xl border border-slate-200/80 bg-[#FAF8F5] p-5 sm:p-6">
                         <span class="font-mono text-xs font-extrabold text-brand-ink">03 / A FACTURAR</span>
                         <h3 class="mt-2 text-base sm:text-lg font-extrabold text-slate-900">Comparte tu enlace y QR</h3>
-                        <p class="mt-1.5 text-xs sm:text-sm text-slate-500">Entra directo a tu Panel Administrativo, agrega tus servicios, conecta tu Mercado Pago y comparte tu link en redes.</p>
+                        <p class="mt-1.5 text-xs sm:text-sm text-slate-500">Entra directo a tu Panel Administrativo, agrega tus servicios, vincula tu cuenta para pagos en línea y comparte tu link en redes.</p>
                     </div>
                 </div>
             </div>
@@ -428,8 +428,8 @@
                             <li class="flex items-center gap-2"><span class="text-[#C5A880] font-bold">✓</span> Agenda y citas ilimitadas</li>
                             <li class="flex items-center gap-2"><span class="text-[#C5A880] font-bold">✓</span> Especialistas y servicios ilimitados</li>
                             <li class="flex items-center gap-2"><span class="text-[#C5A880] font-bold">✓</span> Portal personalizado + QR + App PWA</li>
-                            <li class="flex items-center gap-2"><span class="text-[#C5A880] font-bold">✓</span> Cobros directos con tu Mercado Pago</li>
-                            <li class="flex items-center gap-2"><span class="text-[#C5A880] font-bold">✓</span> Chat privado y llamadas en la app</li>
+                            <li class="flex items-center gap-2"><span class="text-[#C5A880] font-bold">✓</span> Vinculación directa de pagos en línea</li>
+                            <li class="flex items-center gap-2"><span class="text-[#C5A880] font-bold">✓</span> Chat privado en tiempo real con clientes</li>
                             <li class="flex items-center gap-2"><span class="text-[#C5A880] font-bold">✓</span> Calendario 9:16 para historias</li>
                             <li class="flex items-center gap-2"><span class="text-[#C5A880] font-bold">✓</span> Tienda de productos y pedidos</li>
                             <li class="flex items-center gap-2"><span class="text-[#C5A880] font-bold">✓</span> Cuenta global para tus clientes</li>
@@ -573,7 +573,7 @@
 
                 <div class="flex items-start gap-2.5 rounded-2xl border border-brand/30 bg-soft/45 p-3.5 text-xs text-soft-contrast">
                     <svg class="mt-0.5 h-4 w-4 shrink-0 text-brand-ink" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75m-3-7.036A11.959 11.959 0 0 1 3.598 6 11.99 11.99 0 0 0 3 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285Z"/></svg>
-                    <span>Al validarse tu pago en Mercado Pago, enviaremos automáticamente a este correo tus credenciales de acceso seguro (contraseña temporal modificable).</span>
+                    <span>Al validarse tu pago en línea, enviaremos automáticamente a este correo tus credenciales de acceso seguro (contraseña temporal modificable).</span>
                 </div>
 
                 <label class="flex items-start gap-2.5 text-xs text-slate-600 cursor-pointer select-none">
@@ -583,7 +583,7 @@
                 <p class="field-error" x-show="errors.accept_terms" x-text="errors.accept_terms"></p>
 
                 <button type="submit" class="btn-primary w-full py-3.5 text-sm font-bold shadow-md" :disabled="submitting">
-                    <span x-text="submitting ? 'Preparando tu suscripción…' : 'Continuar al pago con Mercado Pago'"></span>
+                    <span x-text="submitting ? 'Preparando tu suscripción…' : 'Continuar al pago en línea'"></span>
                 </button>
             </form>
         </section>
@@ -656,7 +656,7 @@
             <div x-show="payTab === 'spei'" class="mt-4 sm:mt-5 space-y-4">
                 <div x-show="!speiData" class="rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-5 text-center">
                     <p class="text-sm font-bold text-slate-900">Paga desde tu banca móvil con transferencia SPEI</p>
-                    <p class="mt-1 text-xs text-slate-500">Generaremos una CLABE única mediante Mercado Pago. En cuanto detectemos tu transferencia, tu cuenta y tu panel se activarán automáticamente.</p>
+                    <p class="mt-1 text-xs text-slate-500">Generaremos una CLABE única para tu pago en línea. En cuanto detectemos tu transferencia, tu cuenta y tu panel se activarán automáticamente.</p>
                     <button type="button" @click="generateSpei()" :disabled="submitting" class="btn-primary mt-4 w-full sm:w-auto px-6 py-3">
                         <span x-text="submitting ? 'Generando datos SPEI…' : 'Generar CLABE SPEI'"></span>
                     </button>
@@ -665,7 +665,7 @@
                 <div x-show="speiData" class="rounded-2xl border border-brand/40 bg-soft/45 p-4 sm:p-5 space-y-3 text-sm">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <span class="badge bg-amber-100 text-amber-800">Esperando confirmación del pago…</span>
-                        <span class="text-xs font-semibold text-slate-500" x-text="speiData?.bank || 'STP / Mercado Pago'"></span>
+                        <span class="text-xs font-semibold text-slate-500" x-text="speiData?.bank || 'STP / Transferencia SPEI'"></span>
                     </div>
                     <div x-show="speiData?.clabe" class="rounded-xl bg-white p-3 sm:p-3.5 ring-1 ring-slate-200">
                         <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">CLABE interbancaria</p>
@@ -679,7 +679,7 @@
                         <strong class="font-mono text-slate-900 break-all" x-text="speiData?.reference"></strong>
                     </div>
                     <a x-show="speiData?.ticket_url" :href="speiData?.ticket_url" target="_blank" rel="noopener" class="btn-light w-full py-2.5 text-xs">
-                        Ver ficha oficial de pago en Mercado Pago
+                        Ver ficha oficial de pago
                     </a>
                     <p class="text-center text-xs text-slate-500">Esta pantalla se actualizará automáticamente al validarse tu pago.</p>
                 </div>
