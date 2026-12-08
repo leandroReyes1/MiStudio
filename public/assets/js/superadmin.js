@@ -78,7 +78,7 @@ function superAdminApp() {
             recovery_email: '',
             owner_phone: '',
             status: 'courtesy',
-            period: '1m',
+            period: '15d',
             expires_at: '',
         },
 
@@ -215,7 +215,7 @@ function superAdminApp() {
                 recovery_email: '',
                 owner_phone: '',
                 status: 'courtesy',
-                period: '1m',
+                period: '15d',
                 expires_at: '',
             };
             this.createOpen = true;

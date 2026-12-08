@@ -72,6 +72,9 @@ function onboarding() {
                 this.joinOpen = true;
                 this.regMode = 'renew';
                 this.step = 1;
+                if (params.get('email')) {
+                    this.renewForm.email = params.get('email').trim();
+                }
             } else if (params.get('unirse') === '1' || window.location.hash === '#unirse') {
                 this.joinOpen = true;
             }

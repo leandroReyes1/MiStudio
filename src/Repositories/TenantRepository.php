@@ -15,7 +15,7 @@ namespace App\Repositories;
 final class TenantRepository extends Repository
 {
     private const COLUMNS = 'id, name, slug, owner_name, owner_email, owner_phone, external_owner_id, '
-        . 'subscription_status, subscription_plan, subscription_renews_at, subscription_expires_at, is_courtesy, has_seen_welcome, '
+        . 'subscription_status, subscription_plan, subscription_renews_at, subscription_expires_at, trial_reminder_sent_at, is_courtesy, has_seen_welcome, '
         . 'mp_user_id, mp_public_key, mp_connected_at, deposit_enabled, deposit_percent, '
         . 'tagline, staff_label, address, maps_url, primary_color, secondary_color, theme_mode, '
         . 'enable_products, products_pickup_enabled, products_delivery_enabled, enable_promotions, auto_confirm_appointments, chat_retention_days, logo_url, booking_notice, whatsapp_number, instagram_url, facebook_url, tiktok_url, x_url, threads_url, '
@@ -289,6 +289,47 @@ final class TenantRepository extends Repository
         $this->run(
             'UPDATE tenants SET is_courtesy = :is_courtesy WHERE id = :tenant_id',
             ['is_courtesy' => $isCourtesy ? 1 : 0, 'tenant_id' => $tenantId],
+        );
+    }
+
+    public function markTrialReminderSent(int $tenantId): void
+    {
+        $this->run(
+            'UPDATE tenants SET trial_reminder_sent_at = NOW() WHERE id = :tenant_id',
+            ['tenant_id' => $tenantId],
+        );
+    }
+
+    public function clearTrialReminder(int $tenantId): void
+    {
+        $this->run(
+            'UPDATE tenants SET trial_reminder_sent_at = NULL WHERE id = :tenant_id',
+            ['tenant_id' => $tenantId],
+        );
+    }
+
+    /**
+     * Estudios en cortesía/prueba cuyo vencimiento está dentro de los próximos N días y aún no reciben aviso por correo.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function listExpiringCourtesyTrials(int $withinDays = 3): array
+    {
+        $days = max(1, min(14, $withinDays));
+
+        return $this->fetchAll(
+            "SELECT " . self::COLUMNS . "
+             FROM tenants
+             WHERE is_active = 1
+               AND (subscription_status = 'courtesy' OR is_courtesy = 1)
+               AND subscription_expires_at IS NOT NULL
+               AND subscription_expires_at >= NOW()
+               AND subscription_expires_at <= DATE_ADD(NOW(), INTERVAL :days DAY)
+               AND trial_reminder_sent_at IS NULL
+               AND owner_email IS NOT NULL
+               AND owner_email <> ''
+             ORDER BY subscription_expires_at ASC",
+            ['days' => $days],
         );
     }
 

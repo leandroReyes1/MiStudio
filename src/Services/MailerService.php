@@ -124,6 +124,53 @@ HTML;
         $this->deliver($toEmail, $subject, $html);
     }
 
+    public function sendTrialExpiringSoon(
+        string $toEmail,
+        string $ownerName,
+        string $businessName,
+        int $daysLeft,
+        string $expiresDateLabel,
+        string $renewUrl = 'https://mistudio.style/?renew=1',
+    ): void {
+        $daysText = $daysLeft <= 0 ? 'hoy' : ($daysLeft === 1 ? 'en 1 día' : "en {$daysLeft} días");
+        $subject = "Tu prueba gratuita de MiStudio ({$businessName}) vence {$daysText}";
+        $safeOwner = htmlspecialchars($ownerName !== '' ? $ownerName : $businessName, ENT_QUOTES, 'UTF-8');
+        $safeBiz = htmlspecialchars($businessName, ENT_QUOTES, 'UTF-8');
+        $safeDate = htmlspecialchars($expiresDateLabel, ENT_QUOTES, 'UTF-8');
+        $safeRenew = htmlspecialchars($renewUrl, ENT_QUOTES, 'UTF-8');
+
+        $html = <<<HTML
+<!doctype html><html lang="es"><body style="margin:0;padding:24px;background:#FAF8F5;font-family:'Plus Jakarta Sans',Arial,sans-serif;color:#1E1E1E;">
+  <div style="max-width:560px;margin:0 auto;background:#FFFFFF;border-radius:24px;overflow:hidden;border:1px solid #E5DFD5;">
+    <div style="background:#1E1E1E;padding:28px;color:#FAF8F5;">
+      <span style="font-size:24px;font-weight:400;">Mi</span><span style="font-size:24px;font-weight:700;color:#C5A880;">Studio</span>
+      <p style="margin:6px 0 0;font-size:12px;color:#C5A880;letter-spacing:1px;text-transform:uppercase;">Recordatorio de periodo de prueba</p>
+    </div>
+    <div style="padding:30px;">
+      <h1 style="margin:0 0 12px;font-size:22px;">Hola, {$safeOwner}</h1>
+      <p style="margin:0 0 14px;font-size:14px;line-height:1.65;color:#4B5563;">
+        Te avisamos que el periodo de prueba (cortesía) de tu estudio <strong>{$safeBiz}</strong> vence <strong>{$daysText}</strong> (el <strong>{$safeDate}</strong>).
+      </p>
+      <div style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:16px;padding:16px 18px;font-size:13px;line-height:1.6;color:#92400E;">
+        <strong>No pierdes ni un día de tu prueba:</strong> si activas tu suscripción <strong>MiStudio Plus</strong> ahora, el tiempo de tu plan pagado comenzará a correr <strong>a partir del día que termina tu cortesía ({$safeDate})</strong>.
+      </div>
+      <p style="margin:16px 0 0;font-size:13px;line-height:1.6;color:#4B5563;">
+        Solo ingresa con tus mismas credenciales y elige tu modalidad (1 Mes, 3 Meses o 1 Año) para mantener tu agenda, citas y tienda activos sin interrupciones.
+      </p>
+      <div style="margin:24px 0 12px;text-align:center;">
+        <a href="{$safeRenew}" style="display:inline-block;background:#C5A880;color:#1E1E1E;text-decoration:none;font-weight:800;font-size:15px;padding:14px 28px;border-radius:14px;">Procesar pago y activar suscripción</a>
+      </div>
+      <p style="margin:18px 0 0;font-size:12px;color:#9CA3AF;text-align:center;">
+        ¿Necesitas ayuda? Escríbenos a <a href="mailto:contacto@mistudio.style" style="color:#8C6F47;text-decoration:none;font-weight:700;">contacto@mistudio.style</a>
+      </p>
+    </div>
+  </div>
+</body></html>
+HTML;
+
+        $this->deliver($toEmail, $subject, $html);
+    }
+
     public function sendWelcomeStudio(
         string $toEmail,
         string $ownerName,

@@ -181,12 +181,13 @@ final class SuperAdminService
         $ownerPhone = $v->string('owner_phone', max: 30);
         $recoveryEmail = $v->email('recovery_email');
         $status = $v->in('status', ['courtesy', 'active']) ?? 'courtesy';
-        $period = $v->in('period', ['1m', '3m', '12m', 'custom', 'unlimited']) ?? '1m';
+        $period = $v->in('period', ['15d', '1m', '3m', '12m', 'custom', 'unlimited']) ?? '15d';
         $customExpires = $v->string('expires_at', max: 30);
         $v->validate();
 
         $expiresAt = $this->resolveExpirationInput($period, $customExpires, null);
         $planSlug = match ($period) {
+            '15d'   => $status === 'courtesy' ? 'courtesy' : 'mistudio-plus-1m',
             '1m'    => $status === 'courtesy' ? 'courtesy' : 'mistudio-plus-1m',
             '3m'    => $status === 'courtesy' ? 'courtesy' : 'mistudio-plus-3m',
             '12m'   => $status === 'courtesy' ? 'courtesy' : 'mistudio-plus-12m',
@@ -457,6 +458,9 @@ final class SuperAdminService
     {
         if ($period === 'unlimited') {
             return null;
+        }
+        if ($period === '15d') {
+            return (new DateTimeImmutable('+15 days'))->format('Y-m-d H:i:s');
         }
         if ($period === 'custom') {
             if ($customExpires === null || trim($customExpires) === '') {

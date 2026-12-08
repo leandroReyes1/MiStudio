@@ -491,6 +491,7 @@ $assetVer = (string) ($appConfig['appVersion'] ?? '1');
                         <label class="block text-xs font-medium text-zinc-300 mb-1">Periodo / Vigencia</label>
                         <select x-model="createForm.period"
                                 class="w-full rounded-xl border border-white/10 bg-[#0E0E12] px-3.5 py-2.5 text-sm text-white focus:border-[#C5A880] focus:ring-[#C5A880]">
+                            <option value="15d">15 días (Prueba / Cortesía)</option>
                             <option value="1m">1 Mes</option>
                             <option value="3m">3 Meses</option>
                             <option value="12m">1 Año</option>

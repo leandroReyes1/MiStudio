@@ -190,6 +190,28 @@
                 </div>
             </div>
 
+            <!-- Banner de aviso: Periodo de prueba / cortesía por vencer (últimos 3 días) -->
+            <div x-show="!booting && isAdmin && settings.subscription_info?.trial_expiring_soon" x-transition
+                 class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3.5 text-xs sm:text-sm text-amber-950 shadow-xs">
+                <div class="flex items-start gap-2.5 min-w-0 flex-1">
+                    <svg class="mt-0.5 h-5 w-5 shrink-0 text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6l4 2m6-2a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z"/></svg>
+                    <div>
+                        <p class="font-extrabold">
+                            Tu periodo de prueba vence
+                            <span x-text="settings.subscription_info?.days_left <= 0 ? 'hoy' : (settings.subscription_info?.days_left === 1 ? 'en 1 día' : ('en ' + settings.subscription_info?.days_left + ' días'))"></span>
+                            (<span x-text="settings.subscription_info?.expires_date_label"></span>).
+                        </p>
+                        <p class="mt-0.5 text-xs text-amber-900/85">
+                            Activa tu suscripción <strong>MiStudio Plus</strong> ahora sin perder ni un día: tu plan pagado comenzará a correr al terminar tu cortesía.
+                        </p>
+                    </div>
+                </div>
+                <a :href="settings.subscription_info?.renew_url || 'https://mistudio.style/?renew=1'"
+                   class="shrink-0 rounded-xl bg-[#1E1E1E] px-4 py-2 text-xs font-extrabold text-[#FAF8F5] shadow-sm hover:bg-brand hover:text-brand-contrast transition">
+                    Procesar pago / Suscribirme →
+                </a>
+            </div>
+
             <!-- Banner de permisos de notificaciones y llamadas en el dispositivo -->
             <div x-show="!booting && !permBannerDismissed && callNotifPermission === 'default'" x-transition
                  class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand/35 bg-soft/60 px-4 py-3 text-xs sm:text-sm text-slate-800 shadow-xs">

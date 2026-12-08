@@ -45,6 +45,7 @@ CREATE TABLE tenants (
     subscription_plan VARCHAR(64)  NOT NULL DEFAULT 'mistudio-plus-1m',
     subscription_renews_at DATETIME NULL,
     subscription_expires_at DATETIME NULL,
+    trial_reminder_sent_at  DATETIME NULL,
     is_courtesy      TINYINT(1)    NOT NULL DEFAULT 0,
     has_seen_welcome TINYINT(1)    NOT NULL DEFAULT 0,
     mp_user_id       VARCHAR(64)   NULL,

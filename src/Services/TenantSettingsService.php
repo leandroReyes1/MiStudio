@@ -34,6 +34,7 @@ final class TenantSettingsService
         private readonly TenantRepository $tenants,
         private readonly TenantScheduleRepository $schedules,
         private readonly StaffRepository $staff,
+        private readonly MailerService $mailer,
         private readonly Transaction $transaction,
         private readonly BookingPolicy $policy,
     ) {
@@ -113,8 +114,77 @@ final class TenantSettingsService
         $tenant['deposit_percent'] = max(10, min(100, (int) ($tenant['deposit_percent'] ?? 50)));
         $tenant['business_schedules'] = $this->schedules->forTenant($tenantId);
         $tenant['closure'] = self::formatClosure($tenant);
+        $tenant['subscription_info'] = $this->buildSubscriptionInfoAndNotify($tenant);
 
         return $tenant;
+    }
+
+    /**
+     * Calcula días restantes de cortesía/prueba y dispara una sola vez el aviso por correo
+     * cuando faltan 3 días o menos para vencer.
+     *
+     * @param array<string, mixed> $tenant
+     * @return array<string, mixed>
+     */
+    private function buildSubscriptionInfoAndNotify(array $tenant): array
+    {
+        $status = (string) ($tenant['subscription_status'] ?? 'active');
+        $isCourtesy = $status === 'courtesy' || !empty($tenant['is_courtesy']);
+        $expiresRaw = trim((string) ($tenant['subscription_expires_at'] ?? ''));
+        $ownerEmail = trim((string) ($tenant['owner_email'] ?? ''));
+
+        $daysLeft = null;
+        $expiresDateLabel = null;
+        $trialExpiringSoon = false;
+
+        if ($expiresRaw !== '') {
+            try {
+                $exp = new DateTimeImmutable($expiresRaw);
+                $now = new DateTimeImmutable('now');
+                $diffSec = $exp->getTimestamp() - $now->getTimestamp();
+                $daysLeft = max(0, (int) ceil($diffSec / 86400));
+                $expiresDateLabel = $exp->format('d/m/Y');
+                if ($isCourtesy && $diffSec >= 0 && $daysLeft <= 3) {
+                    $trialExpiringSoon = true;
+                }
+            } catch (\Throwable) {
+            }
+        }
+
+        $renewUrl = 'https://mistudio.style/?renew=1'
+            . ($ownerEmail !== '' ? '&email=' . rawurlencode($ownerEmail) : '');
+
+        if (
+            $trialExpiringSoon
+            && empty($tenant['trial_reminder_sent_at'])
+            && $ownerEmail !== ''
+            && filter_var($ownerEmail, FILTER_VALIDATE_EMAIL) !== false
+        ) {
+            try {
+                $this->mailer->sendTrialExpiringSoon(
+                    $ownerEmail,
+                    (string) ($tenant['owner_name'] ?: $tenant['name']),
+                    (string) $tenant['name'],
+                    (int) $daysLeft,
+                    (string) $expiresDateLabel,
+                    $renewUrl,
+                );
+                $this->tenants->markTrialReminderSent((int) $tenant['id']);
+            } catch (\Throwable $e) {
+                error_log('[TenantSettingsService] Error enviando aviso de fin de prueba: ' . $e->getMessage());
+            }
+        }
+
+        return [
+            'status'              => $status,
+            'is_courtesy'         => $isCourtesy,
+            'plan'                => (string) ($tenant['subscription_plan'] ?? ''),
+            'expires_at'          => $expiresRaw !== '' ? $expiresRaw : null,
+            'expires_date_label'  => $expiresDateLabel,
+            'days_left'           => $daysLeft,
+            'trial_expiring_soon' => $trialExpiringSoon,
+            'renew_url'           => $renewUrl,
+        ];
     }
 
     /**

@@ -610,8 +610,14 @@ final class OnboardingService
             throw new AppException('La moneda del pago no coincide con la configurada.', 422, 'CURRENCY_MISMATCH');
         }
 
-        // Calcula vigencia exacta (+1 mes, +3 meses o +12 meses según la modalidad contratada)
-        $expiresAt = $this->computeExpirationDate($plan);
+        // Calcula vigencia exacta (+1 mes, +3 meses o +12 meses).
+        // Si el estudio ya existía (ej. en cortesía/prueba de 15 días) y aún tiene días vigentes,
+        // el tiempo pagado comienza a correr a partir de la fecha en que termina su cortesía/vigencia actual.
+        $existingTenant = $this->tenants->findBySlug((string) $reg['slug']);
+        $baseExpiry = ($existingTenant !== null && !empty($existingTenant['subscription_expires_at']))
+            ? (string) $existingTenant['subscription_expires_at']
+            : null;
+        $expiresAt = $this->computeExpirationDate($plan, $baseExpiry);
 
         // Si ya estaba pagado pero el negocio fue suspendido anteriormente, reactivarlo en MiStudio y en ID
         if ($reg['status'] === 'paid' && $reg['tenant_id'] !== null) {
@@ -625,7 +631,6 @@ final class OnboardingService
 
         $authUserId = $reg['external_user_id'] !== null ? (string) $reg['external_user_id'] : null;
         $sentViaId = false;
-        $existingTenant = $this->tenants->findBySlug((string) $reg['slug']);
         $isExistingRenewal = $existingTenant !== null && !empty($existingTenant['external_owner_id']);
 
         // Aprovisionamiento o reactivación en ID:
@@ -671,6 +676,7 @@ final class OnboardingService
                 $tid = (int) $existing['id'];
                 $this->tenants->updateSubscriptionStatus($tid, 'active', $expiresAt, $expiresAt, (string) $plan['slug']);
                 $this->tenants->updateIsCourtesy($tid, false);
+                $this->tenants->clearTrialReminder($tid);
                 if ($authUserId !== null && $authUserId !== '') {
                     $this->tenants->setExternalOwnerId($tid, $authUserId);
                 }
@@ -739,7 +745,8 @@ final class OnboardingService
                 'ACCOUNT_SUSPENDED',
             );
         }
-        if ($sub['allowed']) {
+        $isCourtesy = ((string) ($tenant['subscription_status'] ?? '') === 'courtesy') || !empty($tenant['is_courtesy']);
+        if ($sub['allowed'] && !$isCourtesy) {
             throw new ConflictException(
                 'Tu membresía ya está activa. Puedes iniciar sesión directamente en tu Panel Administrativo.',
                 'ALREADY_ACTIVE',
@@ -1168,13 +1175,27 @@ final class OnboardingService
         ];
     }
 
-    /** @param array<string, mixed> $plan */
-    private function computeExpirationDate(array $plan): string
+    /**
+     * @param array<string, mixed> $plan
+     * @param string|null          $baseDate Fecha de corte actual (ej. fin de cortesía); si es futura, la suscripción corre desde ahí.
+     */
+    private function computeExpirationDate(array $plan, ?string $baseDate = null): string
     {
         $freq = max(1, (int) ($plan['frequency'] ?? 1));
         $unit = ((string) ($plan['frequency_type'] ?? 'months')) === 'days' ? 'days' : 'months';
 
-        return (new DateTimeImmutable("+{$freq} {$unit}"))->format('Y-m-d H:i:s');
+        $start = new DateTimeImmutable('now');
+        if ($baseDate !== null && trim($baseDate) !== '') {
+            try {
+                $parsed = new DateTimeImmutable($baseDate);
+                if ($parsed > $start) {
+                    $start = $parsed;
+                }
+            } catch (\Throwable) {
+            }
+        }
+
+        return $start->modify("+{$freq} {$unit}")->format('Y-m-d H:i:s');
     }
 
     /** @return array<string, mixed> */
