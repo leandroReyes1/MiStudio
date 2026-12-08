@@ -375,6 +375,29 @@ final class TenantRepository extends Repository
     }
 
     /**
+     * Estudios pagados (tanto Automático como Pago único) cuya fecha de corte ya superó los N días de gracia
+     * sin renovarse, listos para pasar a estado `suspended` automáticamente.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function listOverduePastGrace(int $graceDays = 5): array
+    {
+        $days = max(1, min(30, $graceDays));
+
+        return $this->fetchAll(
+            "SELECT " . self::COLUMNS . "
+             FROM tenants
+             WHERE is_active = 1
+               AND is_courtesy = 0
+               AND subscription_status IN ('active', 'past_due')
+               AND subscription_expires_at IS NOT NULL
+               AND NOW() > DATE_ADD(subscription_expires_at, INTERVAL :days DAY)
+             ORDER BY subscription_expires_at ASC",
+            ['days' => $days],
+        );
+    }
+
+    /**
      * Estudios en cortesía/prueba cuyo vencimiento está dentro de los próximos N días y aún no reciben aviso por correo.
      *
      * @return list<array<string, mixed>>

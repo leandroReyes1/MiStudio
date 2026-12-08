@@ -59,6 +59,7 @@ function superAdminApp() {
         subscribers: [],
         plans: [],
         planEdits: [],
+        planTrialDays: 15,
         plansForceCreate: true,
         plansBusy: false,
 
@@ -176,6 +177,7 @@ function superAdminApp() {
                 this.subscribers = Array.isArray(data.subscribers) ? data.subscribers : [];
                 this.plans = Array.isArray(data.plans) ? data.plans : [];
                 this.mpIsSandbox = Boolean(data.mp_is_sandbox);
+                this.planTrialDays = this.plans.length ? Number(this.plans[0].trial_days ?? 0) : 0;
                 this.planEdits = this.plans.map((p) => ({
                     id: p.id,
                     slug: p.slug,
@@ -338,11 +340,15 @@ function superAdminApp() {
         async syncPlans() {
             if (this.plansBusy) return;
             const summary = this.planEdits.map((p) => `${p.billing_label}: $${p.transaction_amount} MXN`).join(' · ');
-            if (!window.confirm(`¿Guardar estos precios y sincronizarlos con tu cuenta de Mercado Pago?\n\n${summary}`)) return;
+            const trialLine = Number(this.planTrialDays) > 0
+                ? `\nDías de prueba nuevos estudios: ${Number(this.planTrialDays)} días`
+                : '\nDías de prueba: Desactivado (0 días)';
+            if (!window.confirm(`¿Guardar estos precios y sincronizarlos con tu cuenta de Mercado Pago?\n\n${summary}${trialLine}`)) return;
             this.plansBusy = true;
             try {
                 const res = await api('POST', '/api/superadmin/plans/sync', {
                     force_create: Boolean(this.plansForceCreate),
+                    trial_days: Math.max(0, Math.min(90, Number(this.planTrialDays) || 0)),
                     plans: this.planEdits.map((p) => ({
                         id: p.id,
                         transaction_amount: Number(p.transaction_amount),

@@ -147,6 +147,11 @@ function onboarding() {
             return this.plans.find((p) => p.slug === this.selectedPlanSlug) || this.plans[0];
         },
 
+        get trialDays() {
+            const raw = this.config?.trial_days ?? this.selectedPlan?.trial_days ?? 0;
+            return Math.max(0, Number(raw) || 0);
+        },
+
         get isMpSandbox() {
             return Boolean(this.config?.is_sandbox ?? window.APP?.mpIsSandbox);
         },

@@ -420,6 +420,9 @@
                             <span class="inline-flex items-center gap-1.5 rounded-full bg-[#C5A880]/20 px-3 py-1 text-[10px] sm:text-[11px] font-extrabold uppercase tracking-widest text-[#E5D3B3]">
                                 Plan Único · Todo Incluido
                             </span>
+                            <span x-show="trialDays > 0" class="inline-flex items-center gap-1 rounded-full bg-emerald-400/20 px-3 py-1 text-[10px] sm:text-[11px] font-extrabold text-emerald-200 ring-1 ring-emerald-300/35">
+                                Suscríbete ahora y obtén <span x-text="trialDays"></span> días de prueba gratis
+                            </span>
                             <span x-show="isMpSandbox" class="inline-flex items-center rounded-full bg-amber-400/20 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-amber-200 ring-1 ring-amber-300/30">
                                 Modo Pruebas / Sandbox
                             </span>
@@ -704,7 +707,16 @@
             <!-- Tab A: Tarjeta en pago único (acepta débito y crédito mexicanos sin bloqueos de domiciliación) -->
             <div x-show="payTab === 'card'" class="mt-4 sm:mt-5 overflow-x-hidden space-y-3">
                 <div class="rounded-2xl border border-slate-200 bg-slate-50/80 px-3.5 py-2.5 text-[11px] text-slate-600 leading-relaxed">
-                    <strong class="text-slate-800">Pago único con débito o crédito:</strong> activa tu periodo al instante sin cargos sorpresa. Te avisaremos por correo y en tu panel antes de vencer para renovar en 1 clic.
+                    <template x-if="trialDays > 0 && !registration?.is_renewal && regMode !== 'renew'">
+                        <span>
+                            <strong class="text-slate-900">Pago único + <span x-text="trialDays"></span> días gratis de regalo:</strong> hoy pagas <strong x-text="selectedPlan?.billing_label || '1 Mes'"></strong> y te regalamos <strong>+<span x-text="trialDays"></span> días de prueba extra</strong> en tu primera suscripción. Te avisaremos antes de vencer para renovar en 1 clic.
+                        </span>
+                    </template>
+                    <template x-if="trialDays <= 0 || registration?.is_renewal || regMode === 'renew'">
+                        <span>
+                            <strong class="text-slate-800">Pago único con débito o crédito:</strong> activa tu periodo al instante sin cargos sorpresa. Te avisaremos por correo y en tu panel antes de vencer para renovar en 1 clic.
+                        </span>
+                    </template>
                 </div>
 
                 <div id="mp-card-brick-container" class="min-h-[220px]"></div>
@@ -719,19 +731,35 @@
                 </div>
 
                 <div x-show="!autoCheckoutChecking" class="rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-5 text-center space-y-3">
-                    <span class="inline-flex items-center rounded-full bg-sky-100 px-3 py-1 text-[10px] font-extrabold uppercase tracking-wider text-sky-800">
-                        Renovación automática · Cancela cuando quieras
+                    <span class="inline-flex items-center rounded-full bg-sky-100 px-3 py-1 text-[10px] font-extrabold uppercase tracking-wider text-sky-800"
+                          x-text="(trialDays > 0 && !registration?.is_renewal && regMode !== 'renew') ? (trialDays + ' días gratis · $0 hoy · Cancela cuando quieras') : 'Renovación automática · Cancela cuando quieras'">
                     </span>
                     <p class="text-sm font-extrabold text-slate-900">
-                        Activa tu suscripción de <span x-text="selectedPlan?.billing_label || '1 Mes'"></span>
-                        (<span x-text="formatPlanAmount(selectedPlan?.transaction_amount || 0)"></span>)
+                        <template x-if="trialDays > 0 && !registration?.is_renewal && regMode !== 'renew'">
+                            <span>Empieza tus <span x-text="trialDays"></span> días de prueba gratis (hoy pagas $0)</span>
+                        </template>
+                        <template x-if="trialDays <= 0 || registration?.is_renewal || regMode === 'renew'">
+                            <span>
+                                Activa tu suscripción de <span x-text="selectedPlan?.billing_label || '1 Mes'"></span>
+                                (<span x-text="formatPlanAmount(selectedPlan?.transaction_amount || 0)"></span>)
+                            </span>
+                        </template>
                     </p>
                     <p class="text-xs text-slate-600 leading-relaxed max-w-md mx-auto">
-                        Te llevaremos a la pantalla oficial de <strong>Mercado Pago</strong>, donde podrás autorizar el cargo automático con tu <strong>saldo de Mercado Pago</strong>, tarjetas guardadas o tarjeta de crédito/débito. Al terminar regresarás automáticamente a tu panel activo.
+                        <template x-if="trialDays > 0 && !registration?.is_renewal && regMode !== 'renew'">
+                            <span>
+                                Te llevaremos a <strong>Mercado Pago</strong> para autorizar tu método de pago sin cobrarte hoy. Al terminar tus <strong x-text="trialDays"></strong> días de prueba se cobrará automáticamente <strong x-text="formatPlanAmount(selectedPlan?.transaction_amount || 0)"></strong> cada <strong x-text="selectedPlan?.billing_label || '1 Mes'"></strong>.
+                            </span>
+                        </template>
+                        <template x-if="trialDays <= 0 || registration?.is_renewal || regMode === 'renew'">
+                            <span>
+                                Te llevaremos a la pantalla oficial de <strong>Mercado Pago</strong>, donde podrás autorizar el cargo automático con tu <strong>saldo de Mercado Pago</strong>, tarjetas guardadas o tarjeta de crédito/débito. Al terminar regresarás automáticamente a tu panel activo.
+                            </span>
+                        </template>
                     </p>
                     <button type="button" @click="startAutoCheckout()" :disabled="autoCheckoutBusy"
                             class="btn-primary mt-1 w-full sm:w-auto px-6 py-3">
-                        <span x-text="autoCheckoutBusy ? 'Abriendo Mercado Pago…' : 'Activar cargo automático en Mercado Pago ↗'"></span>
+                        <span x-text="autoCheckoutBusy ? 'Abriendo Mercado Pago…' : ((trialDays > 0 && !registration?.is_renewal && regMode !== 'renew') ? ('Iniciar ' + trialDays + ' días gratis en Mercado Pago ↗') : 'Activar cargo automático en Mercado Pago ↗')"></span>
                     </button>
                 </div>
             </div>

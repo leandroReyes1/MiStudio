@@ -381,6 +381,14 @@ final class SuperAdminService
             $this->plans->updateAmount($id, $amount);
         }
 
+        if (array_key_exists('trial_days', $input)) {
+            $trialDays = (int) $input['trial_days'];
+            if ($trialDays < 0 || $trialDays > 90) {
+                throw new ValidationException(['trial_days' => 'Los días de prueba deben estar entre 0 y 90.']);
+            }
+            $this->plans->updateTrialDaysForAll($trialDays);
+        }
+
         return $this->mpService->syncPlansInternal(['force_create' => $forceCreate]);
     }
 

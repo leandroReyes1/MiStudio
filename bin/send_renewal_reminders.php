@@ -85,3 +85,46 @@ foreach ($candidates as $tenant) {
 }
 
 echo sprintf("[%s] Total recordatorios de renovación enviados: %d\n", date('Y-m-d H:i:s'), $sent);
+
+// =========================================================================
+// Fase 2: Suspensión automática tras superar los 5 días de gracia (Automático y Pago único)
+// =========================================================================
+/** @var App\Services\OnboardingService $onboarding */
+$onboarding = $container->get(App\Services\OnboardingService::class);
+/** @var App\Services\MercadoPagoClient $mpClient */
+$mpClient = $container->get(App\Services\MercadoPagoClient::class);
+
+$overdue = $tenants->listOverduePastGrace(App\Support\TenantSubscription::GRACE_PERIOD_DAYS);
+$suspended = 0;
+
+foreach ($overdue as $tenant) {
+    $tid = (int) $tenant['id'];
+    try {
+        $preapprovalId = $tenants->findLatestPreapprovalId($tid);
+        if ($preapprovalId !== null && $preapprovalId !== '') {
+            try {
+                $mpClient->pausePreapproval($preapprovalId);
+            } catch (Throwable $mpErr) {
+                fwrite(STDERR, sprintf("[%s] Aviso pausando MP preapproval %s (%s): %s\n", date('Y-m-d H:i:s'), $preapprovalId, $tenant['slug'], $mpErr->getMessage()));
+            }
+        }
+
+        $onboarding->setTenantSubscriptionStatus(
+            $tid,
+            'suspended',
+            !empty($tenant['subscription_expires_at']) ? (string) $tenant['subscription_expires_at'] : null,
+        );
+        $suspended++;
+        echo sprintf(
+            "[%s] Cuenta suspendida automáticamente (+%dd sin pago): %s (vencio %s)\n",
+            date('Y-m-d H:i:s'),
+            App\Support\TenantSubscription::GRACE_PERIOD_DAYS,
+            $tenant['slug'],
+            (string) ($tenant['subscription_expires_at'] ?? '—'),
+        );
+    } catch (Throwable $e) {
+        fwrite(STDERR, sprintf("[%s] Error suspendiendo %s: %s\n", date('Y-m-d H:i:s'), $tenant['slug'], $e->getMessage()));
+    }
+}
+
+echo sprintf("[%s] Total cuentas suspendidas automáticamente: %d\n", date('Y-m-d H:i:s'), $suspended);

@@ -12,37 +12,47 @@ use DateTimeImmutable;
  */
 final class TenantSubscription
 {
+    /** Días de gracia tras la fecha de corte antes de suspender automáticamente la cuenta (Automático y Pago único). */
+    public const GRACE_PERIOD_DAYS = 5;
+
     /**
      * @param array<string, mixed> $tenant
      * @return array{
      *     allowed: bool,
      *     reason: 'ok'|'suspended'|'expired',
      *     status: string,
-     *     expires_at: string|null
+     *     expires_at: string|null,
+     *     in_grace_period: bool,
+     *     grace_days_left: int|null
      * }
      */
     public static function evaluate(array $tenant, ?DateTimeImmutable $now = null): array
     {
         $status = strtolower(trim((string) ($tenant['subscription_status'] ?? 'active')));
+        $isCourtesy = $status === 'courtesy' || !empty($tenant['is_courtesy']);
         $expiresAt = !empty($tenant['subscription_expires_at'])
             ? (string) $tenant['subscription_expires_at']
             : (!empty($tenant['subscription_renews_at']) ? (string) $tenant['subscription_renews_at'] : null);
 
         if ($status === 'suspended') {
             return [
-                'allowed'    => false,
-                'reason'     => 'suspended',
-                'status'     => $status,
-                'expires_at' => $expiresAt,
+                'allowed'         => false,
+                'reason'          => 'suspended',
+                'status'          => $status,
+                'expires_at'      => $expiresAt,
+                'in_grace_period' => false,
+                'grace_days_left' => null,
             ];
         }
 
         if (!in_array($status, ['active', 'courtesy'], true)) {
             return [
-                'allowed'    => false,
-                'reason'     => 'expired',
-                'status'     => $status,
-                'expires_at' => $expiresAt,
+                'allowed'         => false,
+                'reason'          => 'expired',
+                'status'          => $status,
+                'expires_at'      => $expiresAt,
+                'in_grace_period' => false,
+                'grace_days_left' => null,
             ];
         }
 
@@ -51,11 +61,31 @@ final class TenantSubscription
                 $expDt = new DateTimeImmutable($expiresAt);
                 $refNow = $now ?? new DateTimeImmutable('now');
                 if ($expDt < $refNow) {
+                    if (!$isCourtesy && $status === 'active') {
+                        $graceCutoff = $expDt->modify('+' . self::GRACE_PERIOD_DAYS . ' days');
+                        if ($refNow <= $graceCutoff) {
+                            $todayMid = new DateTimeImmutable($refNow->format('Y-m-d') . ' 00:00:00');
+                            $cutMid = new DateTimeImmutable($graceCutoff->format('Y-m-d') . ' 00:00:00');
+                            $graceLeft = max(0, (int) $todayMid->diff($cutMid)->format('%r%a'));
+
+                            return [
+                                'allowed'         => true,
+                                'reason'          => 'ok',
+                                'status'          => $status,
+                                'expires_at'      => $expiresAt,
+                                'in_grace_period' => true,
+                                'grace_days_left' => $graceLeft,
+                            ];
+                        }
+                    }
+
                     return [
-                        'allowed'    => false,
-                        'reason'     => 'expired',
-                        'status'     => $status,
-                        'expires_at' => $expiresAt,
+                        'allowed'         => false,
+                        'reason'          => 'expired',
+                        'status'          => $status,
+                        'expires_at'      => $expiresAt,
+                        'in_grace_period' => false,
+                        'grace_days_left' => 0,
                     ];
                 }
             } catch (\Throwable) {
@@ -64,10 +94,12 @@ final class TenantSubscription
         }
 
         return [
-            'allowed'    => true,
-            'reason'     => 'ok',
-            'status'     => $status,
-            'expires_at' => $expiresAt,
+            'allowed'         => true,
+            'reason'          => 'ok',
+            'status'          => $status,
+            'expires_at'      => $expiresAt,
+            'in_grace_period' => false,
+            'grace_days_left' => null,
         ];
     }
 

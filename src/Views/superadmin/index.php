@@ -415,6 +415,31 @@ $assetVer = (string) ($appConfig['appVersion'] ?? '1');
                         </template>
                     </div>
 
+                    <div class="rounded-2xl border border-[#C5A880]/25 bg-[#0E0E12] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div class="space-y-1">
+                            <p class="text-sm font-bold text-white">Días de prueba gratuita para nuevos estudios</p>
+                            <p class="text-xs text-zinc-400 leading-relaxed max-w-2xl">
+                                Se aplica solo en la <strong>primera suscripción</strong> (las renovaciones posteriores son meses normales):
+                                en <strong>Cargo automático</strong> el cliente autoriza con $0 hoy y Mercado Pago cobra al terminar la prueba;
+                                en <strong>Pago único / SPEI</strong> paga hoy su periodo y se le suman los días gratis extra. Pon <strong>0</strong> para desactivar.
+                            </p>
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0">
+                            <div class="flex items-center gap-1">
+                                <template x-for="preset in [0, 7, 15, 30]" :key="'td-' + preset">
+                                    <button type="button" @click="planTrialDays = preset"
+                                            class="rounded-lg border px-2 py-1.5 text-xs font-semibold transition"
+                                            :class="Number(planTrialDays) === preset ? 'border-[#C5A880] bg-[#C5A880]/20 text-[#E8D5B7]' : 'border-white/10 text-zinc-400 hover:bg-white/5'">
+                                        <span x-text="preset + 'd'"></span>
+                                    </button>
+                                </template>
+                            </div>
+                            <input type="number" min="0" max="90" step="1" x-model.number="planTrialDays"
+                                   class="w-20 rounded-xl border border-white/15 bg-[#15151A] px-3 py-2 text-center text-sm font-bold text-white focus:border-[#C5A880] focus:ring-[#C5A880]">
+                            <span class="text-xs text-zinc-400">días</span>
+                        </div>
+                    </div>
+
                     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pt-2 border-t border-white/10">
                         <label class="inline-flex items-start gap-2.5 text-xs text-zinc-300 cursor-pointer">
                             <input type="checkbox" x-model="plansForceCreate" class="mt-0.5 rounded border-white/20 bg-[#0E0E12] text-[#C5A880] focus:ring-[#C5A880]">

@@ -55,6 +55,26 @@ final class SubscriptionPlanRepository extends Repository
         );
     }
 
+    public function updateTrialDaysForAll(int $trialDays): void
+    {
+        $days = max(0, min(90, $trialDays));
+        try {
+            $this->run(
+                'UPDATE subscription_plans SET trial_days = :days WHERE is_active = 1',
+                ['days' => $days],
+            );
+        } catch (\Throwable) {
+            // Si aún no se ejecuta la migración 2026_12_plan_trial_days.sql
+        }
+    }
+
+    public function getTrialDays(): int
+    {
+        $plan = $this->findDefault();
+
+        return max(0, (int) ($plan['trial_days'] ?? 0));
+    }
+
     public function saveMercadoPagoPlan(int $id, string $mpPlanId, ?string $initPoint): void
     {
         $this->run(
@@ -79,6 +99,7 @@ final class SubscriptionPlanRepository extends Repository
         $row['id'] = (int) $row['id'];
         $row['frequency'] = (int) $row['frequency'];
         $row['transaction_amount'] = round((float) $row['transaction_amount'], 2);
+        $row['trial_days'] = max(0, (int) ($row['trial_days'] ?? 0));
         $row['is_active'] = (bool) $row['is_active'];
         $row['sort_order'] = (int) $row['sort_order'];
 

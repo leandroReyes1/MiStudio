@@ -138,6 +138,8 @@ final class TenantSettingsService
         $trialExpiringSoon = false;
         $renewalExpiringSoon = false;
         $isExpired = false;
+        $inGracePeriod = false;
+        $graceDaysLeft = null;
 
         $latestPreapproval = $this->tenants->findLatestPreapprovalId((int) $tenant['id']);
         $autoRenews = !$isCourtesy && $latestPreapproval !== null && $latestPreapproval !== '';
@@ -155,8 +157,18 @@ final class TenantSettingsService
                 if ($isCourtesy && !$isExpired && $daysLeft <= 3) {
                     $trialExpiringSoon = true;
                 }
-                if (!$isCourtesy && !$autoRenews && $status === 'active' && $rawDays <= 5) {
-                    $renewalExpiringSoon = true;
+                if (!$isCourtesy && $status === 'active') {
+                    if ($isExpired) {
+                        $graceCutoff = $exp->modify('+' . \App\Support\TenantSubscription::GRACE_PERIOD_DAYS . ' days');
+                        if ($now <= $graceCutoff) {
+                            $inGracePeriod = true;
+                            $cutMid = new DateTimeImmutable($graceCutoff->format('Y-m-d') . ' 00:00:00');
+                            $graceDaysLeft = max(0, (int) $todayMid->diff($cutMid)->format('%r%a'));
+                            $renewalExpiringSoon = true;
+                        }
+                    } elseif (!$autoRenews && $rawDays <= 5) {
+                        $renewalExpiringSoon = true;
+                    }
                 }
             } catch (\Throwable) {
             }
@@ -195,6 +207,8 @@ final class TenantSettingsService
             'expires_date_label'    => $expiresDateLabel,
             'days_left'             => $daysLeft,
             'is_expired'            => $isExpired,
+            'in_grace_period'       => $inGracePeriod,
+            'grace_days_left'       => $graceDaysLeft,
             'trial_expiring_soon'   => $trialExpiringSoon,
             'renewal_expiring_soon' => $renewalExpiringSoon,
             'renew_url'             => $renewUrl,

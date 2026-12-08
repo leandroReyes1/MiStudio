@@ -212,7 +212,7 @@
                 </a>
             </div>
 
-            <!-- Banner de aviso: Membresía Pago único por vencer (últimos 5 días o vencida) -->
+            <!-- Banner de aviso: Membresía Pago único por vencer o en periodo de gracia (5 días) -->
             <div x-show="!booting && isAdmin && settings.subscription_info?.renewal_expiring_soon && !settings.subscription_info?.trial_expiring_soon" x-transition
                  class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3.5 text-xs sm:text-sm shadow-xs"
                  :class="settings.subscription_info?.is_expired ? 'border-rose-300 bg-rose-50 text-rose-950' : 'border-amber-300 bg-amber-50 text-amber-950'">
@@ -220,14 +220,20 @@
                     <svg class="mt-0.5 h-5 w-5 shrink-0" :class="settings.subscription_info?.is_expired ? 'text-rose-600' : 'text-amber-600'" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6l4 2m6-2a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z"/></svg>
                     <div>
                         <p class="font-extrabold">
-                            <span x-show="settings.subscription_info?.is_expired">Tu periodo de Pago único venció</span>
-                            <span x-show="!settings.subscription_info?.is_expired">
+                            <span x-show="settings.subscription_info?.in_grace_period">
+                                Tu suscripción venció (<span x-text="settings.subscription_info?.expires_date_label"></span>) ·
+                                <span x-text="settings.subscription_info?.grace_days_left <= 0 ? 'Se suspende hoy' : (settings.subscription_info?.grace_days_left === 1 ? '1 día antes de suspensión' : (settings.subscription_info?.grace_days_left + ' días antes de suspensión'))"></span>
+                            </span>
+                            <span x-show="!settings.subscription_info?.in_grace_period">
                                 Tu plan de Pago único vence
                                 <span x-text="settings.subscription_info?.days_left <= 0 ? 'hoy' : (settings.subscription_info?.days_left === 1 ? 'mañana' : ('en ' + settings.subscription_info?.days_left + ' días'))"></span>
+                                (<span x-text="settings.subscription_info?.expires_date_label"></span>).
                             </span>
-                            (<span x-text="settings.subscription_info?.expires_date_label"></span>).
                         </p>
-                        <p class="mt-0.5 text-xs opacity-85">
+                        <p class="mt-0.5 text-xs opacity-85" x-show="settings.subscription_info?.in_grace_period">
+                            Tienes 5 días de gracia tras tu fecha de corte antes de que tu cuenta se suspenda automáticamente. Renueva ahora para continuar sin interrupciones.
+                        </p>
+                        <p class="mt-0.5 text-xs opacity-85" x-show="!settings.subscription_info?.in_grace_period">
                             Como pagaste en modo <strong>Pago único</strong>, no se cobra automáticamente. Renueva hoy sin perder días (se suman a tu vigencia actual) o activa <strong>Cargo automático en Mercado Pago</strong>.
                         </p>
                     </div>

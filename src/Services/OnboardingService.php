@@ -63,10 +63,12 @@ final class OnboardingService
                 'frequency'            => (int) $p['frequency'],
                 'frequency_type'       => $p['frequency_type'],
                 'transaction_amount'   => (float) $p['transaction_amount'],
+                'trial_days'           => max(0, (int) ($p['trial_days'] ?? 0)),
                 'currency_id'          => $p['currency_id'],
                 'mercado_pago_plan_id' => $p['mercado_pago_plan_id'],
                 'init_point'           => $p['init_point'],
             ], $plans),
+            'trial_days'             => $this->plans->getTrialDays(),
             'currency'               => $this->policy->currency,
             'is_sandbox'             => $this->mp->isSandbox(),
             'is_dev'                 => $this->isDev,
@@ -598,22 +600,31 @@ final class OnboardingService
         $plan = $this->resolvePlanForRegistration($reg);
         $payerEmail = $this->safePayerEmail((string) ($reg['owner_email'] ?? ''), $regId);
 
+        $existingTenant = $this->tenants->findBySlug((string) $reg['slug']);
+        $trialDays = $existingTenant === null ? max(0, (int) ($plan['trial_days'] ?? 0)) : 0;
+
         $rootBase = rtrim($this->appUrl !== '' ? $this->appUrl : 'https://mistudio.style', '/');
         if (!str_starts_with($rootBase, 'https://')) {
             $rootBase = 'https://mistudio.style';
         }
         $backUrl = $rootBase . '/?reg_id=' . $regId . '&preapproval_return=1';
 
+        $autoRecurring = [
+            'frequency'          => (int) $plan['frequency'],
+            'frequency_type'     => (string) $plan['frequency_type'],
+            'transaction_amount' => (float) $plan['transaction_amount'],
+            'currency_id'        => (string) $plan['currency_id'],
+        ];
+        if ($trialDays > 0) {
+            // Mercado Pago autoriza hoy en $0 y realiza el primer cobro automáticamente al concluir los días de prueba.
+            $autoRecurring['start_date'] = (new DateTimeImmutable("+{$trialDays} days"))->format('Y-m-d\TH:i:s.000P');
+        }
+
         $payload = [
             'reason'             => (string) $plan['name'] . ' · ' . $reg['business_name'],
             'external_reference' => "sub:{$regId}",
             'payer_email'        => $payerEmail,
-            'auto_recurring'     => [
-                'frequency'          => (int) $plan['frequency'],
-                'frequency_type'     => (string) $plan['frequency_type'],
-                'transaction_amount' => (float) $plan['transaction_amount'],
-                'currency_id'        => (string) $plan['currency_id'],
-            ],
+            'auto_recurring'     => $autoRecurring,
             'back_url'           => $backUrl,
             'status'             => 'pending',
         ];
@@ -816,14 +827,29 @@ final class OnboardingService
             throw new AppException('La moneda del pago no coincide con la configurada.', 422, 'CURRENCY_MISMATCH');
         }
 
-        // Calcula vigencia exacta (+1 mes, +3 meses o +12 meses).
-        // Si el estudio ya existía (ej. en cortesía/prueba de 15 días) y aún tiene días vigentes,
-        // el tiempo pagado comienza a correr a partir de la fecha en que termina su cortesía/vigencia actual.
+        // Calcula vigencia exacta (+1 mes, +3 meses o +12 meses):
+        // - Estudio NUEVO con días de prueba (trial_days > 0):
+        //     * Cargo automático ($0 hoy con start_date a +trial_days): vigencia inicial = +trial_days
+        //       (cuando MP cobra el primer mes real al vencer la prueba, el webhook suma el periodo completo).
+        //     * Pago único (tarjeta o SPEI): paga hoy su periodo y se regalan +trial_days extra (ej. 1 mes + 15 días).
+        // - Renovación de estudio existente: meses normales (sin repetir días de prueba); si aún tiene días vigentes,
+        //   se suman a partir de su fecha de corte actual.
         $existingTenant = $this->tenants->findBySlug((string) $reg['slug']);
         $baseExpiry = ($existingTenant !== null && !empty($existingTenant['subscription_expires_at']))
             ? (string) $existingTenant['subscription_expires_at']
             : null;
-        $expiresAt = $this->computeExpirationDate($plan, $baseExpiry);
+        $trialDays = $existingTenant === null ? max(0, (int) ($plan['trial_days'] ?? 0)) : 0;
+        $isDeferredAutoTrial = $existingTenant === null
+            && $trialDays > 0
+            && $mpPreapprovalId !== null
+            && $mpPreapprovalId !== ''
+            && ($mpPaymentId === null || $mpPaymentId === '');
+
+        if ($isDeferredAutoTrial) {
+            $expiresAt = (new DateTimeImmutable("+{$trialDays} days"))->format('Y-m-d H:i:s');
+        } else {
+            $expiresAt = $this->computeExpirationDate($plan, $baseExpiry, $trialDays);
+        }
 
         // Si ya estaba pagado pero el negocio fue suspendido anteriormente, reactivarlo en MiStudio y en ID
         if ($reg['status'] === 'paid' && $reg['tenant_id'] !== null) {
@@ -963,14 +989,23 @@ final class OnboardingService
 
         $sub = \App\Support\TenantSubscription::evaluate($tenant);
         if ($sub['reason'] === 'suspended') {
-            throw new ConflictException(
-                'Tu cuenta fue suspendida por administración. Escribe a contacto@mistudio.style para aclararlo.',
-                'ACCOUNT_SUSPENDED',
-            );
+            $wasExpired = false;
+            if (!empty($tenant['subscription_expires_at'])) {
+                try {
+                    $wasExpired = new DateTimeImmutable((string) $tenant['subscription_expires_at']) < new DateTimeImmutable('now');
+                } catch (\Throwable) {
+                }
+            }
+            if (!$wasExpired) {
+                throw new ConflictException(
+                    'Tu cuenta fue suspendida por administración. Escribe a contacto@mistudio.style para aclararlo.',
+                    'ACCOUNT_SUSPENDED',
+                );
+            }
         }
         $isCourtesy = ((string) ($tenant['subscription_status'] ?? '') === 'courtesy') || !empty($tenant['is_courtesy']);
         $latestPreapprovalId = $this->tenants->findLatestPreapprovalId((int) $tenant['id']);
-        $hasActiveAutoRenew = $latestPreapprovalId !== null && $latestPreapprovalId !== '' && !$isCourtesy;
+        $hasActiveAutoRenew = $latestPreapprovalId !== null && $latestPreapprovalId !== '' && !$isCourtesy && empty($sub['in_grace_period']);
         if ($sub['allowed'] && $hasActiveAutoRenew) {
             throw new ConflictException(
                 'Tu membresía ya está activa con cobro automático. Puedes iniciar sesión directamente en tu Panel Administrativo.',
@@ -1417,9 +1452,10 @@ final class OnboardingService
 
     /**
      * @param array<string, mixed> $plan
-     * @param string|null          $baseDate Fecha de corte actual (ej. fin de cortesía); si es futura, la suscripción corre desde ahí.
+     * @param string|null          $baseDate      Fecha de corte actual (ej. fin de cortesía); si es futura, la suscripción corre desde ahí.
+     * @param int                  $bonusTrialDays Días de prueba extra (solo en primera suscripción Pago único / SPEI).
      */
-    private function computeExpirationDate(array $plan, ?string $baseDate = null): string
+    private function computeExpirationDate(array $plan, ?string $baseDate = null, int $bonusTrialDays = 0): string
     {
         $freq = max(1, (int) ($plan['frequency'] ?? 1));
         $unit = ((string) ($plan['frequency_type'] ?? 'months')) === 'days' ? 'days' : 'months';
@@ -1435,7 +1471,12 @@ final class OnboardingService
             }
         }
 
-        return $start->modify("+{$freq} {$unit}")->format('Y-m-d H:i:s');
+        $end = $start->modify("+{$freq} {$unit}");
+        if ($bonusTrialDays > 0) {
+            $end = $end->modify("+{$bonusTrialDays} days");
+        }
+
+        return $end->format('Y-m-d H:i:s');
     }
 
     /** @return array<string, mixed> */
