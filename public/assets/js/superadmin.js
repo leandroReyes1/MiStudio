@@ -400,6 +400,16 @@ function superAdminApp() {
             return map[st] || 'bg-zinc-800 text-zinc-300 border-zinc-700';
         },
 
+        billingBadgeClass(type) {
+            const map = {
+                automatic: 'bg-sky-500/15 text-sky-300 border-sky-500/30',
+                one_time: 'bg-amber-500/15 text-amber-200 border-amber-500/30',
+                courtesy: 'bg-[#C5A880]/10 text-[#E8D5B7] border-[#C5A880]/25',
+                manual: 'bg-zinc-800 text-zinc-300 border-zinc-700',
+            };
+            return map[type] || 'bg-zinc-800 text-zinc-300 border-zinc-700';
+        },
+
         whatsappUrl(phone, name) {
             const digits = String(phone || '').replace(/\D+/g, '');
             if (!digits) return '#';

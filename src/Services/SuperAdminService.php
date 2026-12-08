@@ -404,9 +404,10 @@ final class SuperAdminService
         if ($effectiveExpires !== null) {
             try {
                 $expDt = new DateTimeImmutable($effectiveExpires);
-                $diffSeconds = $expDt->getTimestamp() - $now->getTimestamp();
-                $daysRemaining = (int) ceil($diffSeconds / 86400);
-                $isExpired = $diffSeconds < 0;
+                $todayMid = new DateTimeImmutable($now->format('Y-m-d') . ' 00:00:00');
+                $expMid = new DateTimeImmutable($expDt->format('Y-m-d') . ' 00:00:00');
+                $daysRemaining = (int) $todayMid->diff($expMid)->format('%r%a');
+                $isExpired = $expDt->getTimestamp() < $now->getTimestamp() || $daysRemaining < 0;
                 $isExpiringSoon = !$isExpired && $daysRemaining <= 7;
             } catch (\Throwable) {
                 $daysRemaining = null;
@@ -423,6 +424,31 @@ final class SuperAdminService
             default                           => 'Sin plan',
         };
 
+        $status = (string) ($row['subscription_status'] ?? 'active');
+        $lastMethod = strtolower(trim((string) ($row['last_payment_method'] ?? '')));
+        $hasPreapproval = !empty($row['mp_preapproval_id']);
+        $isOneTimeMethod = in_array($lastMethod, ['card_one_time', 'card_sandbox_payment', 'spei'], true);
+
+        if ($status === 'courtesy' || !empty($row['is_courtesy'])) {
+            $billingType = 'courtesy';
+            $autoRenews = false;
+            $billingLabel = 'Cortesía · No se renueva';
+        } elseif ($hasPreapproval && !$isOneTimeMethod) {
+            $billingType = 'automatic';
+            $autoRenews = true;
+            $billingLabel = 'Automático · Se renueva solo';
+        } elseif ($isOneTimeMethod || (float) ($row['total_paid'] ?? 0) > 0) {
+            $billingType = 'one_time';
+            $autoRenews = false;
+            $billingLabel = $lastMethod === 'spei'
+                ? 'Pago único (SPEI) · No se renueva'
+                : 'Pago único · No se renueva';
+        } else {
+            $billingType = 'manual';
+            $autoRenews = false;
+            $billingLabel = 'Manual · No se renueva';
+        }
+
         return [
             'id'                      => (int) $row['id'],
             'name'                    => (string) ($row['name'] ?? ''),
@@ -431,7 +457,7 @@ final class SuperAdminService
             'owner_email'             => $row['owner_email'] ?? null,
             'owner_phone'             => $row['owner_phone'] ?? ($row['whatsapp_number'] ?? null),
             'external_owner_id'       => $row['external_owner_id'] ?? null,
-            'subscription_status'     => (string) ($row['subscription_status'] ?? 'active'),
+            'subscription_status'     => $status,
             'subscription_plan'       => $planSlug,
             'plan_label'              => $planLabel,
             'subscription_renews_at'  => $row['subscription_renews_at'] ?? null,
@@ -444,6 +470,9 @@ final class SuperAdminService
             'mp_connected_at'         => $row['mp_connected_at'] ?? null,
             'mp_preapproval_id'       => $row['mp_preapproval_id'] ?? null,
             'last_payment_method'     => $row['last_payment_method'] ?? null,
+            'billing_type'            => $billingType,
+            'auto_renews'             => $autoRenews,
+            'billing_label'           => $billingLabel,
             'total_paid'              => round((float) ($row['total_paid'] ?? 0), 2),
             'payments_count'          => (int) ($row['payments_count'] ?? 0),
             'appointments_count'      => (int) ($row['appointments_count'] ?? 0),

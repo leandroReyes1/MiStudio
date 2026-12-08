@@ -251,6 +251,9 @@ $assetVer = (string) ($appConfig['appVersion'] ?? '1');
                                     <span class="rounded-lg px-2 py-0.5 text-[11px] font-medium"
                                           :class="sub.is_expired ? 'bg-rose-500/15 text-rose-300' : (sub.is_expiring_soon ? 'bg-amber-500/15 text-amber-300' : 'bg-white/5 text-zinc-300')"
                                           x-text="daysLabel(sub)"></span>
+                                    <span x-show="sub.billing_label" class="rounded-lg border px-2 py-0.5 text-[11px] font-medium"
+                                          :class="billingBadgeClass(sub.billing_type)"
+                                          x-text="sub.billing_label"></span>
                                     <span x-show="sub.mp_connected" class="rounded-lg bg-sky-500/15 text-sky-300 px-2 py-0.5 text-[11px]">MP conectado</span>
                                 </div>
                                 <p class="text-[11px] text-zinc-500">
@@ -324,7 +327,11 @@ $assetVer = (string) ($appConfig['appVersion'] ?? '1');
                                             <span class="inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold"
                                                   :class="statusBadgeClass(sub.subscription_status)"
                                                   x-text="statusLabel(sub.subscription_status)"></span>
-                                            <div x-show="sub.mp_preapproval_id" class="mt-1 text-[10px] text-zinc-500">Recurrente MP</div>
+                                            <div x-show="sub.billing_label" class="mt-1.5">
+                                                <span class="inline-flex rounded-md border px-2 py-0.5 text-[10px] font-medium"
+                                                      :class="billingBadgeClass(sub.billing_type)"
+                                                      x-text="sub.billing_label"></span>
+                                            </div>
                                         </td>
                                         <td class="px-4 py-4 align-top">
                                             <div class="font-semibold text-white" x-text="formatMoney(sub.total_paid)"></div>
