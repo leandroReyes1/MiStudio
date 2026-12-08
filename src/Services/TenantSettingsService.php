@@ -136,16 +136,27 @@ final class TenantSettingsService
         $daysLeft = null;
         $expiresDateLabel = null;
         $trialExpiringSoon = false;
+        $renewalExpiringSoon = false;
+        $isExpired = false;
+
+        $latestPreapproval = $this->tenants->findLatestPreapprovalId((int) $tenant['id']);
+        $autoRenews = !$isCourtesy && $latestPreapproval !== null && $latestPreapproval !== '';
 
         if ($expiresRaw !== '') {
             try {
                 $exp = new DateTimeImmutable($expiresRaw);
                 $now = new DateTimeImmutable('now');
-                $diffSec = $exp->getTimestamp() - $now->getTimestamp();
-                $daysLeft = max(0, (int) ceil($diffSec / 86400));
+                $todayMid = new DateTimeImmutable($now->format('Y-m-d') . ' 00:00:00');
+                $expMid = new DateTimeImmutable($exp->format('Y-m-d') . ' 00:00:00');
+                $rawDays = (int) $todayMid->diff($expMid)->format('%r%a');
+                $isExpired = $exp->getTimestamp() < $now->getTimestamp() || $rawDays < 0;
+                $daysLeft = max(0, $rawDays);
                 $expiresDateLabel = $exp->format('d/m/Y');
-                if ($isCourtesy && $diffSec >= 0 && $daysLeft <= 3) {
+                if ($isCourtesy && !$isExpired && $daysLeft <= 3) {
                     $trialExpiringSoon = true;
+                }
+                if (!$isCourtesy && !$autoRenews && $status === 'active' && $rawDays <= 5) {
+                    $renewalExpiringSoon = true;
                 }
             } catch (\Throwable) {
             }
@@ -176,14 +187,17 @@ final class TenantSettingsService
         }
 
         return [
-            'status'              => $status,
-            'is_courtesy'         => $isCourtesy,
-            'plan'                => (string) ($tenant['subscription_plan'] ?? ''),
-            'expires_at'          => $expiresRaw !== '' ? $expiresRaw : null,
-            'expires_date_label'  => $expiresDateLabel,
-            'days_left'           => $daysLeft,
-            'trial_expiring_soon' => $trialExpiringSoon,
-            'renew_url'           => $renewUrl,
+            'status'                => $status,
+            'is_courtesy'           => $isCourtesy,
+            'auto_renews'           => $autoRenews,
+            'plan'                  => (string) ($tenant['subscription_plan'] ?? ''),
+            'expires_at'            => $expiresRaw !== '' ? $expiresRaw : null,
+            'expires_date_label'    => $expiresDateLabel,
+            'days_left'             => $daysLeft,
+            'is_expired'            => $isExpired,
+            'trial_expiring_soon'   => $trialExpiringSoon,
+            'renewal_expiring_soon' => $renewalExpiringSoon,
+            'renew_url'             => $renewUrl,
         ];
     }
 

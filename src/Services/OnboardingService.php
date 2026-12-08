@@ -580,6 +580,143 @@ final class OnboardingService
     }
 
     /**
+     * Paso 2A-bis: Crea una suscripción recurrente oficial en Mercado Pago sin card_token_id
+     * para redirigir al checkout de Mercado Pago (init_point), donde MP valida 3DS, saldo en cuenta
+     * y tarjetas guardadas con mayor tasa de aprobación en México.
+     *
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     */
+    public function createRecurringCheckout(int $regId, array $input = []): array
+    {
+        $reg = $this->requirePayableRegistration($regId);
+        if (is_string($input['plan_slug'] ?? null) && trim((string) $input['plan_slug']) !== '') {
+            $this->selectPlan($regId, ['plan_slug' => $input['plan_slug']]);
+            $reg = $this->requirePayableRegistration($regId);
+        }
+
+        $plan = $this->resolvePlanForRegistration($reg);
+        $payerEmail = $this->safePayerEmail((string) ($reg['owner_email'] ?? ''), $regId);
+
+        $rootBase = rtrim($this->appUrl !== '' ? $this->appUrl : 'https://mistudio.style', '/');
+        if (!str_starts_with($rootBase, 'https://')) {
+            $rootBase = 'https://mistudio.style';
+        }
+        $backUrl = $rootBase . '/?reg_id=' . $regId . '&preapproval_return=1';
+
+        $payload = [
+            'reason'             => (string) $plan['name'] . ' · ' . $reg['business_name'],
+            'external_reference' => "sub:{$regId}",
+            'payer_email'        => $payerEmail,
+            'auto_recurring'     => [
+                'frequency'          => (int) $plan['frequency'],
+                'frequency_type'     => (string) $plan['frequency_type'],
+                'transaction_amount' => (float) $plan['transaction_amount'],
+                'currency_id'        => (string) $plan['currency_id'],
+            ],
+            'back_url'           => $backUrl,
+            'status'             => 'pending',
+        ];
+
+        $mpRes = $this->mp->createPreapproval(
+            $payload,
+            "onb-mpchk-{$regId}-{$plan['slug']}-" . date('YmdHi'),
+        );
+
+        $mpId = (string) ($mpRes['id'] ?? '');
+        $initPoint = (string) ($mpRes['init_point'] ?? $mpRes['sandbox_init_point'] ?? '');
+        if ($mpId === '' || $initPoint === '') {
+            throw new AppException(
+                'Mercado Pago no devolvió el enlace de cargo automático. Intenta de nuevo o usa Pago único con tarjeta.',
+                502,
+                'MP_PREAPPROVAL_INIT_MISSING',
+            );
+        }
+
+        $this->payments->record([
+            'tenant_id'         => $reg['tenant_id'],
+            'kind'              => 'subscription',
+            'reference_id'      => $regId,
+            'mp_preapproval_id' => $mpId,
+            'payment_method'    => 'mp_recurring_checkout',
+            'amount'            => (float) $plan['transaction_amount'],
+            'currency'          => (string) $plan['currency_id'],
+            'status'            => strtolower((string) ($mpRes['status'] ?? 'pending')),
+            'raw_payload'       => (string) json_encode($mpRes, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+        ]);
+
+        $this->registrations->setPaymentPending($regId, [
+            'payment_method'    => 'mp_recurring_checkout',
+            'mp_preapproval_id' => $mpId,
+        ]);
+
+        return [
+            'registration_id'   => $regId,
+            'mp_preapproval_id' => $mpId,
+            'init_point'        => $initPoint,
+            'plan_slug'         => (string) $plan['slug'],
+            'amount'            => (float) $plan['transaction_amount'],
+            'currency_id'       => (string) $plan['currency_id'],
+        ];
+    }
+
+    /**
+     * Verifica el estado del preapproval al regresar desde el checkout oficial de Mercado Pago
+     * y activa el estudio de inmediato si ya fue autorizado (sin esperar al webhook).
+     *
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     */
+    public function syncRecurringCheckout(int $regId, array $input = []): array
+    {
+        $reg = $this->registrations->find($regId) ?? throw new NotFoundException('Registro no encontrado.');
+        if ($reg['status'] === 'paid') {
+            return $this->status($regId);
+        }
+
+        $preapprovalId = trim((string) ($input['preapproval_id'] ?? $reg['mp_preapproval_id'] ?? ''));
+        if ($preapprovalId === '') {
+            return $this->status($regId);
+        }
+
+        $mpRes = $this->mp->getPreapproval($preapprovalId);
+        $extRef = (string) ($mpRes['external_reference'] ?? '');
+        if ($extRef !== '' && $extRef !== "sub:{$regId}") {
+            throw new AppException('La suscripción consultada no corresponde a este registro.', 409, 'PREAPPROVAL_MISMATCH');
+        }
+
+        $mpStatus = strtolower((string) ($mpRes['status'] ?? 'pending'));
+        $plan = $this->resolvePlanForRegistration($reg);
+        $amount = isset($mpRes['auto_recurring']['transaction_amount'])
+            ? (float) $mpRes['auto_recurring']['transaction_amount']
+            : (float) $plan['transaction_amount'];
+        $currency = isset($mpRes['auto_recurring']['currency_id'])
+            ? (string) $mpRes['auto_recurring']['currency_id']
+            : (string) $plan['currency_id'];
+
+        $this->payments->record([
+            'tenant_id'         => $reg['tenant_id'],
+            'kind'              => 'subscription',
+            'reference_id'      => $regId,
+            'mp_preapproval_id' => $preapprovalId,
+            'payment_method'    => 'mp_recurring_checkout',
+            'amount'            => $amount,
+            'currency'          => $currency,
+            'status'            => $mpStatus,
+            'raw_payload'       => (string) json_encode($mpRes, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+        ]);
+
+        if ($mpStatus === 'authorized') {
+            return $this->activateRegistration($regId, null, $preapprovalId, $amount, $currency);
+        }
+
+        $st = $this->status($regId);
+        $st['preapproval_status'] = $mpStatus;
+
+        return $st;
+    }
+
+    /**
      * Paso 2B: Pago de suscripción mediante Transferencia SPEI / CLABE (Mercado Pago /v1/payments).
      *
      * @param array<string, mixed> $input
@@ -762,6 +899,7 @@ final class OnboardingService
                 $this->tenants->updateSubscriptionStatus($tid, 'active', $expiresAt, $expiresAt, (string) $plan['slug']);
                 $this->tenants->updateIsCourtesy($tid, false);
                 $this->tenants->clearTrialReminder($tid);
+                $this->tenants->clearRenewalReminders($tid);
                 if ($authUserId !== null && $authUserId !== '') {
                     $this->tenants->setExternalOwnerId($tid, $authUserId);
                 }
@@ -831,9 +969,11 @@ final class OnboardingService
             );
         }
         $isCourtesy = ((string) ($tenant['subscription_status'] ?? '') === 'courtesy') || !empty($tenant['is_courtesy']);
-        if ($sub['allowed'] && !$isCourtesy) {
+        $latestPreapprovalId = $this->tenants->findLatestPreapprovalId((int) $tenant['id']);
+        $hasActiveAutoRenew = $latestPreapprovalId !== null && $latestPreapprovalId !== '' && !$isCourtesy;
+        if ($sub['allowed'] && $hasActiveAutoRenew) {
             throw new ConflictException(
-                'Tu membresía ya está activa. Puedes iniciar sesión directamente en tu Panel Administrativo.',
+                'Tu membresía ya está activa con cobro automático. Puedes iniciar sesión directamente en tu Panel Administrativo.',
                 'ALREADY_ACTIVE',
             );
         }

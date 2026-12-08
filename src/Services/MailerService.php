@@ -212,6 +212,63 @@ HTML;
         $this->deliver($toEmail, $subject, $html);
     }
 
+    /**
+     * Aviso escalonado para suscriptores en modalidad Pago único (5 días antes, 1 día antes o día de vencimiento).
+     */
+    public function sendRenewalReminder(
+        string $toEmail,
+        string $ownerName,
+        string $businessName,
+        int $daysLeft,
+        string $expiresDateLabel,
+        string $renewUrl,
+    ): void {
+        if ($daysLeft <= 0) {
+            $subject = "Tu membresía de {$businessName} venció hoy — Renueva en 1 clic";
+            $headline = 'Tu periodo de MiStudio Plus venció hoy';
+            $lead = "El periodo pagado de <strong>{$businessName}</strong> venció el <strong>{$expiresDateLabel}</strong>. Tus datos, citas y configuraciones siguen intactos: renueva en menos de 1 minuto para continuar sin interrupciones.";
+            $badge = 'Membresía vencida';
+        } elseif ($daysLeft === 1) {
+            $subject = "Mañana vence tu membresía de {$businessName} — MiStudio";
+            $headline = 'Mañana vence tu periodo de MiStudio Plus';
+            $lead = "Tu estudio <strong>{$businessName}</strong> está en modalidad de <strong>Pago único</strong> y vence mañana <strong>{$expiresDateLabel}</strong>. Renueva hoy mismo para evitar pausas en tus citas y tienda en línea.";
+            $badge = 'Último día de vigencia';
+        } else {
+            $subject = "Tu membresía de {$businessName} vence en {$daysLeft} días — MiStudio";
+            $headline = "Tu periodo de MiStudio Plus vence en {$daysLeft} días";
+            $lead = "Tu estudio <strong>{$businessName}</strong> está en modalidad de <strong>Pago único</strong> y vence el <strong>{$expiresDateLabel}</strong>. Si renuevas antes de esa fecha, tus días nuevos se suman a partir del {$expiresDateLabel} sin perder ni un día.";
+            $badge = 'Recordatorio de renovación';
+        }
+
+        $safeOwner = htmlspecialchars($ownerName, ENT_QUOTES, 'UTF-8');
+        $safeRenew = htmlspecialchars($renewUrl, ENT_QUOTES, 'UTF-8');
+
+        $html = <<<HTML
+<!doctype html><html lang="es"><body style="margin:0;padding:24px;background:#FAF8F5;font-family:'Plus Jakarta Sans',Arial,sans-serif;color:#1E1E1E;">
+  <div style="max-width:560px;margin:0 auto;background:#FFFFFF;border-radius:24px;overflow:hidden;border:1px solid #E5DFD5;">
+    <div style="background:#1E1E1E;padding:28px;color:#FAF8F5;">
+      <span style="font-size:24px;font-weight:400;">Mi</span><span style="font-size:24px;font-weight:700;color:#C5A880;">Studio</span>
+      <p style="margin:6px 0 0;font-size:12px;color:#C5A880;letter-spacing:1px;text-transform:uppercase;">{$badge}</p>
+    </div>
+    <div style="padding:30px;">
+      <h1 style="margin:0 0 12px;font-size:21px;">{$headline}</h1>
+      <p style="margin:0 0 14px;font-size:14px;line-height:1.65;color:#4B5563;">Hola <strong>{$safeOwner}</strong>,</p>
+      <p style="margin:0 0 16px;font-size:14px;line-height:1.65;color:#4B5563;">{$lead}</p>
+      <p style="margin:0 0 20px;font-size:13px;line-height:1.6;color:#6B7280;">
+        Al renovar puedes volver a pagar con <strong>Tarjeta (Pago único)</strong>, <strong>SPEI</strong> o activar <strong>Cargo automático en Mercado Pago</strong> para olvidarte de renovar manualmente.
+      </p>
+      <div style="margin:24px 0;text-align:center;">
+        <a href="{$safeRenew}" style="display:inline-block;background:#C5A880;color:#1E1E1E;text-decoration:none;font-weight:800;font-size:15px;padding:14px 28px;border-radius:14px;">Renovar mi membresía en 1 clic →</a>
+      </div>
+      <p style="margin:22px 0 0;font-size:11px;color:#9CA3AF;">Operado tecnológicamente por Desarrollo Tecnológico de Antequera S.A.S. de C.V. (Nagual Tech Studio).</p>
+    </div>
+  </div>
+</body></html>
+HTML;
+
+        $this->deliver($toEmail, $subject, $html);
+    }
+
     private function deliver(string $to, string $subject, string $html): void
     {
         $to = $this->sanitizeHeader($to);

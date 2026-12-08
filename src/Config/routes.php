@@ -94,6 +94,8 @@ return static function (App $app): void {
         $group->post('/{id:[0-9]+}/resend-otp', [OnboardingController::class, 'resendOtp']);
         $group->patch('/{id:[0-9]+}/plan', [OnboardingController::class, 'selectPlan']);
         $group->post('/{id:[0-9]+}/pay/subscription', [OnboardingController::class, 'paySubscription']);
+        $group->post('/{id:[0-9]+}/pay/preapproval-checkout', [OnboardingController::class, 'createPreapprovalCheckout']);
+        $group->post('/{id:[0-9]+}/pay/preapproval-sync', [OnboardingController::class, 'syncPreapprovalCheckout']);
         $group->post('/{id:[0-9]+}/pay/spei', [OnboardingController::class, 'paySpei']);
         $group->get('/{id:[0-9]+}/status', [OnboardingController::class, 'status']);
     });

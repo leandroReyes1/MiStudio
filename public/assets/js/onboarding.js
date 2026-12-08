@@ -56,9 +56,12 @@ function onboarding() {
         otpCode: '',
         devOtpCode: null,
 
-        payTab: 'card',
-        cardBillingMode: 'recurring', // 'recurring' | 'one_time'
+        payTab: 'card', // 'card' (pago único) | 'auto' (cargo automático MP) | 'spei'
+        cardBillingMode: 'one_time',
         recurringFallbackOpen: false,
+        autoCheckoutBusy: false,
+        autoCheckoutChecking: false,
+        autoCheckoutUrl: '',
         brickController: null,
         brickError: null,
         speiData: null,
@@ -70,6 +73,10 @@ function onboarding() {
 
         async init() {
             const params = new URLSearchParams(window.location.search);
+            const returnRegId = Number(params.get('reg_id') || 0);
+            const isPreapprovalReturn = params.get('preapproval_return') === '1' && returnRegId > 0;
+            const returnPreapprovalId = (params.get('preapproval_id') || '').trim();
+
             if (params.get('renew') === '1' || window.location.hash === '#renovar') {
                 this.joinOpen = true;
                 this.regMode = 'renew';
@@ -77,7 +84,7 @@ function onboarding() {
                 if (params.get('email')) {
                     this.renewForm.email = params.get('email').trim();
                 }
-            } else if (params.get('unirse') === '1' || window.location.hash === '#unirse') {
+            } else if (isPreapprovalReturn || params.get('unirse') === '1' || window.location.hash === '#unirse') {
                 this.joinOpen = true;
             }
             try {
@@ -88,6 +95,40 @@ function onboarding() {
                 }
             } catch (error) {
                 this.notify(error.message);
+            }
+
+            if (isPreapprovalReturn) {
+                await this.handlePreapprovalReturn(returnRegId, returnPreapprovalId);
+            }
+        },
+
+        async handlePreapprovalReturn(regId, preapprovalId) {
+            this.joinOpen = true;
+            this.step = 2;
+            this.payTab = 'auto';
+            this.autoCheckoutChecking = true;
+            this.errors = {};
+            try {
+                const { data } = await Api.post(`/api/onboarding/${regId}/pay/preapproval-sync`, {
+                    preapproval_id: preapprovalId || undefined,
+                });
+                this.registration = data;
+                if (data?.plan_slug) this.selectedPlanSlug = data.plan_slug;
+                if (data?.status === 'paid') {
+                    this.showActivation(data);
+                    return;
+                }
+                const st = (data?.preapproval_status || '').toLowerCase();
+                if (st === 'cancelled' || st === 'paused') {
+                    this.errors = { general: 'El cargo automático no se completó en Mercado Pago. Puedes intentarlo de nuevo o pagar con Tarjeta (Pago único) / SPEI.' };
+                } else {
+                    this.notify('Verificando la autorización de Mercado Pago…');
+                    this.startStatusPolling();
+                }
+            } catch (error) {
+                this.errors = { general: error.message || 'No se pudo verificar tu suscripción automática. Intenta de nuevo.' };
+            } finally {
+                this.autoCheckoutChecking = false;
             }
         },
 
@@ -308,19 +349,23 @@ function onboarding() {
             }
         },
 
-        setCardBillingMode(mode) {
-            const next = mode === 'one_time' ? 'one_time' : 'recurring';
-            if (this.cardBillingMode === next) return;
-            this.cardBillingMode = next;
-            this.recurringFallbackOpen = false;
+        async startAutoCheckout() {
+            if (!this.registration?.registration_id || this.autoCheckoutBusy) return;
+            this.autoCheckoutBusy = true;
             this.errors = {};
-        },
-
-        switchToOneTimeCard() {
-            this.cardBillingMode = 'one_time';
-            this.recurringFallbackOpen = false;
-            this.errors = {};
-            this.mountCardBrick();
+            try {
+                const { data } = await Api.post(`/api/onboarding/${this.registration.registration_id}/pay/preapproval-checkout`, {
+                    plan_slug: this.selectedPlanSlug,
+                });
+                if (!data?.init_point) {
+                    throw new Error('No se recibió el enlace de pago automático de Mercado Pago.');
+                }
+                this.autoCheckoutUrl = data.init_point;
+                window.location.href = data.init_point;
+            } catch (error) {
+                this.errors = { general: error.message || 'No se pudo iniciar el cargo automático en Mercado Pago.' };
+                this.autoCheckoutBusy = false;
+            }
         },
 
         async mountCardBrick(attempt = 0) {

@@ -61,6 +61,20 @@ final class OnboardingController extends Controller
         return $this->json($response, $this->onboarding->payWithCardSubscription($this->routeId($args), $this->input($request)));
     }
 
+    /** POST /api/onboarding/{id}/pay/preapproval-checkout
+     *  @param array<string, string> $args */
+    public function createPreapprovalCheckout(Request $request, Response $response, array $args): Response
+    {
+        return $this->json($response, $this->onboarding->createRecurringCheckout($this->routeId($args), $this->input($request)));
+    }
+
+    /** POST /api/onboarding/{id}/pay/preapproval-sync
+     *  @param array<string, string> $args */
+    public function syncPreapprovalCheckout(Request $request, Response $response, array $args): Response
+    {
+        return $this->json($response, $this->onboarding->syncRecurringCheckout($this->routeId($args), $this->input($request)));
+    }
+
     /** POST /api/onboarding/{id}/pay/spei
      *  @param array<string, string> $args */
     public function paySpei(Request $request, Response $response, array $args): Response

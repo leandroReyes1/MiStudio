@@ -308,6 +308,72 @@ final class TenantRepository extends Repository
         );
     }
 
+    public function clearRenewalReminders(int $tenantId): void
+    {
+        try {
+            $this->run(
+                'UPDATE tenants
+                 SET renewal_notice_5d_sent_at = NULL,
+                     renewal_notice_1d_sent_at = NULL,
+                     renewal_notice_0d_sent_at = NULL
+                 WHERE id = :tenant_id',
+                ['tenant_id' => $tenantId],
+            );
+        } catch (\Throwable) {
+            // Si aún no se ejecuta la migración 2026_12_renewal_reminders.sql, no interrumpir la activación.
+        }
+    }
+
+    /**
+     * Marca como enviado uno de los avisos escalonados de renovación ('5d' | '1d' | '0d').
+     */
+    public function markRenewalReminderSent(int $tenantId, string $stage): void
+    {
+        $col = match ($stage) {
+            '5d' => 'renewal_notice_5d_sent_at',
+            '1d' => 'renewal_notice_1d_sent_at',
+            '0d' => 'renewal_notice_0d_sent_at',
+            default => null,
+        };
+        if ($col === null) {
+            return;
+        }
+        $this->run("UPDATE tenants SET {$col} = NOW() WHERE id = :tenant_id", ['tenant_id' => $tenantId]);
+    }
+
+    /**
+     * Estudios pagados en modalidad Pago único (sin suscripción automática MP activa)
+     * cuyo vencimiento está dentro de los próximos 5 días o venció hace hasta 2 días.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function listOneTimeExpiringTenants(): array
+    {
+        return $this->fetchAll(
+            "SELECT t.id, t.name, t.slug, t.owner_name, t.owner_email,
+                    t.subscription_status, t.subscription_plan, t.subscription_expires_at,
+                    t.renewal_notice_5d_sent_at, t.renewal_notice_1d_sent_at, t.renewal_notice_0d_sent_at
+             FROM tenants t
+             WHERE t.is_active = 1
+               AND t.subscription_status = 'active'
+               AND t.is_courtesy = 0
+               AND t.subscription_expires_at IS NOT NULL
+               AND t.subscription_expires_at >= DATE_SUB(NOW(), INTERVAL 2 DAY)
+               AND t.subscription_expires_at <= DATE_ADD(NOW(), INTERVAL 5 DAY)
+               AND t.owner_email IS NOT NULL
+               AND t.owner_email <> ''
+               AND NOT EXISTS (
+                   SELECT 1
+                   FROM onboarding_registrations o
+                   WHERE o.tenant_id = t.id
+                     AND o.mp_preapproval_id IS NOT NULL
+                     AND o.mp_preapproval_id <> ''
+                     AND (o.payment_method IS NULL OR o.payment_method NOT IN ('card_one_time', 'card_sandbox_payment', 'spei'))
+               )
+             ORDER BY t.subscription_expires_at ASC",
+        );
+    }
+
     /**
      * Estudios en cortesía/prueba cuyo vencimiento está dentro de los próximos N días y aún no reciben aviso por correo.
      *

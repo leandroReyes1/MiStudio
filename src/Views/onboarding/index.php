@@ -670,60 +670,63 @@
                 </div>
             </div>
 
-            <!-- Selector de método: Tarjeta recurrente vs Transferencia SPEI -->
-            <div class="mt-4 sm:mt-5 grid grid-cols-2 gap-1.5 sm:gap-2 rounded-2xl bg-slate-100 p-1 sm:p-1.5 text-[11px] sm:text-xs font-bold">
+            <!-- Selector de método: Tarjeta pago único | Cargo automático MP | SPEI -->
+            <div class="mt-4 sm:mt-5 grid grid-cols-3 gap-1 sm:gap-1.5 rounded-2xl bg-slate-100 p-1 sm:p-1.5 text-[10px] sm:text-xs font-bold">
                 <button type="button" @click="switchPayTab('card')"
-                        class="rounded-xl py-2.5 px-2 sm:px-3 transition leading-tight"
+                        class="rounded-xl py-2.5 px-1.5 sm:px-2.5 transition leading-tight"
                         :class="payTab === 'card' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'">
-                    Tarjeta (<span x-text="selectedPlan?.billing_label || 'Suscripción'"></span>)
+                    Tarjeta
+                    <span class="block text-[9px] font-medium text-slate-400">Pago único</span>
+                </button>
+                <button type="button" @click="switchPayTab('auto')"
+                        class="rounded-xl py-2.5 px-1.5 sm:px-2.5 transition leading-tight"
+                        :class="payTab === 'auto' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'">
+                    Automático
+                    <span class="block text-[9px] font-medium text-slate-400">Mercado Pago</span>
                 </button>
                 <button type="button" @click="switchPayTab('spei')"
-                        class="rounded-xl py-2.5 px-2 sm:px-3 transition leading-tight"
+                        class="rounded-xl py-2.5 px-1.5 sm:px-2.5 transition leading-tight"
                         :class="payTab === 'spei' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'">
-                    SPEI / CLABE
+                    SPEI
+                    <span class="block text-[9px] font-medium text-slate-400">Transferencia</span>
                 </button>
             </div>
 
             <p x-show="errors.general" class="mt-4 rounded-xl bg-rose-50 p-3 text-xs font-semibold text-rose-700" x-text="errors.general"></p>
 
-            <!-- Tab A: Tarjeta (Cargo automático o Pago único para tarjetas de débito) -->
+            <!-- Tab A: Tarjeta en pago único (acepta débito y crédito mexicanos sin bloqueos de domiciliación) -->
             <div x-show="payTab === 'card'" class="mt-4 sm:mt-5 overflow-x-hidden space-y-3">
-                <div class="grid grid-cols-2 gap-1.5 rounded-2xl border border-slate-200 bg-slate-50/80 p-1 text-[11px] font-bold">
-                    <button type="button" @click="setCardBillingMode('recurring')"
-                            class="rounded-xl px-2.5 py-2 text-center transition"
-                            :class="cardBillingMode === 'recurring' ? 'bg-white text-slate-900 shadow-xs ring-1 ring-brand/40' : 'text-slate-500 hover:text-slate-800'">
-                        Cargo automático
-                        <span class="block text-[9px] font-medium text-slate-400">Cancela cuando quieras</span>
-                    </button>
-                    <button type="button" @click="setCardBillingMode('one_time')"
-                            class="rounded-xl px-2.5 py-2 text-center transition"
-                            :class="cardBillingMode === 'one_time' ? 'bg-white text-slate-900 shadow-xs ring-1 ring-brand/40' : 'text-slate-500 hover:text-slate-800'">
-                        Pago único (Débito / Crédito)
-                        <span class="block text-[9px] font-medium text-slate-400">Acepta cualquier tarjeta</span>
-                    </button>
-                </div>
-
-                <!-- Recuperación inmediata cuando el banco bloquea /preapproval en débito (CC_VAL_433) -->
-                <div x-show="recurringFallbackOpen" x-transition
-                     class="rounded-2xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-950 space-y-2.5">
-                    <p class="font-extrabold">Tu banco bloqueó el cargo automático con esta tarjeta (común en débito).</p>
-                    <p class="text-amber-900/90 leading-relaxed">
-                        Puedes completar tu pago ahora mismo con esta misma tarjeta en modo <strong>Pago único por el periodo elegido</strong> (con activación inmediata y aviso antes de vencer).
-                    </p>
-                    <div class="flex flex-wrap gap-2">
-                        <button type="button" @click="switchToOneTimeCard()"
-                                class="rounded-xl bg-[#1E1E1E] px-3.5 py-2 text-xs font-extrabold text-[#FAF8F5] hover:bg-brand hover:text-brand-contrast transition">
-                            Pagar con esta tarjeta ahora →
-                        </button>
-                        <a x-show="selectedPlan?.init_point" :href="selectedPlan?.init_point" target="_blank" rel="noopener"
-                           class="rounded-xl border border-amber-400 bg-white px-3.5 py-2 text-xs font-bold text-amber-900 hover:bg-amber-100 transition">
-                            Cargo automático en Mercado Pago ↗
-                        </a>
-                    </div>
+                <div class="rounded-2xl border border-slate-200 bg-slate-50/80 px-3.5 py-2.5 text-[11px] text-slate-600 leading-relaxed">
+                    <strong class="text-slate-800">Pago único con débito o crédito:</strong> activa tu periodo al instante sin cargos sorpresa. Te avisaremos por correo y en tu panel antes de vencer para renovar en 1 clic.
                 </div>
 
                 <div id="mp-card-brick-container" class="min-h-[220px]"></div>
                 <p x-show="brickError" class="mt-3 rounded-xl bg-amber-50 p-3 text-xs text-amber-800" x-text="brickError"></p>
+            </div>
+
+            <!-- Tab B: Cargo automático oficial de Mercado Pago (init_point con 3DS / saldo MP / tarjetas guardadas) -->
+            <div x-show="payTab === 'auto'" class="mt-4 sm:mt-5 space-y-4">
+                <div x-show="autoCheckoutChecking" class="rounded-2xl border border-brand/35 bg-soft/45 p-5 text-center space-y-2">
+                    <p class="text-sm font-extrabold text-slate-900">Verificando autorización de Mercado Pago…</p>
+                    <p class="text-xs text-slate-600">En unos segundos activaremos tu estudio automáticamente.</p>
+                </div>
+
+                <div x-show="!autoCheckoutChecking" class="rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-5 text-center space-y-3">
+                    <span class="inline-flex items-center rounded-full bg-sky-100 px-3 py-1 text-[10px] font-extrabold uppercase tracking-wider text-sky-800">
+                        Renovación automática · Cancela cuando quieras
+                    </span>
+                    <p class="text-sm font-extrabold text-slate-900">
+                        Activa tu suscripción de <span x-text="selectedPlan?.billing_label || '1 Mes'"></span>
+                        (<span x-text="formatPlanAmount(selectedPlan?.transaction_amount || 0)"></span>)
+                    </p>
+                    <p class="text-xs text-slate-600 leading-relaxed max-w-md mx-auto">
+                        Te llevaremos a la pantalla oficial de <strong>Mercado Pago</strong>, donde podrás autorizar el cargo automático con tu <strong>saldo de Mercado Pago</strong>, tarjetas guardadas o tarjeta de crédito/débito. Al terminar regresarás automáticamente a tu panel activo.
+                    </p>
+                    <button type="button" @click="startAutoCheckout()" :disabled="autoCheckoutBusy"
+                            class="btn-primary mt-1 w-full sm:w-auto px-6 py-3">
+                        <span x-text="autoCheckoutBusy ? 'Abriendo Mercado Pago…' : 'Activar cargo automático en Mercado Pago ↗'"></span>
+                    </button>
+                </div>
             </div>
 
             <!-- Tab B: Transferencia bancaria SPEI / CLABE -->
