@@ -81,6 +81,49 @@ HTML;
         $this->deliver($toEmail, $subject, $html);
     }
 
+    public function sendMembershipCancelled(
+        string $toEmail,
+        string $ownerName,
+        string $businessName,
+        string $renewUrl = 'https://mistudio.style/?renew=1',
+    ): void {
+        $subject = "Tu membresía MiStudio de {$businessName} ha sido cancelada";
+        $safeOwner = htmlspecialchars($ownerName !== '' ? $ownerName : $businessName, ENT_QUOTES, 'UTF-8');
+        $safeBiz = htmlspecialchars($businessName, ENT_QUOTES, 'UTF-8');
+        $safeRenew = htmlspecialchars($renewUrl, ENT_QUOTES, 'UTF-8');
+
+        $html = <<<HTML
+<!doctype html><html lang="es"><body style="margin:0;padding:24px;background:#FAF8F5;font-family:'Plus Jakarta Sans',Arial,sans-serif;color:#1E1E1E;">
+  <div style="max-width:560px;margin:0 auto;background:#FFFFFF;border-radius:24px;overflow:hidden;border:1px solid #E5DFD5;">
+    <div style="background:#1E1E1E;padding:28px;color:#FAF8F5;">
+      <span style="font-size:24px;font-weight:400;">Mi</span><span style="font-size:24px;font-weight:700;color:#C5A880;">Studio</span>
+      <p style="margin:6px 0 0;font-size:12px;color:#C5A880;letter-spacing:1px;text-transform:uppercase;">Aviso de cancelación</p>
+    </div>
+    <div style="padding:30px;">
+      <h1 style="margin:0 0 12px;font-size:22px;">Hola, {$safeOwner}</h1>
+      <p style="margin:0 0 14px;font-size:14px;line-height:1.65;color:#4B5563;">
+        Te confirmamos que la membresía <strong>MiStudio Plus</strong> de tu estudio <strong>{$safeBiz}</strong> ha sido cancelada y no se realizarán más cobros automáticos.
+      </p>
+      <p style="margin:0 0 18px;font-size:14px;line-height:1.65;color:#4B5563;">
+        Tu Panel Administrativo y tu portal público quedaron deshabilitados, pero <strong>conservamos todos tus datos, servicios, clientes, historial y configuraciones</strong> tal como los dejaste.
+      </p>
+      <div style="background:#FAF8F5;border:1px solid #E5DFD5;border-radius:16px;padding:16px 18px;font-size:13px;line-height:1.6;color:#4B5563;">
+        Si en cualquier momento deseas volver, solo ingresa con tus mismas credenciales y realiza tu nuevo pago para reanudar tu estudio al instante.
+      </div>
+      <div style="margin:24px 0 12px;text-align:center;">
+        <a href="{$safeRenew}" style="display:inline-block;background:#C5A880;color:#1E1E1E;text-decoration:none;font-weight:800;font-size:15px;padding:14px 28px;border-radius:14px;">Reanudar mi membresía</a>
+      </div>
+      <p style="margin:18px 0 0;font-size:12px;color:#9CA3AF;text-align:center;">
+        ¿Tienes dudas? Escríbenos a <a href="mailto:contacto@mistudio.style" style="color:#8C6F47;text-decoration:none;font-weight:700;">contacto@mistudio.style</a>
+      </p>
+    </div>
+  </div>
+</body></html>
+HTML;
+
+        $this->deliver($toEmail, $subject, $html);
+    }
+
     public function sendWelcomeStudio(
         string $toEmail,
         string $ownerName,

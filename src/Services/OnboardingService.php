@@ -880,6 +880,7 @@ final class OnboardingService
     public function setTenantSubscriptionStatus(int $tenantId, string $status, ?string $renewsAt = null, ?string $planSlug = null): array
     {
         $tenant = $this->tenants->findById($tenantId) ?? throw new NotFoundException('Negocio no encontrado.');
+        $previousStatus = (string) ($tenant['subscription_status'] ?? '');
         $this->tenants->updateSubscriptionStatus($tenantId, $status, $renewsAt, $renewsAt, $planSlug);
 
         $isActive = in_array($status, ['active', 'courtesy'], true);
@@ -895,6 +896,21 @@ final class OnboardingService
                 );
             }
             $idSynced = true;
+        }
+
+        // Notificación por correo al dueño cuando su membresía pasa a estado cancelado
+        $ownerEmail = trim((string) ($tenant['owner_email'] ?? ''));
+        if ($status === 'cancelled' && $previousStatus !== 'cancelled' && $ownerEmail !== '' && filter_var($ownerEmail, FILTER_VALIDATE_EMAIL) !== false) {
+            try {
+                $this->mailer->sendMembershipCancelled(
+                    $ownerEmail,
+                    (string) ($tenant['owner_name'] ?: $tenant['name']),
+                    (string) $tenant['name'],
+                    'https://mistudio.style/?renew=1',
+                );
+            } catch (\Throwable $e) {
+                error_log('[OnboardingService] No se pudo enviar correo de cancelación: ' . $e->getMessage());
+            }
         }
 
         return [
