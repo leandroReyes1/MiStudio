@@ -12,8 +12,11 @@ use DateTimeImmutable;
  */
 final class TenantSubscription
 {
-    /** Días de gracia tras la fecha de corte antes de suspender automáticamente la cuenta (Automático y Pago único). */
+    /** Días de gracia tras la fecha de corte para suscripciones pagadas (Automático y Pago único). */
     public const GRACE_PERIOD_DAYS = 5;
+
+    /** Días de gracia tras vencer los días de prueba gratuita (ej. día 16 para pagar antes de suspender). */
+    public const TRIAL_GRACE_DAYS = 1;
 
     /**
      * @param array<string, mixed> $tenant
@@ -61,8 +64,9 @@ final class TenantSubscription
                 $expDt = new DateTimeImmutable($expiresAt);
                 $refNow = $now ?? new DateTimeImmutable('now');
                 if ($expDt < $refNow) {
-                    if (!$isCourtesy && $status === 'active') {
-                        $graceCutoff = $expDt->modify('+' . self::GRACE_PERIOD_DAYS . ' days');
+                    $graceDays = $isCourtesy ? self::TRIAL_GRACE_DAYS : ($status === 'active' ? self::GRACE_PERIOD_DAYS : 0);
+                    if ($graceDays > 0) {
+                        $graceCutoff = $expDt->modify("+{$graceDays} days");
                         if ($refNow <= $graceCutoff) {
                             $todayMid = new DateTimeImmutable($refNow->format('Y-m-d') . ' 00:00:00');
                             $cutMid = new DateTimeImmutable($graceCutoff->format('Y-m-d') . ' 00:00:00');

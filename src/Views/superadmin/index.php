@@ -421,7 +421,7 @@ $assetVer = (string) ($appConfig['appVersion'] ?? '1');
                             <p class="text-xs text-zinc-400 leading-relaxed max-w-2xl">
                                 Se aplica solo en la <strong>primera suscripción</strong> (las renovaciones posteriores son meses normales):
                                 en <strong>Cargo automático</strong> el cliente autoriza con $0 hoy y Mercado Pago cobra al terminar la prueba;
-                                en <strong>Pago único / SPEI</strong> paga hoy su periodo y se le suman los días gratis extra. Pon <strong>0</strong> para desactivar.
+                                en <strong>Pago único</strong> entra gratis por X días, recibe aviso antes de vencer y tiene el día siguiente (día X+1) para pagar antes de suspenderse automáticamente. Pon <strong>0</strong> para desactivar.
                             </p>
                         </div>
                         <div class="flex items-center gap-2 shrink-0">

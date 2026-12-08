@@ -154,8 +154,18 @@ final class TenantSettingsService
                 $isExpired = $exp->getTimestamp() < $now->getTimestamp() || $rawDays < 0;
                 $daysLeft = max(0, $rawDays);
                 $expiresDateLabel = $exp->format('d/m/Y');
-                if ($isCourtesy && !$isExpired && $daysLeft <= 3) {
-                    $trialExpiringSoon = true;
+                if ($isCourtesy) {
+                    if ($isExpired) {
+                        $trialCutoff = $exp->modify('+' . \App\Support\TenantSubscription::TRIAL_GRACE_DAYS . ' days');
+                        if ($now <= $trialCutoff) {
+                            $inGracePeriod = true;
+                            $cutMid = new DateTimeImmutable($trialCutoff->format('Y-m-d') . ' 00:00:00');
+                            $graceDaysLeft = max(0, (int) $todayMid->diff($cutMid)->format('%r%a'));
+                            $trialExpiringSoon = true;
+                        }
+                    } elseif ($daysLeft <= 3) {
+                        $trialExpiringSoon = true;
+                    }
                 }
                 if (!$isCourtesy && $status === 'active') {
                     if ($isExpired) {

@@ -704,23 +704,32 @@
 
             <p x-show="errors.general" class="mt-4 rounded-xl bg-rose-50 p-3 text-xs font-semibold text-rose-700" x-text="errors.general"></p>
 
-            <!-- Tab A: Tarjeta en pago único (acepta débito y crédito mexicanos sin bloqueos de domiciliación) -->
+            <!-- Tab A: Pago único (Prueba gratis X días para nuevos estudios | Tarjeta pago único en renovaciones) -->
             <div x-show="payTab === 'card'" class="mt-4 sm:mt-5 overflow-x-hidden space-y-3">
-                <div class="rounded-2xl border border-slate-200 bg-slate-50/80 px-3.5 py-2.5 text-[11px] text-slate-600 leading-relaxed">
-                    <template x-if="trialDays > 0 && !registration?.is_renewal && regMode !== 'renew'">
-                        <span>
-                            <strong class="text-slate-900">Pago único + <span x-text="trialDays"></span> días gratis de regalo:</strong> hoy pagas <strong x-text="selectedPlan?.billing_label || '1 Mes'"></strong> y te regalamos <strong>+<span x-text="trialDays"></span> días de prueba extra</strong> en tu primera suscripción. Te avisaremos antes de vencer para renovar en 1 clic.
-                        </span>
-                    </template>
-                    <template x-if="trialDays <= 0 || registration?.is_renewal || regMode === 'renew'">
-                        <span>
-                            <strong class="text-slate-800">Pago único con débito o crédito:</strong> activa tu periodo al instante sin cargos sorpresa. Te avisaremos por correo y en tu panel antes de vencer para renovar en 1 clic.
-                        </span>
-                    </template>
+                <div x-show="isNewTrialEligible" class="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 sm:p-5 text-center space-y-3">
+                    <span class="inline-flex items-center rounded-full bg-emerald-100 px-3 py-1 text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
+                        <span x-text="trialDays"></span> días de prueba gratis · $0 hoy
+                    </span>
+                    <p class="text-sm font-extrabold text-slate-900">
+                        Prueba MiStudio gratis durante <span x-text="trialDays"></span> días sin ingresar tarjeta hoy
+                    </p>
+                    <p class="text-xs text-slate-600 leading-relaxed max-w-md mx-auto">
+                        Te enviaremos un aviso antes de terminar tu prueba. Al concluir tus <strong x-text="trialDays"></strong> días, tendrás el <strong>día <span x-text="trialDays + 1"></span></strong> para completar tu pago (<span x-text="formatPlanAmount(selectedPlan?.transaction_amount || 0)"></span>) mientras sigues usando tu cuenta; si después de ese día no pagas, se suspende automáticamente.
+                    </p>
+                    <button type="button" @click="startFreeTrial()" :disabled="startingTrial"
+                            class="btn-primary mt-1 w-full sm:w-auto px-6 py-3">
+                        <span x-text="startingTrial ? 'Activando tu estudio…' : ('Activar mis ' + trialDays + ' días gratis ahora →')"></span>
+                    </button>
                 </div>
 
-                <div id="mp-card-brick-container" class="min-h-[220px]"></div>
-                <p x-show="brickError" class="mt-3 rounded-xl bg-amber-50 p-3 text-xs text-amber-800" x-text="brickError"></p>
+                <div x-show="!isNewTrialEligible" class="space-y-3">
+                    <div class="rounded-2xl border border-slate-200 bg-slate-50/80 px-3.5 py-2.5 text-[11px] text-slate-600 leading-relaxed">
+                        <strong class="text-slate-800">Pago único con débito o crédito:</strong> activa tu periodo al instante sin cargos sorpresa. Te avisaremos por correo y en tu panel antes de vencer para renovar en 1 clic.
+                    </div>
+
+                    <div id="mp-card-brick-container" class="min-h-[220px]"></div>
+                    <p x-show="brickError" class="mt-3 rounded-xl bg-amber-50 p-3 text-xs text-amber-800" x-text="brickError"></p>
+                </div>
             </div>
 
             <!-- Tab B: Cargo automático oficial de Mercado Pago (init_point con 3DS / saldo MP / tarjetas guardadas) -->

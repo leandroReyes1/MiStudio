@@ -75,6 +75,13 @@ final class OnboardingController extends Controller
         return $this->json($response, $this->onboarding->syncRecurringCheckout($this->routeId($args), $this->input($request)));
     }
 
+    /** POST /api/onboarding/{id}/start-trial
+     *  @param array<string, string> $args */
+    public function startTrial(Request $request, Response $response, array $args): Response
+    {
+        return $this->json($response, $this->onboarding->activateFreeTrial($this->routeId($args), $this->input($request)));
+    }
+
     /** POST /api/onboarding/{id}/pay/spei
      *  @param array<string, string> $args */
     public function paySpei(Request $request, Response $response, array $args): Response

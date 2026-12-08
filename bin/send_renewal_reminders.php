@@ -94,11 +94,19 @@ $onboarding = $container->get(App\Services\OnboardingService::class);
 /** @var App\Services\MercadoPagoClient $mpClient */
 $mpClient = $container->get(App\Services\MercadoPagoClient::class);
 
-$overdue = $tenants->listOverduePastGrace(App\Support\TenantSubscription::GRACE_PERIOD_DAYS);
+$overdue = array_merge(
+    $tenants->listOverduePastGrace(App\Support\TenantSubscription::GRACE_PERIOD_DAYS),
+    $tenants->listOverdueTrialsPastGrace(App\Support\TenantSubscription::TRIAL_GRACE_DAYS),
+);
+$seenIds = [];
 $suspended = 0;
 
 foreach ($overdue as $tenant) {
     $tid = (int) $tenant['id'];
+    if (isset($seenIds[$tid])) {
+        continue;
+    }
+    $seenIds[$tid] = true;
     try {
         $preapprovalId = $tenants->findLatestPreapprovalId($tid);
         if ($preapprovalId !== null && $preapprovalId !== '') {
@@ -115,10 +123,11 @@ foreach ($overdue as $tenant) {
             !empty($tenant['subscription_expires_at']) ? (string) $tenant['subscription_expires_at'] : null,
         );
         $suspended++;
+        $isTrial = ((string) ($tenant['subscription_status'] ?? '') === 'courtesy') || !empty($tenant['is_courtesy']);
         echo sprintf(
-            "[%s] Cuenta suspendida automáticamente (+%dd sin pago): %s (vencio %s)\n",
+            "[%s] Cuenta suspendida automáticamente (%s sin pago): %s (vencio %s)\n",
             date('Y-m-d H:i:s'),
-            App\Support\TenantSubscription::GRACE_PERIOD_DAYS,
+            $isTrial ? ('prueba +' . App\Support\TenantSubscription::TRIAL_GRACE_DAYS . 'd') : ('plan +' . App\Support\TenantSubscription::GRACE_PERIOD_DAYS . 'd'),
             $tenant['slug'],
             (string) ($tenant['subscription_expires_at'] ?? '—'),
         );

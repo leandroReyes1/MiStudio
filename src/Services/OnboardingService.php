@@ -728,6 +728,102 @@ final class OnboardingService
     }
 
     /**
+     * Paso 2A-ter: Activa los X días de prueba gratuita sin cobro hoy para nuevos estudios
+     * en modalidad Pago único. El día X+1 sigue activa como día de gracia para pagar; si no paga, se suspende.
+     *
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     */
+    public function activateFreeTrial(int $regId, array $input = []): array
+    {
+        $reg = $this->requirePayableRegistration($regId);
+        if (is_string($input['plan_slug'] ?? null) && trim((string) $input['plan_slug']) !== '') {
+            $this->selectPlan($regId, ['plan_slug' => $input['plan_slug']]);
+            $reg = $this->requirePayableRegistration($regId);
+        }
+
+        $plan = $this->resolvePlanForRegistration($reg);
+        $trialDays = max(0, (int) ($plan['trial_days'] ?? 0));
+        if ($trialDays <= 0) {
+            throw new ConflictException('Actualmente no hay días de prueba gratuita activos. Completa tu pago para activar tu estudio.', 'TRIAL_DISABLED');
+        }
+
+        $existingTenant = $this->tenants->findBySlug((string) $reg['slug']);
+        if ($existingTenant !== null || !empty($reg['tenant_id'])) {
+            throw new ConflictException('Los días de prueba gratuita aplican solo para nuevos estudios. Completa tu renovación con tarjeta o SPEI.', 'TRIAL_NEW_ONLY');
+        }
+
+        $urls = $this->studioUrls((string) $reg['slug']);
+        $expiresAt = (new DateTimeImmutable("+{$trialDays} days"))->format('Y-m-d H:i:s');
+        $authUserId = $reg['external_user_id'] !== null ? (string) $reg['external_user_id'] : null;
+
+        if ($this->idAuth->isConfigured()) {
+            $provPayload = [
+                'email'              => (string) $reg['owner_email'],
+                'name'               => (string) $reg['owner_name'],
+                'role'               => 'admin',
+                'sendEmail'          => true,
+                'loginUrl'           => $urls['login_url'],
+                'passwordChangeMode' => 'recommended',
+            ];
+            if (!empty($reg['owner_recovery_email'])) {
+                $provPayload['recoveryEmail'] = (string) $reg['owner_recovery_email'];
+            }
+            $prov = $this->idAuth->provisionUser($provPayload, "trial-reg-{$regId}");
+            if (!$prov['ok']) {
+                $errMsg = (string) ($prov['data']['error'] ?? $prov['data']['message'] ?? 'Error aprovisionando cuenta en ID.');
+                $errCode = (string) ($prov['data']['code'] ?? 'ID_PROVISION_FAILED');
+                $isAlreadyExists = $prov['status'] === 409
+                    || stripos($errCode, 'EXIST') !== false
+                    || stripos($errMsg, 'ya existe') !== false
+                    || stripos($errMsg, 'already exists') !== false;
+                if (!$isAlreadyExists) {
+                    throw new AppException($errMsg, $prov['status'] >= 400 ? $prov['status'] : 502, $errCode);
+                }
+            } else {
+                $authUserId = isset($prov['data']['user']['id']) ? (string) $prov['data']['user']['id'] : $authUserId;
+            }
+        }
+
+        $this->transaction->run(function () use ($reg, $regId, $plan, $expiresAt, $authUserId): int {
+            $tid = $this->tenants->createTenant([
+                'name'                    => $reg['business_name'],
+                'slug'                    => $reg['slug'],
+                'owner_name'              => $reg['owner_name'],
+                'owner_email'             => $reg['owner_email'],
+                'owner_phone'             => $reg['owner_phone'],
+                'external_owner_id'       => $authUserId,
+                'subscription_status'     => 'courtesy',
+                'subscription_plan'       => (string) $plan['slug'],
+                'subscription_renews_at'  => $expiresAt,
+                'subscription_expires_at' => $expiresAt,
+                'is_courtesy'             => 1,
+                'has_seen_welcome'        => 0,
+                'tagline'                 => 'Reserva tu cita en segundos',
+                'staff_label'             => 'Especialista',
+                'whatsapp_number'         => $reg['owner_phone'],
+            ]);
+
+            $this->registrations->setPaymentPending($regId, [
+                'payment_method' => 'free_trial',
+            ]);
+            $this->registrations->markPaid($regId, $tid, null, null);
+
+            return $tid;
+        });
+
+        $this->mailer->sendWelcomeStudio(
+            (string) $reg['owner_email'],
+            (string) $reg['owner_name'],
+            (string) $reg['business_name'],
+            $urls['admin_url'],
+            $urls['public_url'],
+        );
+
+        return $this->status($regId);
+    }
+
+    /**
      * Paso 2B: Pago de suscripción mediante Transferencia SPEI / CLABE (Mercado Pago /v1/payments).
      *
      * @param array<string, mixed> $input

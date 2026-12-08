@@ -190,19 +190,28 @@
                 </div>
             </div>
 
-            <!-- Banner de aviso: Periodo de prueba / cortesía por vencer (últimos 3 días) -->
+            <!-- Banner de aviso: Periodo de prueba / cortesía por vencer (últimos 3 días o día de gracia para pagar) -->
             <div x-show="!booting && isAdmin && settings.subscription_info?.trial_expiring_soon" x-transition
-                 class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3.5 text-xs sm:text-sm text-amber-950 shadow-xs">
+                 class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3.5 text-xs sm:text-sm shadow-xs"
+                 :class="settings.subscription_info?.in_grace_period ? 'border-rose-300 bg-rose-50 text-rose-950' : 'border-amber-300 bg-amber-50 text-amber-950'">
                 <div class="flex items-start gap-2.5 min-w-0 flex-1">
-                    <svg class="mt-0.5 h-5 w-5 shrink-0 text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6l4 2m6-2a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z"/></svg>
+                    <svg class="mt-0.5 h-5 w-5 shrink-0" :class="settings.subscription_info?.in_grace_period ? 'text-rose-600' : 'text-amber-600'" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6l4 2m6-2a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z"/></svg>
                     <div>
                         <p class="font-extrabold">
-                            Tu periodo de prueba vence
-                            <span x-text="settings.subscription_info?.days_left <= 0 ? 'hoy' : (settings.subscription_info?.days_left === 1 ? 'en 1 día' : ('en ' + settings.subscription_info?.days_left + ' días'))"></span>
-                            (<span x-text="settings.subscription_info?.expires_date_label"></span>).
+                            <span x-show="settings.subscription_info?.in_grace_period">
+                                Tu periodo de prueba terminó (<span x-text="settings.subscription_info?.expires_date_label"></span>) · Último día para pagar
+                            </span>
+                            <span x-show="!settings.subscription_info?.in_grace_period">
+                                Tu periodo de prueba vence
+                                <span x-text="settings.subscription_info?.days_left <= 0 ? 'hoy' : (settings.subscription_info?.days_left === 1 ? 'mañana' : ('en ' + settings.subscription_info?.days_left + ' días'))"></span>
+                                (<span x-text="settings.subscription_info?.expires_date_label"></span>).
+                            </span>
                         </p>
-                        <p class="mt-0.5 text-xs text-amber-900/85">
-                            Activa tu suscripción <strong>MiStudio Plus</strong> ahora sin perder ni un día: tu plan pagado comenzará a correr al terminar tu cortesía.
+                        <p class="mt-0.5 text-xs opacity-85" x-show="settings.subscription_info?.in_grace_period">
+                            Hoy puedes seguir usando tu panel mientras completas tu pago. Si no pagas hoy, tu cuenta se suspenderá automáticamente mañana.
+                        </p>
+                        <p class="mt-0.5 text-xs opacity-85" x-show="!settings.subscription_info?.in_grace_period">
+                            Activa tu suscripción <strong>MiStudio Plus</strong> ahora sin perder ni un día: tu plan pagado comenzará a correr al terminar tu prueba.
                         </p>
                     </div>
                 </div>

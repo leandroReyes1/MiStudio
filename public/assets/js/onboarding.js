@@ -62,6 +62,7 @@ function onboarding() {
         autoCheckoutBusy: false,
         autoCheckoutChecking: false,
         autoCheckoutUrl: '',
+        startingTrial: false,
         brickController: null,
         brickError: null,
         speiData: null,
@@ -150,6 +151,10 @@ function onboarding() {
         get trialDays() {
             const raw = this.config?.trial_days ?? this.selectedPlan?.trial_days ?? 0;
             return Math.max(0, Number(raw) || 0);
+        },
+
+        get isNewTrialEligible() {
+            return this.trialDays > 0 && !this.registration?.is_renewal && this.regMode !== 'renew';
         },
 
         get isMpSandbox() {
@@ -349,8 +354,24 @@ function onboarding() {
         switchPayTab(tab) {
             this.payTab = tab;
             this.errors = {};
-            if (tab === 'card' && !this.brickController) {
+            if (tab === 'card' && !this.isNewTrialEligible && !this.brickController) {
                 this.$nextTick(() => this.mountCardBrick());
+            }
+        },
+
+        async startFreeTrial() {
+            if (!this.registration?.registration_id || this.startingTrial) return;
+            this.startingTrial = true;
+            this.errors = {};
+            try {
+                const { data } = await Api.post(`/api/onboarding/${this.registration.registration_id}/start-trial`, {
+                    plan_slug: this.selectedPlanSlug,
+                });
+                this.showActivation(data);
+            } catch (error) {
+                this.errors = { general: error.message || 'No se pudo activar tu prueba gratuita. Intenta de nuevo.' };
+            } finally {
+                this.startingTrial = false;
             }
         },
 
@@ -374,6 +395,7 @@ function onboarding() {
         },
 
         async mountCardBrick(attempt = 0) {
+            if (this.isNewTrialEligible) return;
             const pk = this.config.mp_public_key || window.APP?.mpPublicKey || '';
             if (!pk || pk.startsWith('PEGA_') || pk.startsWith('<')) {
                 this.brickError = 'Falta configurar MP_PUBLIC_KEY válido en el servidor.';

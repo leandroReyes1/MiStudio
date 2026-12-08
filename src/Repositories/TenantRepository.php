@@ -398,6 +398,28 @@ final class TenantRepository extends Repository
     }
 
     /**
+     * Estudios en prueba gratuita / cortesía cuyo periodo de prueba + 1 día de gracia para pagar ya venció.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function listOverdueTrialsPastGrace(int $graceDays = 1): array
+    {
+        $days = max(1, min(14, $graceDays));
+
+        return $this->fetchAll(
+            "SELECT " . self::COLUMNS . "
+             FROM tenants
+             WHERE is_active = 1
+               AND (subscription_status = 'courtesy' OR is_courtesy = 1)
+               AND subscription_status NOT IN ('suspended', 'cancelled')
+               AND subscription_expires_at IS NOT NULL
+               AND NOW() > DATE_ADD(subscription_expires_at, INTERVAL :days DAY)
+             ORDER BY subscription_expires_at ASC",
+            ['days' => $days],
+        );
+    }
+
+    /**
      * Estudios en cortesía/prueba cuyo vencimiento está dentro de los próximos N días y aún no reciben aviso por correo.
      *
      * @return list<array<string, mixed>>

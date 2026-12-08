@@ -96,6 +96,7 @@ return static function (App $app): void {
         $group->post('/{id:[0-9]+}/pay/subscription', [OnboardingController::class, 'paySubscription']);
         $group->post('/{id:[0-9]+}/pay/preapproval-checkout', [OnboardingController::class, 'createPreapprovalCheckout']);
         $group->post('/{id:[0-9]+}/pay/preapproval-sync', [OnboardingController::class, 'syncPreapprovalCheckout']);
+        $group->post('/{id:[0-9]+}/start-trial', [OnboardingController::class, 'startTrial']);
         $group->post('/{id:[0-9]+}/pay/spei', [OnboardingController::class, 'paySpei']);
         $group->get('/{id:[0-9]+}/status', [OnboardingController::class, 'status']);
     });
