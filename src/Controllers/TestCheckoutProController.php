@@ -17,6 +17,13 @@ use Psr\Http\Message\ServerRequestInterface as Request;
  */
 final class TestCheckoutProController extends Controller
 {
+    private const DEFAULT_INTEGRATOR_ID = 'dev_24c65fb163bf11ea96500242ac130004';
+
+    private const KNOWN_PAYMENT_TYPES = [
+        'ticket', 'atm', 'bank_transfer', 'credit_card', 'debit_card',
+        'prepaid_card', 'digital_currency', 'digital_wallet', 'voucher_card', 'crypto_transfer',
+    ];
+
     /** GET /test-checkout-pro (vista inicial y retorno success/failure/pending) */
     public function index(Request $request, Response $response): Response
     {
@@ -75,19 +82,37 @@ final class TestCheckoutProController extends Controller
         $amount = max(1.00, round($rawAmount, 2));
         $payerEmail = trim((string) ($body['payer_email'] ?? ''));
 
-        $integratorId = trim((string) ($body['integrator_id'] ?? '')) ?: $this->env('MP_CHECKOUT_PRO_INTEGRATOR_ID');
+        $integratorId = trim((string) ($body['integrator_id'] ?? ''))
+            ?: ($this->env('MP_CHECKOUT_PRO_INTEGRATOR_ID') ?: self::DEFAULT_INTEGRATOR_ID);
         $rawInstallments = isset($body['installments']) && is_numeric($body['installments'])
             ? (int) $body['installments']
             : (int) ($this->env('MP_CHECKOUT_PRO_MAX_INSTALLMENTS') ?: 6);
         $maxInstallments = max(1, min(24, $rawInstallments));
 
-        $rawExcluded = trim((string) ($body['excluded_payment_methods'] ?? ''))
-            ?: ($this->env('MP_CHECKOUT_PRO_EXCLUDED_METHOD') ?: 'amex');
+        $rawExcludedMethods = array_key_exists('excluded_payment_methods', $body)
+            ? trim((string) $body['excluded_payment_methods'])
+            : ($this->env('MP_CHECKOUT_PRO_EXCLUDED_METHOD') ?: 'amex');
+        $rawExcludedTypes = array_key_exists('excluded_payment_types', $body)
+            ? trim((string) $body['excluded_payment_types'])
+            : $this->env('MP_CHECKOUT_PRO_EXCLUDED_TYPE');
+
         $excludedMethods = [];
-        foreach (explode(',', $rawExcluded) as $m) {
+        $excludedTypes = [];
+        foreach (explode(',', $rawExcludedMethods) as $m) {
             $id = strtolower(trim($m));
+            if ($id === '' || preg_match('/^[a-z0-9_-]+$/', $id) !== 1) {
+                continue;
+            }
+            if (in_array($id, self::KNOWN_PAYMENT_TYPES, true)) {
+                $excludedTypes[$id] = ['id' => $id];
+            } else {
+                $excludedMethods[$id] = ['id' => $id];
+            }
+        }
+        foreach (explode(',', $rawExcludedTypes) as $t) {
+            $id = strtolower(trim($t));
             if ($id !== '' && preg_match('/^[a-z0-9_-]+$/', $id) === 1) {
-                $excludedMethods[] = ['id' => $id];
+                $excludedTypes[$id] = ['id' => $id];
             }
         }
 
@@ -103,7 +128,10 @@ final class TestCheckoutProController extends Controller
         $externalRef = 'cert-pro-' . date('YmdHis') . '-' . random_int(100, 999);
         $paymentMethods = ['installments' => $maxInstallments];
         if ($excludedMethods !== []) {
-            $paymentMethods['excluded_payment_methods'] = $excludedMethods;
+            $paymentMethods['excluded_payment_methods'] = array_values($excludedMethods);
+        }
+        if ($excludedTypes !== []) {
+            $paymentMethods['excluded_payment_types'] = array_values($excludedTypes);
         }
 
         $payload = [
@@ -254,9 +282,10 @@ final class TestCheckoutProController extends Controller
 
         $pkPreview = $pubKey !== '' ? substr($pubKey, 0, 22) . '…' : 'No configurada';
         $tokenStatus = $hasToken ? '<span style="color:#047857;font-weight:700;">Configurado ✓</span>' : '<span style="color:#BE123C;font-weight:700;">Falta en .env ✗</span>';
-        $defaultIntegrator = $this->env('MP_CHECKOUT_PRO_INTEGRATOR_ID');
+        $defaultIntegrator = $this->env('MP_CHECKOUT_PRO_INTEGRATOR_ID') ?: self::DEFAULT_INTEGRATOR_ID;
         $defaultInstallments = (int) ($this->env('MP_CHECKOUT_PRO_MAX_INSTALLMENTS') ?: 6);
         $defaultExcluded = $this->env('MP_CHECKOUT_PRO_EXCLUDED_METHOD') ?: 'amex';
+        $defaultExcludedType = $this->env('MP_CHECKOUT_PRO_EXCLUDED_TYPE');
 
         return '<!doctype html><html lang="es"><head><meta charset="utf-8">'
             . '<meta name="viewport" content="width=device-width,initial-scale=1">'
@@ -280,16 +309,18 @@ final class TestCheckoutProController extends Controller
             . '<div><label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">x-integrator-id (de tu evaluación Mercado Pago)</label>'
             . '<input type="text" name="integrator_id" value="' . $e($defaultIntegrator) . '" placeholder="dev_24c65fb163bf11ea96500242ac130004" style="width:100%;box-sizing:border-box;padding:11px 14px;border-radius:12px;border:1px solid #CBD5E1;font-size:13px;font-family:monospace;"></div>'
             . '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">'
-            . '<div><label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">Máx. cuotas (installments)</label>'
-            . '<input type="number" name="installments" min="1" max="24" value="' . $defaultInstallments . '" required style="width:100%;box-sizing:border-box;padding:11px 14px;border-radius:12px;border:1px solid #CBD5E1;font-size:14px;font-weight:700;"></div>'
-            . '<div><label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">Método excluido (ID)</label>'
-            . '<input type="text" name="excluded_payment_methods" value="' . $e($defaultExcluded) . '" placeholder="ej. amex, oxxo" style="width:100%;box-sizing:border-box;padding:11px 14px;border-radius:12px;border:1px solid #CBD5E1;font-size:14px;"></div>'
+            . '<div><label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">excluded_payment_methods (marcas)</label>'
+            . '<input type="text" name="excluded_payment_methods" value="' . $e($defaultExcluded) . '" placeholder="ej. amex, visa, master" style="width:100%;box-sizing:border-box;padding:11px 14px;border-radius:12px;border:1px solid #CBD5E1;font-size:14px;"></div>'
+            . '<div><label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">excluded_payment_types (tipos)</label>'
+            . '<input type="text" name="excluded_payment_types" value="' . $e($defaultExcludedType) . '" placeholder="ej. atm, ticket" style="width:100%;box-sizing:border-box;padding:11px 14px;border-radius:12px;border:1px solid #CBD5E1;font-size:14px;"></div>'
             . '</div>'
-            . '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">'
-            . '<div><label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">Monto de prueba (MXN)</label>'
-            . '<input type="number" name="amount" step="0.01" min="1" value="10.00" required style="width:100%;box-sizing:border-box;padding:11px 14px;border-radius:12px;border:1px solid #CBD5E1;font-size:15px;font-weight:700;"></div>'
-            . '<div><label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">Correo comprador (opcional)</label>'
-            . '<input type="email" name="payer_email" placeholder="comprador@ejemplo.com" style="width:100%;box-sizing:border-box;padding:11px 14px;border-radius:12px;border:1px solid #CBD5E1;font-size:14px;"></div>'
+            . '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;">'
+            . '<div><label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">Máx. cuotas</label>'
+            . '<input type="number" name="installments" min="1" max="24" value="' . $defaultInstallments . '" required style="width:100%;box-sizing:border-box;padding:11px 12px;border-radius:12px;border:1px solid #CBD5E1;font-size:14px;font-weight:700;"></div>'
+            . '<div><label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">Monto (MXN)</label>'
+            . '<input type="number" name="amount" step="0.01" min="1" value="10.00" required style="width:100%;box-sizing:border-box;padding:11px 12px;border-radius:12px;border:1px solid #CBD5E1;font-size:14px;font-weight:700;"></div>'
+            . '<div><label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">Correo (opc.)</label>'
+            . '<input type="email" name="payer_email" placeholder="cliente@mail.com" style="width:100%;box-sizing:border-box;padding:11px 12px;border-radius:12px;border:1px solid #CBD5E1;font-size:13px;"></div>'
             . '</div>'
             . '<button type="submit" style="cursor:pointer;width:100%;border:0;border-radius:14px;background:#C5A880;color:#121214;padding:14px 18px;font-size:15px;font-weight:800;box-shadow:0 10px 24px -10px rgba(197,168,128,.75);">Ir a Checkout Pro (Mercado Pago) →</button>'
             . '</form>'
