@@ -398,7 +398,7 @@
                     <div class="rounded-3xl border border-slate-200/80 bg-[#FAF8F5] p-5 sm:p-6">
                         <span class="font-mono text-xs font-extrabold text-brand-ink">03 / A FACTURAR</span>
                         <h3 class="mt-2 text-base sm:text-lg font-extrabold text-slate-900">Comparte tu enlace y QR</h3>
-                        <p class="mt-1.5 text-xs sm:text-sm text-slate-500">Entra directo a tu Panel Administrativo, agrega tus servicios, vincula tu cuenta para pagos en línea y comparte tu link en redes.</p>
+                        <p class="mt-1.5 text-xs sm:text-sm text-slate-500">Entra directo a tu Panel Administrativo, agrega tus servicios, vincula tu cuenta de Mercado Pago para recibir cobros en línea y comparte tu link en redes.</p>
                     </div>
                 </div>
             </div>

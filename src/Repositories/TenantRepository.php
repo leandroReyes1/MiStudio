@@ -291,4 +291,30 @@ final class TenantRepository extends Repository
             ['is_courtesy' => $isCourtesy ? 1 : 0, 'tenant_id' => $tenantId],
         );
     }
+
+    /**
+     * Estudios públicos activos para sitemap.xml.
+     *
+     * @return list<array{slug: string, updated_at: string|null}>
+     */
+    public function listPublicForSitemap(): array
+    {
+        $rows = $this->fetchAll(
+            "SELECT slug, updated_at
+             FROM tenants
+             WHERE is_active = 1
+               AND slug <> ''
+               AND (
+                   is_courtesy = 1
+                   OR subscription_status IN ('active', 'trial')
+               )
+             ORDER BY id ASC
+             LIMIT 1000",
+        );
+
+        return array_map(static fn (array $r): array => [
+            'slug'       => (string) $r['slug'],
+            'updated_at' => isset($r['updated_at']) ? (string) $r['updated_at'] : null,
+        ], $rows);
+    }
 }

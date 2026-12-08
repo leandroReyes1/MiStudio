@@ -14,6 +14,63 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title><?= $e($title) ?></title>
+<?php
+    $seoData = is_array($seo ?? null) ? $seo : [];
+    $seoDesc = (string) ($seoData['description'] ?? 'MiStudio · Reservas de citas en línea, pagos y tienda para tu estudio.');
+    $seoKeywords = $seoData['keywords'] ?? null;
+    $seoRobots = (string) ($seoData['robots'] ?? 'index, follow');
+    $seoCanonical = $seoData['canonical'] ?? null;
+    $seoSiteName = (string) ($seoData['site_name'] ?? 'MiStudio');
+    $seoOgType = (string) ($seoData['og_type'] ?? 'website');
+    $seoImage = $seoData['image'] ?? null;
+    $seoImageW = (int) ($seoData['image_width'] ?? 1600);
+    $seoImageH = (int) ($seoData['image_height'] ?? 1600);
+    $seoImageAlt = (string) ($seoData['image_alt'] ?? $title);
+    $seoJsonLd = $seoData['json_ld'] ?? null;
+    $faviconUrl = !empty($seoData['favicon'])
+        ? (string) $seoData['favicon']
+        : ($basePath . '/assets/brand/app-icon.png?v=2');
+?>
+<meta name="description" content="<?= $e($seoDesc) ?>">
+<?php if (is_string($seoKeywords) && $seoKeywords !== '') { ?>
+<meta name="keywords" content="<?= $e($seoKeywords) ?>">
+<?php } ?>
+<meta name="robots" content="<?= $e($seoRobots) ?>">
+<?php if (is_string($seoCanonical) && $seoCanonical !== '') { ?>
+<link rel="canonical" href="<?= $e($seoCanonical) ?>">
+<?php } ?>
+
+<!-- Open Graph (WhatsApp, Facebook, Instagram, LinkedIn, Telegram) -->
+<meta property="og:locale" content="es_MX">
+<meta property="og:type" content="<?= $e($seoOgType) ?>">
+<meta property="og:site_name" content="<?= $e($seoSiteName) ?>">
+<meta property="og:title" content="<?= $e($title) ?>">
+<meta property="og:description" content="<?= $e($seoDesc) ?>">
+<?php if (is_string($seoCanonical) && $seoCanonical !== '') { ?>
+<meta property="og:url" content="<?= $e($seoCanonical) ?>">
+<?php } ?>
+<?php if (is_string($seoImage) && $seoImage !== '') { ?>
+<meta property="og:image" content="<?= $e($seoImage) ?>">
+<meta property="og:image:secure_url" content="<?= $e($seoImage) ?>">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="<?= $seoImageW ?>">
+<meta property="og:image:height" content="<?= $seoImageH ?>">
+<meta property="og:image:alt" content="<?= $e($seoImageAlt) ?>">
+<?php } ?>
+
+<!-- Twitter / X Card -->
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="<?= $e($title) ?>">
+<meta name="twitter:description" content="<?= $e($seoDesc) ?>">
+<?php if (is_string($seoImage) && $seoImage !== '') { ?>
+<meta name="twitter:image" content="<?= $e($seoImage) ?>">
+<meta name="twitter:image:alt" content="<?= $e($seoImageAlt) ?>">
+<?php } ?>
+
+<?php if (is_array($seoJsonLd) && $seoJsonLd !== []) { ?>
+<script type="application/ld+json"><?= json_encode($seoJsonLd, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
+<?php } ?>
+
 <meta name="theme-color" content="#1E1E1E">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -32,9 +89,9 @@
 ?>
 <link rel="manifest" href="<?= $e($basePath) ?>/manifest.webmanifest<?= $e($mQuery) ?>">
 <?php } ?>
-<link rel="icon" type="image/png" sizes="512x512" href="<?= $e($basePath) ?>/assets/brand/app-icon.png?v=2">
-<link rel="shortcut icon" type="image/png" href="<?= $e($basePath) ?>/assets/brand/app-icon.png?v=2">
-<link rel="apple-touch-icon" href="<?= $e($basePath) ?>/assets/brand/app-icon.png?v=2">
+<link rel="icon" type="image/png" sizes="512x512" href="<?= $e($faviconUrl) ?>">
+<link rel="shortcut icon" type="image/png" href="<?= $e($faviconUrl) ?>">
+<link rel="apple-touch-icon" href="<?= $e($faviconUrl) ?>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;700&display=swap" rel="stylesheet">

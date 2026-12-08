@@ -243,6 +243,7 @@ return [
     PageController::class => static fn (ContainerInterface $c): PageController => new PageController(
         $c->get(View::class),
         $c->get('settings'),
+        $c->get(TenantRepository::class),
     ),
 
     ClientAuthService::class => static fn (ContainerInterface $c): ClientAuthService => new ClientAuthService(

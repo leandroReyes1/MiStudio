@@ -73,7 +73,7 @@ final class MockTenantMiddleware implements MiddlewareInterface
 
         if ($isControlHost) {
             $request = $request->withAttribute('is_control_host', true);
-            if ($path === '/' || $path === '/control' || $path === '/control/' || $path === '/manifest.webmanifest' || str_starts_with($path, '/pwa-icon/')) {
+            if (in_array($path, ['/', '/control', '/control/', '/manifest.webmanifest', '/robots.txt', '/sitemap.xml'], true) || str_starts_with($path, '/pwa-icon/')) {
                 return $handler->handle($request);
             }
         }
@@ -97,7 +97,7 @@ final class MockTenantMiddleware implements MiddlewareInterface
             // - "/" abre el panel principal de suscripción (MiStudio)
             // - "/manifest.webmanifest" y "/pwa-icon/*" sirven el manifest/ícono general de MiStudio
             // - "/admin" redirige al inicio de sesión global (/login)
-            if ($slug === null && ($path === '/' || $path === '/manifest.webmanifest' || str_starts_with($path, '/pwa-icon/'))) {
+            if ($slug === null && (in_array($path, ['/', '/manifest.webmanifest', '/robots.txt', '/sitemap.xml'], true) || str_starts_with($path, '/pwa-icon/'))) {
                 return $handler->handle($request);
             }
             if ($slug === null && in_array(rtrim($path, '/'), ['/admin', '/admin/login'], true)) {

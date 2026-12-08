@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use App\Repositories\TenantRepository;
 use App\Support\AppVersion;
 use App\Support\TenantSubscription;
 use App\Support\View;
@@ -17,6 +18,7 @@ final class PageController extends Controller
     public function __construct(
         private readonly View $view,
         private readonly array $settings,
+        private readonly ?TenantRepository $tenants = null,
     ) {
     }
 
@@ -36,9 +38,11 @@ final class PageController extends Controller
         }
 
         $appUrl = (string) ($this->settings['app']['url'] ?? '');
+        $seo = $this->buildOnboardingSeo($request);
 
         return $this->view->render($response, 'onboarding/index', [
-            'title'       => 'Crea tu estudio · MiStudio',
+            'title'       => $seo['title'],
+            'seo'         => $seo,
             'tenant'      => [
                 'name'            => 'MiStudio',
                 'slug'            => 'mistudio',
@@ -120,6 +124,20 @@ final class PageController extends Controller
 
         return $this->view->render($response, 'superadmin/index', [
             'title'       => 'Control · MiStudio',
+            'seo'         => [
+                'title'       => 'Control · MiStudio',
+                'description' => 'Panel privado de administración de MiStudio.',
+                'robots'      => 'noindex, nofollow',
+                'canonical'   => null,
+                'og_type'     => 'website',
+                'site_name'   => 'MiStudio',
+                'image'       => $this->brandOgImage($request),
+                'image_width' => 1600,
+                'image_height'=> 1600,
+                'image_alt'   => 'MiStudio',
+                'favicon'     => null,
+                'json_ld'     => null,
+            ],
             'tenant'      => [
                 'name'            => 'MiStudio Control',
                 'slug'            => 'control',
@@ -224,8 +242,26 @@ final class PageController extends Controller
             'logo_url'        => null,
         ];
 
+        $seo = is_array($tenant)
+            ? $this->buildTenantSeo($request, $tenant, 'auth', $title)
+            : [
+                'title'        => $title,
+                'description'  => 'Inicia sesión en tu Panel Administrativo de MiStudio.',
+                'robots'       => 'noindex, nofollow',
+                'canonical'    => null,
+                'og_type'      => 'website',
+                'site_name'    => 'MiStudio',
+                'image'        => $this->brandOgImage($request),
+                'image_width'  => 1600,
+                'image_height' => 1600,
+                'image_alt'    => 'MiStudio',
+                'favicon'      => null,
+                'json_ld'      => null,
+            ];
+
         return [
             'title'       => $title,
+            'seo'         => $seo,
             'tenant'      => $studioTenant,
             'studioName'  => is_array($tenant) ? (string) $tenant['name'] : null,
             'studioSlug'  => is_array($tenant) ? (string) $tenant['slug'] : null,
@@ -474,9 +510,12 @@ final class PageController extends Controller
         }
         $tenantParam = $fromPath ?? (isset($request->getQueryParams()['tenant']) ? (string) $tenant['slug'] : null);
 
+        $seo = $this->buildTenantSeo($request, $tenant, $scope, "{$section} · {$tenant['name']}");
+
         return [
             'tenant'      => $tenant,
-            'title'       => "{$section} · {$tenant['name']}",
+            'title'       => $seo['title'],
+            'seo'         => $seo,
             'basePath'    => $this->settings['app']['base_path'],
             'tenantParam' => $tenantParam,
             'tenantQuery' => $tenantParam !== null ? '?tenant=' . rawurlencode($tenantParam) : '',
@@ -502,5 +541,323 @@ final class PageController extends Controller
                 'baseDomain'     => (string) ($this->settings['tenant']['base_domain'] ?? ''),
             ],
         ];
+    }
+
+    /** GET /robots.txt */
+    public function robotsTxt(Request $request, Response $response): Response
+    {
+        if ($request->getAttribute('is_control_host') === true) {
+            $body = "User-agent: *\nDisallow: /\n";
+        } else {
+            $origin = $this->requestOrigin($request);
+            $basePath = rtrim((string) ($this->settings['app']['base_path'] ?? ''), '/');
+            $sitemapUrl = $origin . $basePath . '/sitemap.xml';
+            $body = implode("\n", [
+                'User-agent: *',
+                'Allow: /',
+                'Disallow: /api/',
+                'Disallow: /admin',
+                'Disallow: /login',
+                'Disallow: /change-password',
+                'Disallow: /forgot-password',
+                'Disallow: /reset-password',
+                'Disallow: /control',
+                '',
+                'Sitemap: ' . $sitemapUrl,
+                '',
+            ]);
+        }
+
+        $response->getBody()->write($body);
+
+        return $response
+            ->withHeader('Content-Type', 'text/plain; charset=utf-8')
+            ->withHeader('Cache-Control', 'public, max-age=3600');
+    }
+
+    /** GET /sitemap.xml */
+    public function sitemapXml(Request $request, Response $response): Response
+    {
+        $urls = [];
+        $today = date('Y-m-d');
+
+        if ($request->getAttribute('is_control_host') !== true) {
+            $origin = $this->requestOrigin($request);
+            $basePath = rtrim((string) ($this->settings['app']['base_path'] ?? ''), '/');
+            $tenant = $request->getAttribute('tenant');
+
+            if (is_array($tenant)) {
+                $sub = TenantSubscription::evaluate($tenant);
+                if ($sub['allowed']) {
+                    $urls[] = [
+                        'loc'        => $origin . $basePath . '/',
+                        'lastmod'    => $this->isoDate($tenant['updated_at'] ?? null) ?? $today,
+                        'changefreq' => 'daily',
+                        'priority'   => '1.0',
+                    ];
+                }
+            } else {
+                // Dominio principal (https://mistudio.style/): portada + estudios públicos activos
+                $urls[] = [
+                    'loc'        => $origin . $basePath . '/',
+                    'lastmod'    => $today,
+                    'changefreq' => 'weekly',
+                    'priority'   => '1.0',
+                ];
+
+                if ($this->tenants !== null) {
+                    $useSubdomains = (bool) ($this->settings['tenant']['use_subdomains'] ?? false);
+                    $baseDomain = strtolower(ltrim((string) ($this->settings['tenant']['base_domain'] ?? ''), '.'));
+
+                    foreach ($this->tenants->listPublicForSitemap() as $row) {
+                        $slug = $row['slug'];
+                        $loc = ($useSubdomains && $baseDomain !== '')
+                            ? 'https://' . $slug . '.' . $baseDomain . '/'
+                            : $origin . $basePath . '/' . rawurlencode($slug) . '/';
+                        $urls[] = [
+                            'loc'        => $loc,
+                            'lastmod'    => $this->isoDate($row['updated_at']) ?? $today,
+                            'changefreq' => 'daily',
+                            'priority'   => '0.8',
+                        ];
+                    }
+                }
+            }
+        }
+
+        $lines = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'];
+        foreach ($urls as $u) {
+            $lines[] = '  <url>';
+            $lines[] = '    <loc>' . htmlspecialchars($u['loc'], ENT_XML1 | ENT_QUOTES, 'UTF-8') . '</loc>';
+            $lines[] = '    <lastmod>' . htmlspecialchars($u['lastmod'], ENT_XML1 | ENT_QUOTES, 'UTF-8') . '</lastmod>';
+            $lines[] = '    <changefreq>' . $u['changefreq'] . '</changefreq>';
+            $lines[] = '    <priority>' . $u['priority'] . '</priority>';
+            $lines[] = '  </url>';
+        }
+        $lines[] = '</urlset>';
+
+        $response->getBody()->write(implode("\n", $lines) . "\n");
+
+        return $response
+            ->withHeader('Content-Type', 'application/xml; charset=utf-8')
+            ->withHeader('Cache-Control', 'public, max-age=3600');
+    }
+
+    /** @return array<string, mixed> */
+    private function buildOnboardingSeo(Request $request): array
+    {
+        $origin = $this->requestOrigin($request);
+        $basePath = rtrim((string) ($this->settings['app']['base_path'] ?? ''), '/');
+        $canonical = $origin . $basePath . '/';
+        $ogImage = $this->brandOgImage($request);
+        $title = 'MiStudio · Plataforma de citas en línea, pagos y tienda para tu estudio';
+        $description = 'Eleva tu salón de belleza, estudio de pestañas, uñas, spa o barbería con tu propia app y portal de citas 24/7, pagos en línea directos a tu cuenta, tienda de productos y chat privado.';
+
+        $jsonLd = [
+            '@context' => 'https://schema.org',
+            '@graph'   => [
+                [
+                    '@type'        => 'Organization',
+                    'name'         => 'MiStudio',
+                    'url'          => $canonical,
+                    'logo'         => $ogImage,
+                    'email'        => 'contacto@mistudio.style',
+                    'legalName'    => 'Desarrollo Tecnológico de Antequera S.A.S. de C.V.',
+                ],
+                [
+                    '@type'               => 'SoftwareApplication',
+                    'name'                => 'MiStudio Plus',
+                    'applicationCategory' => 'BusinessApplication',
+                    'operatingSystem'     => 'Web, Android, iOS',
+                    'url'                 => $canonical,
+                    'image'               => $ogImage,
+                    'description'         => $description,
+                    'inLanguage'          => 'es-MX',
+                    'offers'              => [
+                        '@type'         => 'Offer',
+                        'priceCurrency' => (string) ($this->settings['app']['currency'] ?? 'MXN'),
+                        'availability'  => 'https://schema.org/InStock',
+                    ],
+                ],
+            ],
+        ];
+
+        return [
+            'title'        => $title,
+            'description'  => $description,
+            'keywords'     => 'sistema de citas en línea, agenda para salones de belleza, app para barberías, estudio de pestañas, agenda digital, reservas 24/7, cobros en línea, MiStudio',
+            'robots'       => 'index, follow, max-image-preview:large, max-snippet:-1',
+            'canonical'    => $canonical,
+            'og_type'      => 'website',
+            'site_name'    => 'MiStudio',
+            'image'        => $ogImage,
+            'image_width'  => 1600,
+            'image_height' => 1600,
+            'image_alt'    => 'MiStudio · Plataforma de citas y tienda para tu estudio',
+            'favicon'      => null,
+            'json_ld'      => $jsonLd,
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $tenant
+     * @return array<string, mixed>
+     */
+    private function buildTenantSeo(Request $request, array $tenant, string $scope, string $fallbackTitle): array
+    {
+        $origin = $this->requestOrigin($request);
+        $basePath = rtrim((string) ($this->settings['app']['base_path'] ?? ''), '/');
+        $name = trim((string) ($tenant['name'] ?? 'MiStudio'));
+        $slug = trim((string) ($tenant['slug'] ?? ''));
+        $isPublicPortal = $scope === 'portal';
+
+        $useSubdomains = (bool) ($this->settings['tenant']['use_subdomains'] ?? false);
+        $baseDomain = strtolower(ltrim((string) ($this->settings['tenant']['base_domain'] ?? ''), '.'));
+        $canonical = null;
+        if ($isPublicPortal && $slug !== '') {
+            $canonical = ($useSubdomains && $baseDomain !== '')
+                ? 'https://' . $slug . '.' . $baseDomain . '/'
+                : $origin . $basePath . '/' . rawurlencode($slug) . '/';
+        }
+
+        // Imagen para compartir (WhatsApp / Facebook / X): logo del suscriptor en PNG 512x512 si subió uno, o logo de MiStudio
+        $ogImage = $this->brandOgImage($request);
+        $ogW = 1600;
+        $ogH = 1600;
+        $favicon = null;
+
+        $logoUrl = trim((string) ($tenant['logo_url'] ?? ''));
+        if ($logoUrl !== '') {
+            if (str_starts_with($logoUrl, 'https://') || str_starts_with($logoUrl, 'http://')) {
+                $ogImage = $logoUrl;
+                $ogW = 512;
+                $ogH = 512;
+                $favicon = $logoUrl;
+            } elseif ($slug !== '') {
+                $ver = substr(md5($logoUrl . '|' . (string) ($tenant['updated_at'] ?? '')), 0, 8);
+                $iconPath = $basePath . '/pwa-icon/512.png?tenant=' . rawurlencode($slug) . '&v=' . $ver;
+                $ogImage = $origin . $iconPath;
+                $ogW = 512;
+                $ogH = 512;
+                $favicon = $iconPath;
+            }
+        }
+
+        $tagline = trim((string) ($tenant['tagline'] ?? ''));
+        $title = $isPublicPortal ? "{$name} · Reserva tu cita en línea" : $fallbackTitle;
+        $description = $isPublicPortal
+            ? ($tagline !== ''
+                ? "{$tagline} · Agenda tu cita en línea 24/7 en {$name} a través de MiStudio."
+                : "Agenda tu cita en línea 24/7 en {$name}. Consulta servicios, horarios disponibles y productos desde tu celular.")
+            : "Panel de administración de {$name} en MiStudio.";
+
+        $jsonLd = null;
+        if ($isPublicPortal && $canonical !== null) {
+            $sameAs = array_values(array_filter([
+                self::safeExternalUrl((string) ($tenant['instagram_url'] ?? '')),
+                self::safeExternalUrl((string) ($tenant['facebook_url'] ?? '')),
+                self::safeExternalUrl((string) ($tenant['tiktok_url'] ?? '')),
+            ]));
+            $business = [
+                '@context'        => 'https://schema.org',
+                '@type'           => 'HealthAndBeautyBusiness',
+                'name'            => $name,
+                'url'             => $canonical,
+                'image'           => $ogImage,
+                'logo'            => $ogImage,
+                'description'     => $description,
+                'potentialAction' => [
+                    '@type'  => 'ReserveAction',
+                    'target' => [
+                        '@type'          => 'EntryPoint',
+                        'urlTemplate'    => $canonical,
+                        'actionPlatform' => [
+                            'https://schema.org/DesktopWebPlatform',
+                            'https://schema.org/MobileWebPlatform',
+                        ],
+                    ],
+                ],
+            ];
+            $phone = trim((string) ($tenant['whatsapp_number'] ?? ''));
+            if ($phone !== '') {
+                $business['telephone'] = '+' . ltrim($phone, '+');
+            }
+            $address = trim((string) ($tenant['address'] ?? ''));
+            if ($address !== '') {
+                $business['address'] = [
+                    '@type'         => 'PostalAddress',
+                    'streetAddress' => $address,
+                ];
+            }
+            if ($sameAs !== []) {
+                $business['sameAs'] = $sameAs;
+            }
+            $jsonLd = $business;
+        }
+
+        return [
+            'title'        => $title,
+            'description'  => $description,
+            'keywords'     => $isPublicPortal ? "{$name}, citas en línea, reservar cita, agenda online, MiStudio" : null,
+            'robots'       => $isPublicPortal ? 'index, follow, max-image-preview:large, max-snippet:-1' : 'noindex, nofollow',
+            'canonical'    => $canonical,
+            'og_type'      => 'website',
+            'site_name'    => $isPublicPortal ? $name : 'MiStudio',
+            'image'        => $ogImage,
+            'image_width'  => $ogW,
+            'image_height' => $ogH,
+            'image_alt'    => $name,
+            'favicon'      => $favicon,
+            'json_ld'      => $jsonLd,
+        ];
+    }
+
+    private function brandOgImage(Request $request): string
+    {
+        $origin = $this->requestOrigin($request);
+        $basePath = rtrim((string) ($this->settings['app']['base_path'] ?? ''), '/');
+
+        return $origin . $basePath . '/assets/brand/MiStudio-1-dorado-sobre-negro.png';
+    }
+
+    private function requestOrigin(Request $request): string
+    {
+        $proto = strtolower(trim($request->getHeaderLine('X-Forwarded-Proto')));
+        if ($proto !== 'http' && $proto !== 'https') {
+            $proto = strtolower($request->getUri()->getScheme()) ?: 'https';
+        }
+        $host = trim($request->getHeaderLine('X-Forwarded-Host'));
+        if ($host === '') {
+            $host = trim($request->getUri()->getHost());
+            $port = $request->getUri()->getPort();
+            if ($port !== null && !in_array($port, [80, 443], true)) {
+                $host .= ':' . $port;
+            }
+        }
+        if ($host === '') {
+            return rtrim((string) ($this->settings['app']['url'] ?? 'https://mistudio.style'), '/');
+        }
+
+        return $proto . '://' . $host;
+    }
+
+    private function isoDate(?string $ts): ?string
+    {
+        if ($ts === null || trim($ts) === '') {
+            return null;
+        }
+        $parsed = strtotime($ts);
+
+        return $parsed !== false ? date('Y-m-d', $parsed) : null;
+    }
+
+    private static function safeExternalUrl(string $url): ?string
+    {
+        $clean = trim($url);
+        if ($clean === '' || (!str_starts_with($clean, 'https://') && !str_starts_with($clean, 'http://'))) {
+            return null;
+        }
+
+        return $clean;
     }
 }
