@@ -32,6 +32,11 @@ final class MercadoPagoClient
         return (string) ($this->config['app_id'] ?? '');
     }
 
+    public function integratorId(): string
+    {
+        return trim((string) ($this->config['integrator_id'] ?? ''));
+    }
+
     public function subscriptionPrice(): float
     {
         return (float) ($this->config['subscription_price'] ?? 299.0);
@@ -304,6 +309,10 @@ final class MercadoPagoClient
         }
         if ($idempotencyKey !== null && $idempotencyKey !== '') {
             $headers[] = 'X-Idempotency-Key: ' . $idempotencyKey;
+        }
+        $integratorId = $this->integratorId();
+        if ($integratorId !== '') {
+            $headers[] = 'x-integrator-id: ' . $integratorId;
         }
         foreach ($extraHeaders as $h) {
             if ($h !== '') {

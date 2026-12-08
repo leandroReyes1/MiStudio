@@ -88,6 +88,7 @@ return [
         'redirect_uri'           => $mpRedirectUri,
         'webhook_url'            => $mpWebhookUrl,
         'webhook_secret'         => (string) ($env('MERCADOPAGO_WEBHOOK_SECRET', '') ?: $env('MP_WEBHOOK_SECRET', '')),
+        'integrator_id'          => trim((string) $env('MP_INTEGRATOR_ID', '')),
         'subscription_price'     => max(1.0, (float) $env('MP_SUBSCRIPTION_PRICE', 10.00)),
         'subscription_plan_name' => (string) $env('MP_SUBSCRIPTION_PLAN_NAME', 'MiStudio Plus'),
         'marketplace_fee_pct'    => max(0.0, min(30.0, (float) $env('MP_MARKETPLACE_FEE_PCT', 0))),
