@@ -75,26 +75,50 @@ final class TestCheckoutProController extends Controller
         $amount = max(1.00, round($rawAmount, 2));
         $payerEmail = trim((string) ($body['payer_email'] ?? ''));
 
+        $integratorId = trim((string) ($body['integrator_id'] ?? '')) ?: $this->env('MP_CHECKOUT_PRO_INTEGRATOR_ID');
+        $rawInstallments = isset($body['installments']) && is_numeric($body['installments'])
+            ? (int) $body['installments']
+            : (int) ($this->env('MP_CHECKOUT_PRO_MAX_INSTALLMENTS') ?: 6);
+        $maxInstallments = max(1, min(24, $rawInstallments));
+
+        $rawExcluded = trim((string) ($body['excluded_payment_methods'] ?? ''))
+            ?: ($this->env('MP_CHECKOUT_PRO_EXCLUDED_METHOD') ?: 'amex');
+        $excludedMethods = [];
+        foreach (explode(',', $rawExcluded) as $m) {
+            $id = strtolower(trim($m));
+            if ($id !== '' && preg_match('/^[a-z0-9_-]+$/', $id) === 1) {
+                $excludedMethods[] = ['id' => $id];
+            }
+        }
+
         $origin = $this->requestOrigin($request);
         $basePath = rtrim($this->env('APP_BASE_PATH'), '/');
         $returnBase = $origin . $basePath . '/test-checkout-pro';
+        $pictureUrl = $origin . $basePath . '/assets/brand/MiStudio-1-dorado-sobre-negro.png';
         $webhookUrl = $this->env('MP_WEBHOOK_URL');
         if ($webhookUrl === '' && str_starts_with($origin, 'https://')) {
             $webhookUrl = $origin . $basePath . '/api/mp/webhooks';
         }
 
         $externalRef = 'cert-pro-' . date('YmdHis') . '-' . random_int(100, 999);
+        $paymentMethods = ['installments' => $maxInstallments];
+        if ($excludedMethods !== []) {
+            $paymentMethods['excluded_payment_methods'] = $excludedMethods;
+        }
+
         $payload = [
             'items' => [[
                 'id'          => 'cert-checkout-pro-01',
                 'title'       => 'Prueba Certificación Checkout Pro · MiStudio',
                 'description' => 'Pago de prueba para certificación de Checkout Pro (pruebaMiStudio)',
+                'picture_url' => $pictureUrl,
                 'category_id' => 'services',
                 'quantity'    => 1,
                 'currency_id' => 'MXN',
                 'unit_price'  => $amount,
             ]],
-            'back_urls' => [
+            'payment_methods'      => $paymentMethods,
+            'back_urls'            => [
                 'success' => $returnBase . '?result=success',
                 'failure' => $returnBase . '?result=failure',
                 'pending' => $returnBase . '?result=pending',
@@ -118,15 +142,20 @@ final class TestCheckoutProController extends Controller
             return $response->withStatus(502)->withHeader('Content-Type', 'text/html; charset=utf-8');
         }
 
+        $headers = [
+            'Accept: application/json',
+            'Content-Type: application/json',
+            'Authorization: Bearer ' . $accessToken,
+        ];
+        if ($integratorId !== '' && !str_starts_with($integratorId, '[')) {
+            $headers[] = 'x-integrator-id: ' . $integratorId;
+        }
+
         curl_setopt_array($ch, [
             CURLOPT_POST           => true,
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_TIMEOUT        => 20,
-            CURLOPT_HTTPHEADER     => [
-                'Accept: application/json',
-                'Content-Type: application/json',
-                'Authorization: Bearer ' . $accessToken,
-            ],
+            CURLOPT_HTTPHEADER     => $headers,
             CURLOPT_POSTFIELDS     => (string) json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
         ]);
 
@@ -225,6 +254,9 @@ final class TestCheckoutProController extends Controller
 
         $pkPreview = $pubKey !== '' ? substr($pubKey, 0, 22) . '…' : 'No configurada';
         $tokenStatus = $hasToken ? '<span style="color:#047857;font-weight:700;">Configurado ✓</span>' : '<span style="color:#BE123C;font-weight:700;">Falta en .env ✗</span>';
+        $defaultIntegrator = $this->env('MP_CHECKOUT_PRO_INTEGRATOR_ID');
+        $defaultInstallments = (int) ($this->env('MP_CHECKOUT_PRO_MAX_INSTALLMENTS') ?: 6);
+        $defaultExcluded = $this->env('MP_CHECKOUT_PRO_EXCLUDED_METHOD') ?: 'amex';
 
         return '<!doctype html><html lang="es"><head><meta charset="utf-8">'
             . '<meta name="viewport" content="width=device-width,initial-scale=1">'
@@ -242,15 +274,26 @@ final class TestCheckoutProController extends Controller
             . '<div><strong>App:</strong> pruebaMiStudio (aislada de suscripciones y estudios)</div>'
             . '<div><strong>Public Key:</strong> <code>' . $e($pkPreview) . '</code></div>'
             . '<div><strong>Access Token:</strong> ' . $tokenStatus . '</div>'
+            . '<div><strong>picture_url:</strong> <code>/assets/brand/MiStudio-1-dorado-sobre-negro.png</code></div>'
             . '</div>'
             . '<form method="POST" action="' . $e($basePath . '/test-checkout-pro/create') . '" style="display:grid;gap:14px;">'
+            . '<div><label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">x-integrator-id (de tu evaluación Mercado Pago)</label>'
+            . '<input type="text" name="integrator_id" value="' . $e($defaultIntegrator) . '" placeholder="dev_24c65fb163bf11ea96500242ac130004" style="width:100%;box-sizing:border-box;padding:11px 14px;border-radius:12px;border:1px solid #CBD5E1;font-size:13px;font-family:monospace;"></div>'
+            . '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">'
+            . '<div><label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">Máx. cuotas (installments)</label>'
+            . '<input type="number" name="installments" min="1" max="24" value="' . $defaultInstallments . '" required style="width:100%;box-sizing:border-box;padding:11px 14px;border-radius:12px;border:1px solid #CBD5E1;font-size:14px;font-weight:700;"></div>'
+            . '<div><label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">Método excluido (ID)</label>'
+            . '<input type="text" name="excluded_payment_methods" value="' . $e($defaultExcluded) . '" placeholder="ej. amex, oxxo" style="width:100%;box-sizing:border-box;padding:11px 14px;border-radius:12px;border:1px solid #CBD5E1;font-size:14px;"></div>'
+            . '</div>'
+            . '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">'
             . '<div><label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">Monto de prueba (MXN)</label>'
             . '<input type="number" name="amount" step="0.01" min="1" value="10.00" required style="width:100%;box-sizing:border-box;padding:11px 14px;border-radius:12px;border:1px solid #CBD5E1;font-size:15px;font-weight:700;"></div>'
-            . '<div><label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">Correo del comprador (opcional)</label>'
+            . '<div><label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">Correo comprador (opcional)</label>'
             . '<input type="email" name="payer_email" placeholder="comprador@ejemplo.com" style="width:100%;box-sizing:border-box;padding:11px 14px;border-radius:12px;border:1px solid #CBD5E1;font-size:14px;"></div>'
+            . '</div>'
             . '<button type="submit" style="cursor:pointer;width:100%;border:0;border-radius:14px;background:#C5A880;color:#121214;padding:14px 18px;font-size:15px;font-weight:800;box-shadow:0 10px 24px -10px rgba(197,168,128,.75);">Ir a Checkout Pro (Mercado Pago) →</button>'
             . '</form>'
-            . '<p style="margin:16px 0 0;font-size:11px;color:#94A3B8;text-align:center;">Crea una preferencia vía POST /checkout/preferences y redirige a init_point. Al regresar, muestra el payment_id.</p>'
+            . '<p style="margin:16px 0 0;font-size:11px;color:#94A3B8;text-align:center;">Envía x-integrator-id, picture_url, installments, excluded_payment_methods y notification_url al crear la preferencia.</p>'
             . '</div>'
             . '<script>function copyPid(){var el=document.getElementById("cert-payment-id");if(!el)return;navigator.clipboard.writeText(el.textContent.trim()).then(function(){var b=document.getElementById("copy-btn");if(b){b.textContent="¡Copiado ✓!";setTimeout(function(){b.textContent="Copiar payment_id";},2000);}});}</script>'
             . '</body></html>';

@@ -568,6 +568,11 @@ final class MercadoPagoService
             return ['received' => true, 'ignored' => true];
         }
 
+        // Checkout Pro envía también topic=merchant_order; responder siempre 200 OK
+        if (str_contains($type, 'merchant_order')) {
+            return ['received' => true, 'topic' => $type, 'id' => $dataId];
+        }
+
         $resource = [];
         if (str_contains($type, 'preapproval')) {
             $resource = $this->mp->getPreapproval($dataId);
@@ -587,7 +592,15 @@ final class MercadoPagoService
             }
         }
 
-        $resource = $this->mp->getPayment($dataId, $accessToken);
+        try {
+            $resource = $this->mp->getPayment($dataId, $accessToken);
+        } catch (AppException $e) {
+            // Si el pago pertenece a otra app temporal (ej. pruebaMiStudio en certificación Checkout Pro),
+            // responder siempre HTTP 200 OK para que Mercado Pago valide la recepción del webhook.
+            error_log(sprintf('[MercadoPago Webhook 200-OK Fallback] type=%s id=%s msg=%s', $type, $dataId, $e->getMessage()));
+
+            return ['received' => true, 'external_app' => true, 'id' => $dataId];
+        }
         $status = strtolower((string) ($resource['status'] ?? 'pending'));
         $extRef = (string) ($resource['external_reference'] ?? '');
 
