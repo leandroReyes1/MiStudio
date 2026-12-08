@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers\Admin;
 
 use App\Controllers\Controller;
+use App\Services\OnboardingService;
 use App\Services\TenantMediaService;
 use App\Services\TenantSettingsService;
 use Psr\Http\Message\ResponseInterface as Response;
@@ -16,7 +17,14 @@ final class SettingsController extends Controller
     public function __construct(
         private readonly TenantSettingsService $settings,
         private readonly TenantMediaService $media,
+        private readonly OnboardingService $onboarding,
     ) {
+    }
+
+    /** POST /api/admin/subscription/cancel — Cancela la membresía del estudio actual (solo dueño/admin) */
+    public function cancelSubscription(Request $request, Response $response): Response
+    {
+        return $this->json($response, $this->onboarding->cancelOwnSubscription($this->tenantId($request)));
     }
 
     /** GET /api/admin/settings */

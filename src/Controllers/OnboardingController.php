@@ -27,6 +27,12 @@ final class OnboardingController extends Controller
         return $this->json($response, $this->onboarding->startRegistration($this->input($request)), 201);
     }
 
+    /** POST /api/onboarding/renew/start */
+    public function startRenewal(Request $request, Response $response): Response
+    {
+        return $this->json($response, $this->onboarding->startRenewal($this->input($request)));
+    }
+
     /** POST /api/onboarding/{id}/verify-otp
      *  @param array<string, string> $args */
     public function verifyOtp(Request $request, Response $response, array $args): Response

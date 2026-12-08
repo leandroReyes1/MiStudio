@@ -29,7 +29,9 @@ function onboarding() {
     return {
         countryCodes: COUNTRY_CODES,
         joinOpen: false,
+        regMode: 'new', // 'new' | 'renew'
         step: 1,
+        renewForm: { email: '', password: '' },
         config: {},
         selectedPlanSlug: 'mistudio-plus-1m',
         switchingPlan: false,
@@ -66,7 +68,11 @@ function onboarding() {
 
         async init() {
             const params = new URLSearchParams(window.location.search);
-            if (params.get('unirse') === '1' || window.location.hash === '#unirse') {
+            if (params.get('renew') === '1' || window.location.hash === '#renovar') {
+                this.joinOpen = true;
+                this.regMode = 'renew';
+                this.step = 1;
+            } else if (params.get('unirse') === '1' || window.location.hash === '#unirse') {
                 this.joinOpen = true;
             }
             try {
@@ -191,6 +197,33 @@ function onboarding() {
             if (raw.startsWith('+')) return digits;
             if (digits.length > 10 && digits.startsWith(codeDigits)) return digits;
             return codeDigits + digits;
+        },
+
+        async submitRenewal() {
+            if (this.submitting) return;
+            this.errors = {};
+            this.submitting = true;
+            try {
+                const { data } = await Api.post('/api/onboarding/renew/start', {
+                    email: (this.renewForm.email || '').trim().toLowerCase(),
+                    password: this.renewForm.password,
+                    plan_slug: this.selectedPlanSlug,
+                });
+                this.registration = data;
+                if (data?.plan_slug) this.selectedPlanSlug = data.plan_slug;
+                this.step = 2;
+                this.notify('Cuenta verificada. Elige tu modalidad y realiza tu pago para reanudarla.');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+                this.$nextTick(() => this.mountCardBrick());
+            } catch (error) {
+                if (error.status === 422 && error.details && Object.keys(error.details).length) {
+                    this.errors = error.details;
+                } else {
+                    this.errors = { general: error.message };
+                }
+            } finally {
+                this.submitting = false;
+            }
         },
 
         async submitRegister() {

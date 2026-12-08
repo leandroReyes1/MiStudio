@@ -265,17 +265,21 @@ final class SuperAdminService
             $nextExpiry = $this->normalizeDateInput($customExpires);
         }
 
-        $cancelMp = !empty($input['cancel_mp']);
+        $cancelMp = !empty($input['cancel_mp']) || $status === 'cancelled';
+        $pauseMp = $status === 'suspended' && !$cancelMp && ($input['pause_mp'] ?? true);
+        $resumeMp = $status === 'active' && ($input['resume_mp'] ?? true);
         $mpCancelled = false;
+        $mpPaused = false;
+        $mpResumed = false;
         $mpCancelNote = null;
 
+        $preapprovalId = $this->tenants->findLatestPreapprovalId($tenantId);
         if ($cancelMp && in_array($status, ['cancelled', 'suspended'], true)) {
-            $preapprovalId = $this->tenants->findLatestPreapprovalId($tenantId);
             if ($preapprovalId !== null && $preapprovalId !== '') {
                 try {
                     $mpRes = $this->mpClient->cancelPreapproval($preapprovalId);
                     $mpCancelled = true;
-                    $mpCancelNote = 'Suscripción cancelada en Mercado Pago (' . $preapprovalId . ').';
+                    $mpCancelNote = 'Suscripción cancelada en Mercado Pago (' . $preapprovalId . '). No se harán más cobros.';
                     $this->payments->updateStatusByPreapprovalId(
                         $preapprovalId,
                         'cancelled',
@@ -286,6 +290,32 @@ final class SuperAdminService
                 }
             } else {
                 $mpCancelNote = 'Este estudio no tiene una suscripción recurrente registrada en Mercado Pago.';
+            }
+        } elseif ($pauseMp && $preapprovalId !== null && $preapprovalId !== '') {
+            try {
+                $mpRes = $this->mpClient->pausePreapproval($preapprovalId);
+                $mpPaused = true;
+                $mpCancelNote = 'Cobros pausados en Mercado Pago (' . $preapprovalId . '). No se le cobrará mientras esté suspendido.';
+                $this->payments->updateStatusByPreapprovalId(
+                    $preapprovalId,
+                    'paused',
+                    (string) json_encode($mpRes, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                );
+            } catch (AppException $e) {
+                $mpCancelNote = 'Cuenta suspendida, pero no se pudo pausar en Mercado Pago (' . $e->getMessage() . ').';
+            }
+        } elseif ($resumeMp && $preapprovalId !== null && $preapprovalId !== '' && (string) ($tenant['subscription_status'] ?? '') === 'suspended') {
+            try {
+                $mpRes = $this->mpClient->resumePreapproval($preapprovalId);
+                $mpResumed = true;
+                $mpCancelNote = 'Cobros reanudados en Mercado Pago (' . $preapprovalId . ').';
+                $this->payments->updateStatusByPreapprovalId(
+                    $preapprovalId,
+                    'authorized',
+                    (string) json_encode($mpRes, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                );
+            } catch (AppException $e) {
+                $mpCancelNote = 'Cuenta reactivada, pero Mercado Pago indicó: ' . $e->getMessage();
             }
         }
 
@@ -312,6 +342,8 @@ final class SuperAdminService
             'subscription_expires_at' => $updated['subscription_expires_at'] ?? $updated['subscription_renews_at'] ?? null,
             'subscription_plan'       => $updated['subscription_plan'] ?? null,
             'mp_cancelled'            => $mpCancelled,
+            'mp_paused'               => $mpPaused,
+            'mp_resumed'              => $mpResumed,
             'mp_cancel_note'          => $mpCancelNote,
         ];
     }

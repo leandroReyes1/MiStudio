@@ -342,8 +342,16 @@ $assetVer = (string) ($appConfig['appVersion'] ?? '1');
                                                 <button type="button"
                                                         x-show="['active', 'courtesy'].includes(sub.subscription_status)"
                                                         @click="quickAction(sub, 'suspended')"
-                                                        class="rounded-xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 px-2.5 py-1.5 text-xs font-medium text-rose-300 transition">
+                                                        class="rounded-xl border border-amber-500/35 bg-amber-500/10 hover:bg-amber-500/20 px-2.5 py-1.5 text-xs font-medium text-amber-300 transition"
+                                                        title="Suspende acceso y pausa cobros en Mercado Pago">
                                                     Suspender
+                                                </button>
+                                                <button type="button"
+                                                        x-show="sub.subscription_status !== 'cancelled'"
+                                                        @click="quickAction(sub, 'cancelled')"
+                                                        class="rounded-xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 px-2.5 py-1.5 text-xs font-medium text-rose-300 transition"
+                                                        title="Cancela definitivamente la membresía y cobros recurrentes">
+                                                    Cancelar
                                                 </button>
                                                 <button type="button"
                                                         x-show="!['active', 'courtesy'].includes(sub.subscription_status)"
@@ -580,7 +588,7 @@ $assetVer = (string) ($appConfig['appVersion'] ?? '1');
                 </div>
 
                 <p class="text-[11px] text-zinc-400 leading-relaxed">
-                    Al guardar se sincroniza automáticamente el estado del dueño en <strong>ID · Access &amp; Identity</strong>. Si se suspende o cancela, su panel admin y su portal público quedarán deshabilitados hasta reactivarlo.
+                    Al guardar se sincroniza automáticamente con <strong>ID · Access &amp; Identity</strong> y Mercado Pago: al <strong>Suspender</strong> se pausan los cobros automáticos para no cobrar mientras no usa la cuenta; al <strong>Reactivar</strong> se reanudan; al <strong>Cancelar</strong> se cancela definitivamente la suscripción (deberá suscribirse de nuevo para reanudar su estudio).
                 </p>
 
                 <div class="flex flex-col-reverse sm:flex-row gap-2.5 sm:justify-end">

@@ -84,7 +84,7 @@ final class TenantSubscription
         string $reason,
         string $audience = 'portal',
         string $supportEmail = 'contacto@mistudio.style',
-        string $renewUrl = 'https://mistudio.style/#planes',
+        string $renewUrl = 'https://mistudio.style/?renew=1',
     ): string {
         $studioName = htmlspecialchars((string) ($tenant['name'] ?? 'Este estudio'), ENT_QUOTES, 'UTF-8');
         $studioSlug = htmlspecialchars((string) ($tenant['slug'] ?? ''), ENT_QUOTES, 'UTF-8');

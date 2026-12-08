@@ -480,17 +480,57 @@
             </template>
         </ol>
 
-        <!-- ======================================================== PASO 1: Formulario de Registro -->
+        <!-- ======================================================== PASO 1: Formulario de Registro o Reanudación -->
         <section x-show="step === 1" class="card p-4 sm:p-8">
             <div class="border-b border-slate-100 pb-4 sm:pb-5">
-                <p class="text-[11px] sm:text-xs font-bold uppercase tracking-widest text-brand-ink">Paso 1 de 2 · Crea tu estudio</p>
-                <h1 class="mt-1 text-xl sm:text-3xl font-extrabold tracking-tight text-slate-900">Únete a MiStudio</h1>
-                <p class="mt-1 text-xs sm:text-sm text-slate-500">Completa los datos de tu negocio para preparar tu panel administrativo y tu enlace público.</p>
+                <p class="text-[11px] sm:text-xs font-bold uppercase tracking-widest text-brand-ink"
+                   x-text="regMode === 'renew' ? 'Paso 1 de 2 · Reanuda tu estudio' : 'Paso 1 de 2 · Crea tu estudio'"></p>
+                <h1 class="mt-1 text-xl sm:text-3xl font-extrabold tracking-tight text-slate-900"
+                    x-text="regMode === 'renew' ? 'Reanudar mi membresía' : 'Únete a MiStudio'"></h1>
+                <p class="mt-1 text-xs sm:text-sm text-slate-500"
+                   x-text="regMode === 'renew'
+                       ? 'Ingresa las credenciales de tu cuenta anterior. Al completar tu nuevo pago recuperarás tu estudio tal como lo dejaste.'
+                       : 'Completa los datos de tu negocio para preparar tu panel administrativo y tu enlace público.'"></p>
+
+                <div class="mt-4 grid grid-cols-2 gap-1.5 rounded-2xl bg-slate-100 p-1 text-xs font-bold">
+                    <button type="button" @click="regMode = 'new'; errors = {}"
+                            class="rounded-xl py-2 px-3 transition"
+                            :class="regMode === 'new' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'">
+                        Nuevo estudio
+                    </button>
+                    <button type="button" @click="regMode = 'renew'; errors = {}"
+                            class="rounded-xl py-2 px-3 transition"
+                            :class="regMode === 'renew' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'">
+                        Ya tengo cuenta · Reanudar
+                    </button>
+                </div>
             </div>
 
             <p x-show="errors.general" class="mt-4 rounded-xl bg-rose-50 p-3 text-xs font-semibold text-rose-700" x-text="errors.general"></p>
 
-            <form class="mt-5 sm:mt-6 space-y-4" @submit.prevent="submitRegister()">
+            <!-- Formulario B: Reanudar cuenta existente con credenciales anteriores -->
+            <form x-show="regMode === 'renew'" class="mt-5 sm:mt-6 space-y-4" @submit.prevent="submitRenewal()">
+                <div>
+                    <label class="label">Correo electrónico de tu estudio</label>
+                    <input type="email" class="input" x-model="renewForm.email" required placeholder="tu@estudio.com" autocomplete="username">
+                    <p class="field-error" x-show="errors.email" x-text="errors.email"></p>
+                </div>
+                <div>
+                    <label class="label">Contraseña de tu cuenta</label>
+                    <input type="password" class="input" x-model="renewForm.password" required placeholder="Tu contraseña anterior" autocomplete="current-password">
+                    <p class="field-error" x-show="errors.password" x-text="errors.password"></p>
+                </div>
+                <div class="flex items-start gap-2.5 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3.5 text-xs text-emerald-900">
+                    <svg class="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5"/></svg>
+                    <span>Conservamos todos tus servicios, citas, clientes, productos, galería y enlace público. En cuanto confirmes tu nuevo pago, tu cuenta se reactiva al instante con tus mismas credenciales.</span>
+                </div>
+                <button type="submit" class="btn-primary w-full py-3.5 text-sm font-bold shadow-md" :disabled="submitting">
+                    <span x-text="submitting ? 'Verificando tu cuenta…' : 'Verificar credenciales y continuar al pago →'"></span>
+                </button>
+            </form>
+
+            <!-- Formulario A: Registro de nuevo estudio -->
+            <form x-show="regMode === 'new'" class="mt-5 sm:mt-6 space-y-4" @submit.prevent="submitRegister()">
                 <div>
                     <label class="label">Nombre del negocio</label>
                     <input id="onb-business-name" type="text" class="input" x-model="form.business_name" required maxlength="120" placeholder="Ej. Estudio Luna Nails & Lashes">
@@ -692,8 +732,12 @@
                 <svg class="h-8 w-8 sm:h-9 sm:w-9" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7"/></svg>
             </div>
             <p class="mt-4 text-[11px] sm:text-xs font-extrabold uppercase tracking-widest text-brand-ink">Membresía MiStudio Activa</p>
-            <h2 class="mt-1 text-xl sm:text-3xl font-extrabold text-slate-900">¡Pago validado! Ya eres miembro oficial</h2>
-            <p class="mx-auto mt-2 max-w-lg text-xs sm:text-sm leading-relaxed text-slate-600" x-text="activation?.redirect_message || 'Tu estudio ya está activo. Revisa tu correo electrónico para ver tus credenciales de acceso e ingresa a tu Panel Administrativo.'"></p>
+            <h2 class="mt-1 text-xl sm:text-3xl font-extrabold text-slate-900"
+                x-text="(registration?.is_renewal || regMode === 'renew') ? '¡Cuenta reanudada! Tu estudio está activo de nuevo' : '¡Pago validado! Ya eres miembro oficial'"></h2>
+            <p class="mx-auto mt-2 max-w-lg text-xs sm:text-sm leading-relaxed text-slate-600"
+               x-text="(registration?.is_renewal || regMode === 'renew')
+                   ? 'Tu estudio se reactivó con todos tus datos, servicios y configuraciones intactas. Ingresa a tu Panel Administrativo con tus mismas credenciales.'
+                   : (activation?.redirect_message || 'Tu estudio ya está activo. Revisa tu correo electrónico para ver tus credenciales de acceso e ingresa a tu Panel Administrativo.')"></p>
 
             <div class="mx-auto mt-5 sm:mt-6 max-w-md space-y-2.5 rounded-2xl border border-slate-200 bg-slate-50 p-3.5 sm:p-4 text-left text-xs">
                 <div>

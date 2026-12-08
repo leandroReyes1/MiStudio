@@ -292,10 +292,19 @@ function superAdminApp() {
         },
 
         async quickAction(sub, targetStatus) {
-            const label = targetStatus === 'active' ? 'reactivar' : (targetStatus === 'cancelled' ? 'cancelar' : 'suspender');
-            const extra = (targetStatus === 'cancelled' && sub.mp_preapproval_id)
-                ? ' También puedes usar "Gestionar" para cancelar el cobro recurrente en Mercado Pago.'
-                : '';
+            const label = targetStatus === 'active'
+                ? 'reactivar'
+                : (targetStatus === 'cancelled' ? 'cancelar definitivamente' : 'suspender');
+            let extra = '';
+            if (targetStatus === 'suspended') {
+                extra = sub.mp_preapproval_id
+                    ? '\n\nSe bloqueará su acceso y se PAUSARÁN automáticamente los cobros en Mercado Pago para no cobrarle mientras esté suspendido.'
+                    : '\n\nSe bloqueará su acceso hasta que decidas reactivarlo.';
+            } else if (targetStatus === 'cancelled') {
+                extra = '\n\nSe cancelará la membresía y los cobros recurrentes en Mercado Pago. Conservaremos sus datos para que pueda reanudar su estudio volviendo a pagar con sus mismas credenciales.';
+            } else if (targetStatus === 'active' && sub.mp_preapproval_id) {
+                extra = '\n\nSe habilitará su acceso y se reanudarán los cobros en Mercado Pago si estaban pausados.';
+            }
             if (!window.confirm(`¿Confirmas ${label} la suscripción de "${sub.name}"?${extra}`)) return;
             try {
                 const res = await api('PATCH', `/api/superadmin/subscribers/${sub.id}`, {

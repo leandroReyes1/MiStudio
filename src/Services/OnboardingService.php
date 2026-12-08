@@ -625,31 +625,44 @@ final class OnboardingService
 
         $authUserId = $reg['external_user_id'] !== null ? (string) $reg['external_user_id'] : null;
         $sentViaId = false;
+        $existingTenant = $this->tenants->findBySlug((string) $reg['slug']);
+        $isExistingRenewal = $existingTenant !== null && !empty($existingTenant['external_owner_id']);
 
-        // Aprovisionamiento oficial en ID (con Idempotency-Key obligatorio para reintentos de Mercado Pago)
+        // Aprovisionamiento o reactivación en ID:
+        // - Si es renovación de una cuenta existente con external_owner_id, solo reactivamos su cuenta en ID conservando sus credenciales intactas.
+        // - Si es un estudio nuevo, aprovisionamos en ID con Idempotency-Key.
         if ($this->idAuth->isConfigured()) {
-            $eventId = $mpPaymentId ?? $mpPreapprovalId ?? "reg-{$regId}";
-            $provPayload = [
-                'email'              => (string) $reg['owner_email'],
-                'name'               => (string) $reg['owner_name'],
-                'role'               => 'admin',
-                'sendEmail'          => true,
-                'loginUrl'           => $urls['login_url'],
-                'passwordChangeMode' => 'recommended',
-            ];
-            if (!empty($reg['owner_recovery_email'])) {
-                $provPayload['recoveryEmail'] = (string) $reg['owner_recovery_email'];
-            }
-            $prov = $this->idAuth->provisionUser($provPayload, "mp-payment-{$eventId}");
+            if ($isExistingRenewal) {
+                $authUserId = (string) $existingTenant['external_owner_id'];
+                $resStatus = $this->idAuth->setUserStatus($authUserId, true);
+                if (!$resStatus['ok']) {
+                    $errMsg = (string) ($resStatus['data']['error'] ?? $resStatus['data']['message'] ?? 'Error reactivando tu cuenta en ID.');
+                    throw new AppException($errMsg, $resStatus['status'] >= 400 ? $resStatus['status'] : 502, 'ID_REACTIVATE_FAILED');
+                }
+            } else {
+                $eventId = $mpPaymentId ?? $mpPreapprovalId ?? "reg-{$regId}";
+                $provPayload = [
+                    'email'              => (string) $reg['owner_email'],
+                    'name'               => (string) $reg['owner_name'],
+                    'role'               => 'admin',
+                    'sendEmail'          => true,
+                    'loginUrl'           => $urls['login_url'],
+                    'passwordChangeMode' => 'recommended',
+                ];
+                if (!empty($reg['owner_recovery_email'])) {
+                    $provPayload['recoveryEmail'] = (string) $reg['owner_recovery_email'];
+                }
+                $prov = $this->idAuth->provisionUser($provPayload, "mp-payment-{$eventId}");
 
-            if (!$prov['ok']) {
-                $errMsg = (string) ($prov['data']['error'] ?? $prov['data']['message'] ?? 'Error aprovisionando cuenta en ID.');
-                $errCode = (string) ($prov['data']['code'] ?? 'ID_PROVISION_FAILED');
-                throw new AppException($errMsg, $prov['status'] >= 400 ? $prov['status'] : 502, $errCode);
-            }
+                if (!$prov['ok']) {
+                    $errMsg = (string) ($prov['data']['error'] ?? $prov['data']['message'] ?? 'Error aprovisionando cuenta en ID.');
+                    $errCode = (string) ($prov['data']['code'] ?? 'ID_PROVISION_FAILED');
+                    throw new AppException($errMsg, $prov['status'] >= 400 ? $prov['status'] : 502, $errCode);
+                }
 
-            $authUserId = isset($prov['data']['user']['id']) ? (string) $prov['data']['user']['id'] : $authUserId;
-            $sentViaId = !empty($prov['data']['emailSent']);
+                $authUserId = isset($prov['data']['user']['id']) ? (string) $prov['data']['user']['id'] : $authUserId;
+                $sentViaId = !empty($prov['data']['emailSent']);
+            }
         }
 
         $this->transaction->run(function () use ($reg, $regId, $plan, $expiresAt, $mpPaymentId, $mpPreapprovalId, $authUserId): int {
@@ -657,6 +670,7 @@ final class OnboardingService
             if ($existing !== null) {
                 $tid = (int) $existing['id'];
                 $this->tenants->updateSubscriptionStatus($tid, 'active', $expiresAt, $expiresAt, (string) $plan['slug']);
+                $this->tenants->updateIsCourtesy($tid, false);
                 if ($authUserId !== null && $authUserId !== '') {
                     $this->tenants->setExternalOwnerId($tid, $authUserId);
                 }
@@ -696,6 +710,137 @@ final class OnboardingService
         );
 
         return $this->status($regId);
+    }
+
+    /**
+     * Permite a un dueño con membresía cancelada o vencida reanudar su misma cuenta:
+     * valida sus credenciales existentes y lo envía directo al paso de pago sin perder datos.
+     *
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     */
+    public function startRenewal(array $input): array
+    {
+        $v = new Validator($input);
+        $email = $v->email('email', required: true);
+        $password = $v->string('password', required: true, min: 4, max: 120);
+        $v->validate();
+
+        $emailLower = strtolower(trim((string) $email));
+        $tenant = $this->tenants->findByOwnerEmail($emailLower);
+        if ($tenant === null) {
+            throw new ValidationException(['email' => 'No encontramos ningún estudio registrado con este correo.']);
+        }
+
+        $sub = \App\Support\TenantSubscription::evaluate($tenant);
+        if ($sub['reason'] === 'suspended') {
+            throw new ConflictException(
+                'Tu cuenta fue suspendida por administración. Escribe a contacto@mistudio.style para aclararlo.',
+                'ACCOUNT_SUSPENDED',
+            );
+        }
+        if ($sub['allowed']) {
+            throw new ConflictException(
+                'Tu membresía ya está activa. Puedes iniciar sesión directamente en tu Panel Administrativo.',
+                'ALREADY_ACTIVE',
+            );
+        }
+
+        // Verifica contraseña contra ID (si estaba deshabilitada por cancelación, la valida de forma segura sin dejarla abierta antes del pago)
+        if ($this->idAuth->isConfigured()) {
+            $extId = trim((string) ($tenant['external_owner_id'] ?? ''));
+            $loginRes = $this->idAuth->login($emailLower, (string) $password);
+            if (!$loginRes['ok'] && $extId !== '' && in_array($loginRes['status'], [401, 403], true)) {
+                $tempEnabled = $this->idAuth->setUserStatus($extId, true);
+                if ($tempEnabled['ok']) {
+                    $loginRes = $this->idAuth->login($emailLower, (string) $password);
+                    // Vuelve a deshabilitar hasta que se complete el pago
+                    $this->idAuth->setUserStatus($extId, false);
+                }
+            }
+            if (!$loginRes['ok']) {
+                throw new ValidationException(['password' => 'Correo o contraseña incorrectos. Usa las credenciales con las que entrabas a tu estudio.']);
+            }
+        }
+
+        $requestedPlanSlug = is_string($input['plan_slug'] ?? null) ? strtolower(trim((string) $input['plan_slug'])) : '';
+        $plan = $requestedPlanSlug !== ''
+            ? $this->plans->findBySlug($requestedPlanSlug)
+            : $this->plans->findDefault();
+        $planSlug = $plan !== null ? (string) $plan['slug'] : SubscriptionPlanRepository::DEFAULT_PLAN_SLUG;
+        $planAmount = $plan !== null ? (float) $plan['transaction_amount'] : $this->mp->subscriptionPrice();
+        $planName = $plan !== null ? (string) $plan['name'] : 'MiStudio Plus - Mensual';
+
+        $regId = $this->registrations->create([
+            'business_name'        => (string) $tenant['name'],
+            'slug'                 => (string) $tenant['slug'],
+            'plan_slug'            => $planSlug,
+            'owner_name'           => (string) ($tenant['owner_name'] ?: $tenant['name']),
+            'owner_email'          => $emailLower,
+            'owner_recovery_email' => null,
+            'owner_phone'          => (string) ($tenant['owner_phone'] ?: $tenant['whatsapp_number'] ?: '0000000000'),
+            'accepted_terms_at'    => (new DateTimeImmutable('now'))->format('Y-m-d H:i:s'),
+            'password_hash'        => null,
+            'otp_code_hash'        => null,
+            'otp_channel'          => 'email',
+            'otp_expires_at'       => null,
+            'amount'               => $planAmount,
+            'status'               => 'pending_payment',
+        ]);
+
+        return [
+            'registration_id' => $regId,
+            'is_renewal'      => true,
+            'slug'            => (string) $tenant['slug'],
+            'plan_slug'       => $planSlug,
+            'plan_name'       => $planName,
+            'frequency'       => (int) ($plan['frequency'] ?? 1),
+            'frequency_type'  => (string) ($plan['frequency_type'] ?? 'months'),
+            'business_name'   => (string) $tenant['name'],
+            'owner_name'      => (string) ($tenant['owner_name'] ?: $tenant['name']),
+            'owner_email'     => $emailLower,
+            'amount'          => $planAmount,
+            'status'          => 'pending_payment',
+            'urls'            => $this->studioUrls((string) $tenant['slug']),
+        ];
+    }
+
+    /**
+     * Permite al dueño de un estudio cancelar su propia membresía desde su Panel Administrativo.
+     * Cancela el cobro recurrente en Mercado Pago, marca el estudio como `cancelled` y revoca sesiones en ID.
+     * Sus datos se conservan intactos por si decide reanudar pagando de nuevo.
+     *
+     * @return array<string, mixed>
+     */
+    public function cancelOwnSubscription(int $tenantId): array
+    {
+        $tenant = $this->tenants->findById($tenantId) ?? throw new NotFoundException('Estudio no encontrado.');
+
+        $mpCancelled = false;
+        $mpNote = null;
+        $preapprovalId = $this->tenants->findLatestPreapprovalId($tenantId);
+        if ($preapprovalId !== null && $preapprovalId !== '') {
+            try {
+                $mpRes = $this->mp->cancelPreapproval($preapprovalId);
+                $mpCancelled = true;
+                $this->payments->updateStatusByPreapprovalId(
+                    $preapprovalId,
+                    'cancelled',
+                    (string) json_encode($mpRes, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                );
+            } catch (AppException $e) {
+                $mpNote = $e->getMessage();
+            }
+        }
+
+        $this->setTenantSubscriptionStatus($tenantId, 'cancelled');
+
+        return [
+            'cancelled'    => true,
+            'mp_cancelled' => $mpCancelled,
+            'mp_note'      => $mpNote,
+            'renew_url'    => 'https://mistudio.style/?renew=1',
+        ];
     }
 
     /**

@@ -89,6 +89,7 @@ return static function (App $app): void {
     $app->group('/api/onboarding', function (RouteCollectorProxy $group): void {
         $group->get('/config', [OnboardingController::class, 'config']);
         $group->post('/register', [OnboardingController::class, 'register']);
+        $group->post('/renew/start', [OnboardingController::class, 'startRenewal']);
         $group->post('/{id:[0-9]+}/verify-otp', [OnboardingController::class, 'verifyOtp']);
         $group->post('/{id:[0-9]+}/resend-otp', [OnboardingController::class, 'resendOtp']);
         $group->patch('/{id:[0-9]+}/plan', [OnboardingController::class, 'selectPlan']);
@@ -273,6 +274,7 @@ return static function (App $app): void {
         $group->group('', function (RouteCollectorProxy $adm): void {
             $adm->put('/settings', [SettingsController::class, 'update']);
             $adm->post('/welcome/seen', [SettingsController::class, 'markWelcomeSeen']);
+            $adm->post('/subscription/cancel', [SettingsController::class, 'cancelSubscription']);
             $adm->get('/mp/oauth/url', [MercadoPagoController::class, 'oauthUrl']);
             $adm->post('/mp/oauth/manual-dev', [MercadoPagoController::class, 'connectManualDev']);
             $adm->delete('/mp/oauth', [MercadoPagoController::class, 'disconnect']);

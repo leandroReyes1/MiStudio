@@ -190,6 +190,18 @@ final class MercadoPagoClient
         return $this->request('GET', '/preapproval/' . rawurlencode($id), null, $this->platformToken());
     }
 
+    /** Pausa una suscripción recurrente en Mercado Pago para evitar cobros mientras el estudio está suspendido. @return array<string, mixed> */
+    public function pausePreapproval(string $id): array
+    {
+        return $this->request('PUT', '/preapproval/' . rawurlencode($id), ['status' => 'paused'], $this->platformToken());
+    }
+
+    /** Reanuda una suscripción recurrente pausada en Mercado Pago al reactivar el estudio. @return array<string, mixed> */
+    public function resumePreapproval(string $id): array
+    {
+        return $this->request('PUT', '/preapproval/' . rawurlencode($id), ['status' => 'authorized'], $this->platformToken());
+    }
+
     /** Cancela una suscripción recurrente activa en Mercado Pago (PUT /preapproval/{id}). @return array<string, mixed> */
     public function cancelPreapproval(string $id): array
     {

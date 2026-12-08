@@ -201,6 +201,7 @@ function admin() {
         businessScheduleDays: [],
         businessScheduleErrors: {},
         savingBusinessSchedule: false,
+        cancellingMembership: false,
         closureForm: { mode: 'today', date: '', time: '', reason: '' },
         savingClosure: false,
 
@@ -713,6 +714,27 @@ function admin() {
                 }
             } catch (error) {
                 this.notify(error.message, 'error');
+            }
+        },
+
+        async cancelOwnMembership() {
+            if (this.cancellingMembership) return;
+            const ok = window.confirm(
+                '¿Seguro que deseas cancelar tu membresía MiStudio Plus?\n\n'
+                + '• Se cancelarán los cobros automáticos en Mercado Pago.\n'
+                + '• Tu panel administrativo y tu portal público quedarán deshabilitados.\n'
+                + '• Todos tus datos, servicios, clientes e historial se conservarán intactos: si decides volver, solo ingresa con tus mismas credenciales y vuelve a pagar para reanudar tu cuenta.'
+            );
+            if (!ok) return;
+            this.cancellingMembership = true;
+            try {
+                const { data } = await Api.post('/api/admin/subscription/cancel', {});
+                this.notify('Tu membresía fue cancelada. Redirigiendo…');
+                try { await Api.post('/auth/logout', {}); } catch (_) {}
+                window.location.href = data?.renew_url || 'https://mistudio.style/?renew=1';
+            } catch (error) {
+                this.notify(error.message || 'No se pudo cancelar la membresía.', 'error');
+                this.cancellingMembership = false;
             }
         },
 
