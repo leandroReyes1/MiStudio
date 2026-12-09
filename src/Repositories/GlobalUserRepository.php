@@ -92,7 +92,6 @@ final class GlobalUserRepository extends Repository
              FROM clients c
              INNER JOIN tenants t ON t.id = c.tenant_id
              WHERE c.global_user_id = :global_user_id
-               AND t.is_active = 1
                AND t.subscription_status IN ('active', 'courtesy')
                AND (t.subscription_expires_at IS NULL OR NOW() <= DATE_ADD(t.subscription_expires_at, INTERVAL 3 DAY))
              ORDER BY c.updated_at DESC, t.name ASC",

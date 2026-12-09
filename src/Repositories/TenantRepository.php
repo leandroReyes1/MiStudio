@@ -499,8 +499,7 @@ final class TenantRepository extends Repository
                     t.subscription_status, t.subscription_plan, t.subscription_expires_at, t.is_courtesy,
                     t.renewal_notice_5d_sent_at, t.renewal_notice_1d_sent_at, t.renewal_notice_0d_sent_at
              FROM tenants t
-             WHERE t.is_active = 1
-               AND t.subscription_status IN ('active', 'courtesy')
+             WHERE t.subscription_status IN ('active', 'courtesy')
                AND t.subscription_expires_at IS NOT NULL
                AND t.subscription_expires_at >= NOW()
                AND t.subscription_expires_at <= DATE_ADD(NOW(), INTERVAL 5 DAY)
@@ -545,8 +544,7 @@ final class TenantRepository extends Repository
         return $this->fetchAll(
             "SELECT " . self::COLUMNS . "
              FROM tenants
-             WHERE is_active = 1
-               AND is_courtesy = 0
+             WHERE is_courtesy = 0
                AND subscription_status IN ('active', 'past_due')
                AND subscription_expires_at IS NOT NULL
                AND NOW() > DATE_ADD(subscription_expires_at, INTERVAL :days DAY)
@@ -567,8 +565,7 @@ final class TenantRepository extends Repository
         return $this->fetchAll(
             "SELECT " . self::COLUMNS . "
              FROM tenants
-             WHERE is_active = 1
-               AND (subscription_status = 'courtesy' OR is_courtesy = 1)
+             WHERE (subscription_status = 'courtesy' OR is_courtesy = 1)
                AND subscription_status NOT IN ('suspended', 'cancelled')
                AND subscription_expires_at IS NOT NULL
                AND NOW() > DATE_ADD(subscription_expires_at, INTERVAL :days DAY)
@@ -589,8 +586,7 @@ final class TenantRepository extends Repository
         return $this->fetchAll(
             "SELECT " . self::COLUMNS . "
              FROM tenants
-             WHERE is_active = 1
-               AND (subscription_status = 'courtesy' OR is_courtesy = 1)
+             WHERE (subscription_status = 'courtesy' OR is_courtesy = 1)
                AND subscription_expires_at IS NOT NULL
                AND subscription_expires_at >= NOW()
                AND subscription_expires_at <= DATE_ADD(NOW(), INTERVAL :days DAY)
@@ -612,8 +608,7 @@ final class TenantRepository extends Repository
         $rows = $this->fetchAll(
             "SELECT slug, updated_at
              FROM tenants
-             WHERE is_active = 1
-               AND slug <> ''
+             WHERE slug <> ''
                AND (
                    is_courtesy = 1
                    OR subscription_status IN ('active', 'trial')
