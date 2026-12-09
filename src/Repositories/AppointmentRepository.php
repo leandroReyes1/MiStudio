@@ -10,15 +10,15 @@ use DateTimeImmutable;
 final class AppointmentRepository extends Repository
 {
     private const WRITABLE = [
-        'client_id', 'staff_id', 'service_id', 'appointment_date', 'start_time', 'end_time',
+        'client_id', 'staff_id', 'service_id', 'is_retouch', 'appointment_date', 'start_time', 'end_time',
         'buffer_minutes', 'total_price', 'status', 'client_notes', 'client_email',
-        'payment_status', 'deposit_amount', 'mp_payment_id',
+        'payment_status', 'deposit_amount', 'payment_due_at', 'mp_payment_id',
     ];
 
     /** Los JOIN usan las llaves compuestas: imposible mezclar datos de otro tenant. */
-    private const SELECT = 'SELECT a.id, a.client_id, a.staff_id, a.service_id, a.appointment_date,
+    private const SELECT = 'SELECT a.id, a.client_id, a.staff_id, a.service_id, a.is_retouch, a.appointment_date,
             a.start_time, a.end_time, a.buffer_minutes, a.total_price, a.status, a.client_notes,
-            a.client_email, a.payment_status, a.deposit_amount, a.mp_payment_id,
+            a.client_email, a.payment_status, a.deposit_amount, a.payment_due_at, a.mp_payment_id,
             a.created_at, a.updated_at,
             c.name AS client_name, c.phone AS client_phone, c.technical_notes AS client_technical_notes,
             c.no_show_count AS client_no_show_count,
@@ -168,16 +168,71 @@ final class AppointmentRepository extends Repository
         $this->updateRow('appointments', $tenantId, $id, ['status' => $status]);
     }
 
+    /** IDs de servicios distintos que el cliente ya reservó (no cancelados/no_show) para habilitar retoques.
+     *  @return list<int> */
+    public function bookedServiceIdsForClient(int $tenantId, int $clientId): array
+    {
+        $rows = $this->fetchAll(
+            "SELECT DISTINCT service_id
+             FROM appointments
+             WHERE tenant_id = :tenant_id
+               AND client_id = :client_id
+               AND status NOT IN ('cancelled', 'no_show')",
+            ['tenant_id' => $tenantId, 'client_id' => $clientId],
+        );
+
+        return array_values(array_map(static fn (array $r): int => (int) $r['service_id'], $rows));
+    }
+
+    /** Reagenda fecha, hora y especialista conservando pago y datos originales. */
+    public function reschedule(
+        int $tenantId,
+        int $id,
+        string $date,
+        string $startTime,
+        string $endTime,
+        int $staffId,
+        ?string $paymentDueAt = null,
+    ): void {
+        $data = [
+            'appointment_date' => $date,
+            'start_time'       => $startTime,
+            'end_time'         => $endTime,
+            'staff_id'         => $staffId,
+        ];
+        if ($paymentDueAt !== null) {
+            $data['payment_due_at'] = $paymentDueAt;
+        }
+        $this->updateRow('appointments', $tenantId, $id, $data);
+    }
+
     /**
      * Actualiza automáticamente el estado de citas no canceladas según la hora actual:
+     *   - Si es un retoque por pagar y venció su fecha límite -> cancelled (libera espacio)
      *   - Si ya inició y aún no termina -> in_progress (En proceso)
      *   - Si ya pasó su hora de término -> completed (Completada, estado final)
      */
     public function syncTimeStatuses(int $tenantId): void
     {
         $now = new DateTimeImmutable('now');
+        $nowStr = $now->format('Y-m-d H:i:s');
         $today = $now->format('Y-m-d');
         $time = $now->format('H:i:s');
+
+        $this->run(
+            "UPDATE appointments
+             SET status = 'cancelled'
+             WHERE tenant_id = :tenant_id
+               AND is_retouch = 1
+               AND payment_status IN ('unpaid', 'pending')
+               AND payment_due_at IS NOT NULL
+               AND payment_due_at < :now_dt
+               AND status IN ('pending', 'confirmed')",
+            [
+                'tenant_id' => $tenantId,
+                'now_dt'    => $nowStr,
+            ],
+        );
 
         $this->run(
             "UPDATE appointments
@@ -286,9 +341,11 @@ final class AppointmentRepository extends Repository
         $row['end_time'] = Time::short($row['end_time']);
         $row['buffer_minutes'] = (int) $row['buffer_minutes'];
         $row['blocked_until'] = Time::fromMinutes(Time::toMinutes($row['end_time']) + $row['buffer_minutes']);
+        $row['is_retouch'] = (bool) ($row['is_retouch'] ?? false);
         $row['total_price'] = (float) $row['total_price'];
         $row['deposit_amount'] = (float) ($row['deposit_amount'] ?? 0);
         $row['payment_status'] = (string) ($row['payment_status'] ?? 'unpaid');
+        $row['payment_due_at'] = isset($row['payment_due_at']) && $row['payment_due_at'] !== '' ? (string) $row['payment_due_at'] : null;
         $row['client_no_show_count'] = (int) $row['client_no_show_count'];
 
         return $row;

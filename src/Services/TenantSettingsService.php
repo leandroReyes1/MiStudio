@@ -65,8 +65,10 @@ final class TenantSettingsService
             'enable_products'           => (bool) ($tenant['enable_products'] ?? false),
             'products_pickup_enabled'   => array_key_exists('products_pickup_enabled', $tenant) ? (bool) $tenant['products_pickup_enabled'] : true,
             'products_delivery_enabled' => (bool) ($tenant['products_delivery_enabled'] ?? false),
-            'enable_promotions'         => (bool) ($tenant['enable_promotions'] ?? false),
-            'auto_confirm_appointments' => (bool) ($tenant['auto_confirm_appointments'] ?? false),
+            'enable_promotions'           => (bool) ($tenant['enable_promotions'] ?? false),
+            'enable_retouch'              => (bool) ($tenant['enable_retouch'] ?? false),
+            'retouch_payment_days_before' => max(0, min(30, (int) ($tenant['retouch_payment_days_before'] ?? 1))),
+            'auto_confirm_appointments'   => (bool) ($tenant['auto_confirm_appointments'] ?? false),
             'chat_retention_days'       => self::normalizeRetentionDays($tenant['chat_retention_days'] ?? 7),
             'mp_enabled'                => !empty($tenant['mp_public_key']) && !empty($tenant['mp_connected_at']),
             'mp_public_key'             => !empty($tenant['mp_connected_at']) ? ($tenant['mp_public_key'] ?? null) : null,
@@ -105,6 +107,8 @@ final class TenantSettingsService
         $tenant['products_pickup_enabled'] = array_key_exists('products_pickup_enabled', $tenant) ? (bool) $tenant['products_pickup_enabled'] : true;
         $tenant['products_delivery_enabled'] = (bool) ($tenant['products_delivery_enabled'] ?? false);
         $tenant['enable_promotions'] = (bool) ($tenant['enable_promotions'] ?? false);
+        $tenant['enable_retouch'] = (bool) ($tenant['enable_retouch'] ?? false);
+        $tenant['retouch_payment_days_before'] = max(0, min(30, (int) ($tenant['retouch_payment_days_before'] ?? 1)));
         $tenant['auto_confirm_appointments'] = (bool) ($tenant['auto_confirm_appointments'] ?? false);
         $tenant['chat_retention_days'] = self::normalizeRetentionDays($tenant['chat_retention_days'] ?? 7);
         $tenant['has_seen_welcome'] = (bool) ($tenant['has_seen_welcome'] ?? false);
@@ -388,8 +392,10 @@ final class TenantSettingsService
             'enable_products'           => $v->bool('enable_products', default: false),
             'products_pickup_enabled'   => $v->bool('products_pickup_enabled', default: true),
             'products_delivery_enabled' => $v->bool('products_delivery_enabled', default: false),
-            'enable_promotions'         => $v->bool('enable_promotions', default: false),
-            'auto_confirm_appointments' => $v->bool('auto_confirm_appointments', default: false),
+            'enable_promotions'           => $v->bool('enable_promotions', default: false),
+            'enable_retouch'              => $v->bool('enable_retouch', default: false),
+            'retouch_payment_days_before' => $v->int('retouch_payment_days_before', min: 0, max: 30) ?? 1,
+            'auto_confirm_appointments'   => $v->bool('auto_confirm_appointments', default: false),
             'chat_retention_days'       => $this->retentionDays($v, $merged),
             'deposit_enabled'           => $v->bool('deposit_enabled', default: false),
             'deposit_percent'           => $v->int('deposit_percent', min: 10, max: 100) ?? 50,

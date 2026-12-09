@@ -419,6 +419,12 @@ final class ClientAuthService
         ], $this->globalUsers->listStudios($globalId));
     }
 
+    /** @return list<int> IDs de servicios previos del cliente elegibles para retoque. */
+    public function retouchServiceIds(int $tenantId, int $clientId): array
+    {
+        return $this->appointments->bookedServiceIdsForClient($tenantId, $clientId);
+    }
+
     /** @return list<array<string, mixed>> */
     public function appointments(int $tenantId, int $clientId): array
     {
@@ -427,23 +433,66 @@ final class ClientAuthService
 
         return array_map(static function (array $a) use ($now): array {
             $apptAt = new DateTimeImmutable("{$a['appointment_date']} {$a['start_time']}:00");
-            $canCancel = in_array($a['status'], ['pending', 'confirmed'], true) && $apptAt > $now;
+            $isUpcomingActive = in_array($a['status'], ['pending', 'confirmed'], true) && $apptAt > $now;
+            $isRetouch = (bool) ($a['is_retouch'] ?? false);
+            $paymentStatus = (string) ($a['payment_status'] ?? 'unpaid');
+            $paymentDueAt = $a['payment_due_at'] ?? null;
+            $paymentDueLabel = null;
+            if (is_string($paymentDueAt) && $paymentDueAt !== '') {
+                try {
+                    $paymentDueLabel = (new DateTimeImmutable($paymentDueAt))->format('d/m/Y');
+                } catch (\Throwable) {
+                    $paymentDueLabel = null;
+                }
+            }
+            $canPay = $isUpcomingActive
+                && in_array($paymentStatus, ['unpaid', 'pending'], true)
+                && (($isRetouch && (float) ($a['total_price'] ?? 0) > 0) || (float) ($a['deposit_amount'] ?? 0) > 0);
 
             return [
-                'id'           => $a['id'],
-                'code'         => sprintf('C-%06d', $a['id']),
-                'date'         => $a['appointment_date'],
-                'start_time'   => $a['start_time'],
-                'end_time'     => $a['end_time'],
-                'total_price'  => $a['total_price'],
-                'status'       => $a['status'],
-                'status_label' => AppointmentService::STATUS_LABELS[$a['status']] ?? $a['status'],
-                'client_notes' => $a['client_notes'],
-                'service_name' => $a['service_name'],
-                'staff_name'   => $a['staff_name'],
-                'can_cancel'   => $canCancel,
+                'id'                => $a['id'],
+                'code'              => sprintf('C-%06d', $a['id']),
+                'date'              => $a['appointment_date'],
+                'start_time'        => $a['start_time'],
+                'end_time'          => $a['end_time'],
+                'service_id'        => (int) $a['service_id'],
+                'staff_id'          => (int) $a['staff_id'],
+                'is_retouch'        => $isRetouch,
+                'total_price'       => $a['total_price'],
+                'deposit_amount'    => (float) ($a['deposit_amount'] ?? 0),
+                'payment_status'    => $paymentStatus,
+                'payment_due_at'    => $paymentDueAt,
+                'payment_due_label' => $paymentDueLabel,
+                'status'            => $a['status'],
+                'status_label'      => AppointmentService::STATUS_LABELS[$a['status']] ?? $a['status'],
+                'client_notes'      => $a['client_notes'],
+                'service_name'      => $a['service_name'],
+                'staff_name'        => $a['staff_name'],
+                'can_cancel'        => $isUpcomingActive,
+                'can_reschedule'    => $isUpcomingActive,
+                'can_pay'           => $canPay,
             ];
         }, $this->appointments->forClient($tenantId, $clientId, 50));
+    }
+
+    /**
+     * Reagenda una cita activa del cliente conservando su pago.
+     *
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     */
+    public function rescheduleAppointment(int $tenantId, int $clientId, int $appointmentId, array $input): array
+    {
+        $this->appointmentService->rescheduleByClient($tenantId, $clientId, $appointmentId, $input);
+
+        $updated = $this->appointments($tenantId, $clientId);
+        foreach ($updated as $item) {
+            if ((int) $item['id'] === $appointmentId) {
+                return $item;
+            }
+        }
+
+        return ['id' => $appointmentId, 'rescheduled' => true];
     }
 
     /** @return array<string, mixed> */

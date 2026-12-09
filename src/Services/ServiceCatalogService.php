@@ -30,6 +30,7 @@ final class ServiceCatalogService
                 'name'             => $s['name'],
                 'description'      => $s['description'],
                 'price'            => $s['price'],
+                'retouch_price'    => $s['retouch_price'] ?? null,
                 'duration_minutes' => $s['duration_minutes'],
             ];
         }
@@ -153,6 +154,9 @@ final class ServiceCatalogService
             'name'             => $v->string('name', required: true, max: 120, min: 2),
             'description'      => $v->string('description', max: 2000),
             'price'            => $v->decimal('price', required: true, min: 0, max: 99999999.99),
+            'retouch_price'    => ($input['retouch_price'] ?? null) === '' || ($input['retouch_price'] ?? null) === null
+                ? null
+                : $v->decimal('retouch_price', required: false, min: 0, max: 99999999.99),
             'duration_minutes' => $v->int('duration_minutes', required: true, min: 5, max: 720),
             'buffer_minutes'   => $v->int('buffer_minutes', min: 0, max: 240) ?? 0,
             'is_active'        => $v->bool('is_active', default: true),

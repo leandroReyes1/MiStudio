@@ -480,7 +480,10 @@
                                     <span class="badge" :class="STATUS[a.status].cls" x-text="STATUS[a.status].label"></span>
                                     <span x-show="a.client_no_show_count > 0" class="badge bg-rose-50 text-rose-600" x-text="a.client_no_show_count + ' inasistencia(s)'"></span>
                                 </div>
-                                <p class="mt-0.5 text-sm text-slate-600">
+                                <p class="mt-0.5 text-sm text-slate-600 flex flex-wrap items-center gap-1.5">
+                                    <span x-show="a.is_retouch" class="badge bg-amber-100 text-amber-800">Retoque</span>
+                                    <span x-show="a.is_retouch && a.payment_status === 'paid'" class="badge bg-emerald-100 text-emerald-700">Pagado</span>
+                                    <span x-show="a.is_retouch && a.payment_status !== 'paid'" class="badge bg-rose-100 text-rose-700">Por pagar</span>
                                     <span class="font-medium" x-text="a.service_name"></span> ·
                                     <span x-text="a.staff_name"></span> ·
                                     <span x-text="Fmt.money(a.total_price)"></span>
@@ -574,7 +577,10 @@
                                             <p class="line-clamp-1 max-w-xs text-xs text-slate-400" x-text="s.description"></p>
                                         </td>
                                         <td class="px-4 py-3" x-text="s.category"></td>
-                                        <td class="px-4 py-3 text-right font-semibold" x-text="Fmt.money(s.price)"></td>
+                                        <td class="px-4 py-3 text-right font-semibold">
+                                            <span x-text="Fmt.money(s.price)"></span>
+                                            <span x-show="settings.enable_retouch && s.retouch_price !== null && s.retouch_price !== undefined" class="block text-[11px] font-medium text-amber-700" x-text="'Retoque: ' + Fmt.money(s.retouch_price)"></span>
+                                        </td>
                                         <td class="px-4 py-3 text-right" x-text="Fmt.duration(s.duration_minutes)"></td>
                                         <td class="px-4 py-3 text-right" x-text="s.buffer_minutes + ' min'"></td>
                                         <td class="px-4 py-3 text-center">
@@ -602,7 +608,10 @@
                                         <p class="mt-1 font-bold text-slate-900 leading-snug" x-text="s.name"></p>
                                         <p x-show="s.description" class="mt-0.5 line-clamp-2 text-xs text-slate-500" x-text="s.description"></p>
                                     </div>
-                                    <p class="shrink-0 text-base font-extrabold text-brand" x-text="Fmt.money(s.price)"></p>
+                                    <div class="shrink-0 text-right">
+                                        <p class="text-base font-extrabold text-brand" x-text="Fmt.money(s.price)"></p>
+                                        <p x-show="settings.enable_retouch && s.retouch_price !== null && s.retouch_price !== undefined" class="text-[11px] font-semibold text-amber-700" x-text="'Retoque: ' + Fmt.money(s.retouch_price)"></p>
+                                    </div>
                                 </div>
                                 <div class="flex flex-wrap items-center gap-3 text-xs text-slate-500">
                                     <span>Duración: <strong class="text-slate-700" x-text="Fmt.duration(s.duration_minutes)"></strong></span>
@@ -757,16 +766,23 @@
                                             <p class="line-clamp-1 text-slate-500" x-text="c.technical_notes || 'Sin notas'"></p>
                                         </td>
                                         <td class="whitespace-nowrap px-4 py-3 text-right">
-                                            <button type="button" @click.stop="openClientChat(c)"
-                                                    class="relative inline-flex h-9 w-9 items-center justify-center rounded-xl transition"
-                                                    :class="c.unread_chat_count > 0 ? 'bg-brand text-brand-contrast shadow-sm hover:opacity-95' : 'bg-slate-100 text-slate-600 hover:bg-soft hover:text-brand'"
-                                                    :title="'Chatear con ' + c.name"
-                                                    :aria-label="'Chatear con ' + c.name">
-                                                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 0 1-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8Z"/></svg>
-                                                <span x-show="c.unread_chat_count > 0"
-                                                      class="absolute -right-1.5 -top-1.5 grid h-4 min-w-[16px] place-items-center rounded-full bg-[#1E1E1E] px-1 text-[10px] font-extrabold leading-none text-[#FAF8F5] ring-2 ring-white"
-                                                      x-text="c.unread_chat_count > 99 ? '99+' : c.unread_chat_count"></span>
-                                            </button>
+                                            <div class="inline-flex items-center gap-1.5">
+                                                <button type="button" x-show="settings.enable_retouch" @click.stop="openNewRetouch(c)"
+                                                        class="btn-xs ring-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                                                        :title="'Agendar retoque para ' + c.name">
+                                                    Retoque
+                                                </button>
+                                                <button type="button" @click.stop="openClientChat(c)"
+                                                        class="relative inline-flex h-9 w-9 items-center justify-center rounded-xl transition"
+                                                        :class="c.unread_chat_count > 0 ? 'bg-brand text-brand-contrast shadow-sm hover:opacity-95' : 'bg-slate-100 text-slate-600 hover:bg-soft hover:text-brand'"
+                                                        :title="'Chatear con ' + c.name"
+                                                        :aria-label="'Chatear con ' + c.name">
+                                                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 0 1-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8Z"/></svg>
+                                                    <span x-show="c.unread_chat_count > 0"
+                                                          class="absolute -right-1.5 -top-1.5 grid h-4 min-w-[16px] place-items-center rounded-full bg-[#1E1E1E] px-1 text-[10px] font-extrabold leading-none text-[#FAF8F5] ring-2 ring-white"
+                                                          x-text="c.unread_chat_count > 99 ? '99+' : c.unread_chat_count"></span>
+                                                </button>
+                                            </div>
                                         </td>
                                     </tr>
                                 </template>
@@ -785,6 +801,10 @@
                                     </div>
                                     <div class="flex shrink-0 items-center gap-2">
                                         <span class="badge bg-soft text-soft-contrast" x-text="c.appointments_count + (c.appointments_count === 1 ? ' cita' : ' citas')"></span>
+                                        <button type="button" x-show="settings.enable_retouch" @click.stop="openNewRetouch(c)"
+                                                class="btn-xs ring-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100">
+                                            Retoque
+                                        </button>
                                         <button type="button" @click.stop="openClientChat(c)"
                                                 class="relative grid h-9 w-9 place-items-center rounded-xl transition"
                                                 :class="c.unread_chat_count > 0 ? 'bg-brand text-brand-contrast shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-soft hover:text-brand'"
@@ -1336,6 +1356,31 @@
                                     <span class="inline-block h-5 w-5 transform rounded-full bg-white shadow transition"
                                           :class="settings.enable_promotions ? 'translate-x-5' : 'translate-x-0.5'"></span>
                                 </button>
+                            </div>
+
+                            <!-- Retoques -->
+                            <div class="rounded-2xl border border-slate-200 p-4 sm:col-span-2">
+                                <div class="flex items-start justify-between gap-4">
+                                    <div>
+                                        <p class="font-bold text-slate-900">Retoques (Touch-up)</p>
+                                        <p class="mt-0.5 text-xs text-slate-500">Permite definir un <strong>precio de retoque</strong> por servicio, agendar retoques desde Clientes (Pagado o Por pagar) y mostrar la pestaña <strong>Retoque</strong> a clientes que ya tuvieron una cita previa.</p>
+                                    </div>
+                                    <button type="button" @click="toggleModule('enable_retouch')"
+                                            class="relative mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-full transition"
+                                            :class="settings.enable_retouch ? 'bg-brand' : 'bg-slate-200'"
+                                            aria-label="Activar Retoques">
+                                        <span class="inline-block h-5 w-5 transform rounded-full bg-white shadow transition"
+                                              :class="settings.enable_retouch ? 'translate-x-5' : 'translate-x-0.5'"></span>
+                                    </button>
+                                </div>
+                                <div x-show="settings.enable_retouch" x-transition class="mt-3.5 flex flex-wrap items-end gap-3 border-t border-slate-100 pt-3.5">
+                                    <div class="flex-1 min-w-[200px]">
+                                        <label class="label">Días antes de la cita para pagar el retoque</label>
+                                        <input type="number" min="0" max="30" class="input" x-model.number="settingsForm.retouch_payment_days_before">
+                                        <p class="mt-1 text-[11px] text-slate-400">Si el cliente no paga antes de esa fecha límite, la cita de retoque se cancela automáticamente y libera el horario.</p>
+                                    </div>
+                                    <button type="button" @click="saveRetouchDays()" class="btn-primary py-2.5 text-xs">Guardar plazo</button>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -2515,22 +2560,25 @@
                 </form>
             </template>
 
-            <!-- ---------------------------------------------------- Nueva cita -->
+            <!-- ---------------------------------------------------- Nueva cita / Retoque -->
             <template x-if="modal === 'appointment'">
                 <form class="p-6" @submit.prevent="saveAppointment()">
-                    <h2 class="text-lg font-bold text-slate-900">Nueva cita manual</h2>
+                    <div class="flex items-center gap-2">
+                        <h2 class="text-lg font-bold text-slate-900" x-text="apptForm.is_retouch ? 'Agendar retoque' : 'Nueva cita manual'"></h2>
+                        <span x-show="apptForm.is_retouch" class="badge bg-amber-100 text-amber-800">Retoque</span>
+                    </div>
                     <div class="mt-5 grid gap-4 sm:grid-cols-2">
                         <div class="sm:col-span-2" x-data="{ open: false }" @click.outside="open = false">
-                            <label class="label">Servicio</label>
+                            <label class="label" x-text="apptForm.is_retouch ? 'Servicio al que se le hará retoque' : 'Servicio'"></label>
                             <div class="relative">
                                 <button type="button" @click="open = !open" class="dropdown-trigger">
-                                    <span class="truncate" x-text="selectedApptService ? `${selectedApptService.name} · ${Fmt.duration(selectedApptService.duration_minutes)} · ${Fmt.money(selectedApptService.price)}` : 'Selecciona un servicio…'"></span>
+                                    <span class="truncate" x-text="selectedApptService ? `${selectedApptService.name} · ${Fmt.duration(selectedApptService.duration_minutes)} · ${Fmt.money(apptForm.is_retouch && selectedApptService.retouch_price != null ? selectedApptService.retouch_price : selectedApptService.price)}` : 'Selecciona un servicio…'"></span>
                                     <svg class="h-4 w-4 shrink-0 text-slate-400 transition-transform duration-150" :class="open && 'rotate-180'" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m19 9-7 7-7-7"/></svg>
                                 </button>
                                 <div x-show="open" x-transition.origin.top class="dropdown-panel">
                                             <div class="max-h-56 overflow-y-auto p-1.5 space-y-0.5">
                                         <template x-for="s in activeServices" :key="s.id">
-                                            <button type="button" @click="apptForm.service_id = s.id; loadApptSlots(); open = false"
+                                            <button type="button" @click="onApptServiceSelect(s); open = false"
                                                     class="dropdown-item"
                                                     :class="Number(apptForm.service_id) === Number(s.id) ? 'bg-soft font-bold text-soft-contrast' : 'text-slate-700 hover:bg-soft/60'">
                                                 <span class="min-w-0 truncate">
@@ -2538,7 +2586,7 @@
                                                     <span class="block text-[11px] font-normal opacity-75" x-text="s.category + ' · ' + Fmt.duration(s.duration_minutes)"></span>
                                                 </span>
                                                 <span class="inline-flex items-center gap-1.5 shrink-0">
-                                                    <span class="text-xs font-bold text-brand" x-text="Fmt.money(s.price)"></span>
+                                                    <span class="text-xs font-bold text-brand" x-text="Fmt.money(apptForm.is_retouch && s.retouch_price != null ? s.retouch_price : s.price)"></span>
                                                     <svg x-show="Number(apptForm.service_id) === Number(s.id)" class="h-4 w-4 text-brand" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7"/></svg>
                                                 </span>
                                             </button>
@@ -2634,12 +2682,41 @@
                             </div>
                             <p class="field-error" x-show="errors.client_name" x-text="errors.client_name"></p>
                         </div>
+                        <!-- Precio editable y estado de pago (solo en modo Retoque) -->
+                        <template x-if="apptForm.is_retouch">
+                            <div class="sm:col-span-2 grid gap-4 sm:grid-cols-2 rounded-2xl border border-amber-200 bg-amber-50/50 p-4">
+                                <div>
+                                    <label class="label">Precio del retoque (MXN)</label>
+                                    <input type="number" step="0.01" min="0" class="input bg-white" x-model="apptForm.custom_price" placeholder="0.00">
+                                    <p class="mt-1 text-[11px] text-slate-500">Editable: es el monto que aplicará para esta cita.</p>
+                                    <p class="field-error" x-show="errors.custom_price" x-text="errors.custom_price"></p>
+                                </div>
+                                <div>
+                                    <label class="label">Estado de pago</label>
+                                    <div class="mt-1 grid grid-cols-2 gap-2">
+                                        <button type="button" @click="apptForm.payment_mode = 'paid'"
+                                                class="rounded-xl border py-2.5 text-xs font-bold transition"
+                                                :class="apptForm.payment_mode === 'paid' ? 'border-emerald-500 bg-emerald-600 text-white shadow-sm' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'">
+                                            Pagado
+                                        </button>
+                                        <button type="button" @click="apptForm.payment_mode = 'unpaid'"
+                                                class="rounded-xl border py-2.5 text-xs font-bold transition"
+                                                :class="apptForm.payment_mode === 'unpaid' ? 'border-amber-500 bg-amber-600 text-white shadow-sm' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'">
+                                            Por pagar
+                                        </button>
+                                    </div>
+                                    <p class="mt-1 text-[11px] text-slate-500"
+                                       x-text="apptForm.payment_mode === 'paid' ? 'Cita confirmada sin saldo pendiente.' : 'El cliente verá el retoque por pagar con su fecha límite.'"></p>
+                                </div>
+                            </div>
+                        </template>
+
                         <div>
                             <label class="label">WhatsApp</label>
                             <input class="input" x-model="apptForm.client_phone" placeholder="10 dígitos">
                             <p class="field-error" x-show="errors.client_phone" x-text="errors.client_phone"></p>
                         </div>
-                        <div x-data="{ open: false }" @click.outside="open = false">
+                        <div x-show="!apptForm.is_retouch" x-data="{ open: false }" @click.outside="open = false">
                             <label class="label">Estado inicial</label>
                             <div class="relative">
                                 <button type="button" @click="open = !open" class="dropdown-trigger">
@@ -2677,7 +2754,7 @@
                     </div>
                     <div class="mt-6 flex justify-end gap-2">
                         <button type="button" class="btn-light" @click="closeModal()">Cancelar</button>
-                        <button type="submit" class="btn-primary" :disabled="saving" x-text="saving ? 'Agendando…' : 'Agendar cita'"></button>
+                        <button type="submit" class="btn-primary" :disabled="saving" x-text="saving ? 'Agendando…' : (apptForm.is_retouch ? 'Agendar retoque' : 'Agendar cita')"></button>
                     </div>
                 </form>
             </template>
@@ -2802,9 +2879,14 @@
                             <p class="field-error" x-show="errors.description" x-text="errors.description"></p>
                         </div>
                         <div>
-                            <label class="label">Precio</label>
+                            <label class="label">Precio del servicio</label>
                             <input type="number" step="0.01" min="0" class="input" x-model="serviceForm.price">
                             <p class="field-error" x-show="errors.price" x-text="errors.price"></p>
+                        </div>
+                        <div x-show="settings.enable_retouch">
+                            <label class="label">Precio del retoque <span class="normal-case text-slate-400">(opcional)</span></label>
+                            <input type="number" step="0.01" min="0" class="input" x-model="serviceForm.retouch_price" placeholder="Ej. 250.00">
+                            <p class="field-error" x-show="errors.retouch_price" x-text="errors.retouch_price"></p>
                         </div>
                         <div>
                             <label class="label">Duración (min)</label>
@@ -3084,6 +3166,9 @@
                             </p>
                         </div>
                         <div class="flex shrink-0 items-center gap-2">
+                            <button type="button" x-show="settings.enable_retouch" @click="openNewRetouch(clientForm)" class="btn-xs ring-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100">
+                                Retoque
+                            </button>
                             <button type="button" @click="openClientChat(clientForm)" class="btn-xs ring-brand/40 text-brand hover:bg-soft inline-flex items-center gap-1">
                                 <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 0 1-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8Z"/></svg>
                                 Chat

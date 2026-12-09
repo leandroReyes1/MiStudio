@@ -137,9 +137,11 @@ final class AppointmentService
             'date'           => $a['appointment_date'],
             'start_time'     => $a['start_time'],
             'end_time'       => $a['end_time'],
+            'is_retouch'     => (bool) ($a['is_retouch'] ?? false),
             'total_price'    => $a['total_price'],
             'deposit_amount' => $a['deposit_amount'],
             'payment_status' => $a['payment_status'],
+            'payment_due_at' => $a['payment_due_at'] ?? null,
             'requires_payment' => ($a['payment_status'] === 'pending' && $a['deposit_amount'] > 0),
             'client_notes'   => $a['client_notes'],
             'service'        => ['id' => $a['service_id'], 'name' => $a['service_name']],
@@ -234,6 +236,129 @@ final class AppointmentService
     }
 
     /**
+     * Reagenda una cita activa del cliente conservando su pago/anticipo sin perder su dinero.
+     *
+     * @param array<string, mixed> $input date, start_time, staff_id?
+     * @return array<string, mixed>
+     */
+    public function rescheduleByClient(int $tenantId, int $clientId, int $appointmentId, array $input): array
+    {
+        $this->appointments->syncTimeStatuses($tenantId);
+        $appt = $this->appointments->find($tenantId, $appointmentId);
+        if ($appt === null || (int) $appt['client_id'] !== $clientId) {
+            throw new NotFoundException('La cita no existe.');
+        }
+        if (!in_array($appt['status'], ['pending', 'confirmed'], true)) {
+            throw new ConflictException('Esta cita ya no puede reagendarse.', 'INVALID_TRANSITION');
+        }
+        $currentAt = new DateTimeImmutable("{$appt['appointment_date']} {$appt['start_time']}:00");
+        if ($currentAt <= new DateTimeImmutable('now')) {
+            throw new ConflictException('No se puede reagendar una cita que ya inició o pasó.', 'PAST_APPOINTMENT');
+        }
+
+        $v = new Validator($input);
+        $date = $v->date('date', required: true);
+        $startTime = $v->time('start_time', required: true);
+        $staffId = $v->int('staff_id', min: 1);
+        $v->validate();
+
+        $service = $this->services->find($tenantId, (int) $appt['service_id']);
+        if ($service === null) {
+            throw new NotFoundException('El servicio de esta cita ya no existe.');
+        }
+
+        $start = Time::toMinutes($startTime);
+        $end = $start + $service['duration_minutes'];
+        $blockEnd = $end + $service['buffer_minutes'];
+        if ($blockEnd > Time::DAY_MINUTES) {
+            throw new ValidationException(['start_time' => 'El servicio terminaría después de la medianoche.']);
+        }
+
+        $this->availability->assertBookableDate($date);
+        $closure = $this->availability->activeClosure($tenantId);
+        $normalEarliest = $this->availability->earliestStart($date);
+        $effectiveEarliest = $this->availability->effectiveEarliestStart($tenantId, $date, $closure);
+        if ($effectiveEarliest === null || ($start < $effectiveEarliest && $start >= $normalEarliest)) {
+            throw new ConflictException(
+                "El local se encuentra cerrado temporalmente. El servicio se reanuda el {$closure['date']} a las {$closure['time']}.",
+                'BUSINESS_CLOSED',
+                ['closure' => $closure],
+            );
+        }
+        if ($start < $normalEarliest) {
+            throw new ValidationException([
+                'start_time' => "Reagenda con al menos {$this->policy->minNoticeMinutes} minutos de anticipación.",
+            ]);
+        }
+
+        $candidates = $staffId !== null
+            ? [$staffId]
+            : $this->availability->staffFreeAt($tenantId, $date, $start, $blockEnd, array_column($this->staff->all($tenantId, true), 'id'));
+        if ($candidates === []) {
+            throw new ConflictException('Ya no hay disponibilidad en ese horario. Elige otro.', 'SLOT_UNAVAILABLE');
+        }
+
+        $paymentDueAt = null;
+        if (!empty($appt['is_retouch']) && in_array($appt['payment_status'] ?? 'unpaid', ['unpaid', 'pending'], true)) {
+            $tenant = $this->tenants->findById($tenantId);
+            $daysBefore = max(0, min(30, (int) ($tenant['retouch_payment_days_before'] ?? 1)));
+            $paymentDueAt = self::computeRetouchDueAt($date, Time::fromMinutes($start), $daysBefore);
+        }
+
+        $explicit = $staffId !== null;
+        $dayOfWeek = AvailabilityService::dayOfWeek($date);
+
+        $this->transaction->run(function () use (
+            $tenantId, $appointmentId, $candidates, $explicit, $dayOfWeek, $date, $start, $end, $blockEnd, $paymentDueAt,
+        ): void {
+            foreach ($candidates as $candidateId) {
+                $member = $this->staff->lockForBooking($tenantId, $candidateId);
+                if ($member === null || !$member['is_active']) {
+                    if ($explicit) {
+                        throw new NotFoundException('El especialista no existe o no está disponible.');
+                    }
+                    continue;
+                }
+                $schedule = $this->availability->effectiveScheduleForStaffDay($tenantId, $member, $dayOfWeek);
+                if (!$this->availability->fitsSchedule($schedule, $start, $blockEnd)) {
+                    if ($explicit) {
+                        throw new ConflictException('El horario está fuera del turno laboral o cae en el descanso.', 'OUTSIDE_SCHEDULE');
+                    }
+                    continue;
+                }
+                $overlap = $this->appointments->hasOverlap(
+                    $tenantId, $candidateId, $date, Time::fromMinutes($start) . ':00', Time::fromMinutes($blockEnd) . ':00', $appointmentId,
+                );
+                if ($overlap) {
+                    if ($explicit) {
+                        throw new ConflictException('Ese horario acaba de ser reservado. Elige otro.', 'SLOT_TAKEN');
+                    }
+                    continue;
+                }
+
+                $this->appointments->reschedule(
+                    $tenantId,
+                    $appointmentId,
+                    $date,
+                    Time::fromMinutes($start),
+                    Time::fromMinutes($end),
+                    $candidateId,
+                    $paymentDueAt,
+                );
+
+                return;
+            }
+
+            throw new ConflictException('Ya no hay disponibilidad en ese horario. Elige otro.', 'SLOT_UNAVAILABLE');
+        });
+
+        $updated = $this->get($tenantId, $appointmentId, sync: false);
+        $this->notifications->notifyRescheduled($tenantId, $updated);
+
+        return $updated;
+    }
+
+    /**
      * @param array<string, mixed> $input
      * @return array<string, mixed>
      */
@@ -247,6 +372,11 @@ final class AppointmentService
         $startTime = $v->time('start_time', required: true);
         $notes = $v->string('client_notes', max: 500);
         $clientEmail = $v->email('client_email');
+        $isRetouch = $v->bool('is_retouch', default: false);
+        $customPrice = ($isAdmin && isset($input['custom_price']) && $input['custom_price'] !== '')
+            ? $v->decimal('custom_price', required: false, min: 0, max: 99999999.99)
+            : null;
+        $paymentMode = $isAdmin ? ($v->in('payment_mode', ['paid', 'unpaid']) ?? 'paid') : null;
 
         $clientId = $isAdmin ? $v->int('client_id', min: 1) : null;
         $clientName = $clientPhone = null;
@@ -255,11 +385,10 @@ final class AppointmentService
             $clientPhone = $v->phone('client_phone', required: true, countryCode: $this->policy->countryCode);
         }
 
-        $tenant = null;
+        $tenant = $this->tenants->findById($tenantId);
         if ($isAdmin) {
             $status = $v->in('status', self::BLOCKING) ?? 'confirmed';
         } else {
-            $tenant = $this->tenants->findById($tenantId);
             $requiresDeposit = !empty($tenant['deposit_enabled']) && !empty($tenant['mp_public_key']);
             $status = (!$requiresDeposit && !empty($tenant['auto_confirm_appointments'])) ? 'confirmed' : 'pending';
         }
@@ -273,6 +402,24 @@ final class AppointmentService
         $service = $this->services->find($tenantId, $serviceId);
         if ($service === null || !$service['is_active']) {
             throw new NotFoundException('El servicio no existe o no está disponible.');
+        }
+
+        if ($isRetouch && !$isAdmin) {
+            if (empty($tenant['enable_retouch'])) {
+                throw new ValidationException(['is_retouch' => 'Los retoques no están habilitados en este estudio.']);
+            }
+            if ($service['retouch_price'] === null || (float) $service['retouch_price'] <= 0) {
+                throw new ValidationException(['service_id' => 'Este servicio no tiene precio de retoque configurado.']);
+            }
+        }
+
+        $effectivePrice = (float) $service['price'];
+        if ($isRetouch) {
+            if ($isAdmin && $customPrice !== null) {
+                $effectivePrice = (float) $customPrice;
+            } elseif ($service['retouch_price'] !== null) {
+                $effectivePrice = (float) $service['retouch_price'];
+            }
         }
 
         if ($clientId !== null && $this->clients->find($tenantId, $clientId) === null) {
@@ -323,15 +470,34 @@ final class AppointmentService
 
         $depositAmount = 0.0;
         $paymentStatus = 'unpaid';
-        if (!$isAdmin && $tenant !== null && !empty($tenant['deposit_enabled']) && !empty($tenant['mp_public_key']) && (float) $service['price'] > 0) {
+        $paymentDueAt = null;
+        if ($isAdmin && $isRetouch) {
+            if ($paymentMode === 'paid') {
+                $status = 'confirmed';
+                $paymentStatus = 'paid';
+                $depositAmount = $effectivePrice;
+            } else {
+                $status = 'pending';
+                $paymentStatus = 'unpaid';
+                if (!empty($tenant['deposit_enabled']) && !empty($tenant['mp_public_key']) && $effectivePrice > 0) {
+                    $pct = max(10, min(100, (int) ($tenant['deposit_percent'] ?? 50)));
+                    $depositAmount = round($effectivePrice * ($pct / 100), 2);
+                } else {
+                    $depositAmount = $effectivePrice;
+                }
+                $daysBefore = max(0, min(30, (int) ($tenant['retouch_payment_days_before'] ?? 1)));
+                $paymentDueAt = self::computeRetouchDueAt($date, Time::fromMinutes($start), $daysBefore);
+            }
+        } elseif (!$isAdmin && $tenant !== null && !empty($tenant['deposit_enabled']) && !empty($tenant['mp_public_key']) && $effectivePrice > 0) {
             $pct = max(10, min(100, (int) ($tenant['deposit_percent'] ?? 50)));
-            $depositAmount = round(((float) $service['price']) * ($pct / 100), 2);
+            $depositAmount = round($effectivePrice * ($pct / 100), 2);
             $paymentStatus = 'pending';
         }
 
         $appointmentId = $this->transaction->run(function () use (
             $tenantId, $candidates, $explicit, $ignoreSchedule, $dayOfWeek, $date, $start, $end, $blockEnd,
-            $service, $status, $notes, $clientEmail, $depositAmount, $paymentStatus, $clientId, $clientName, $clientPhone,
+            $service, $isRetouch, $effectivePrice, $status, $notes, $clientEmail, $depositAmount, $paymentStatus, $paymentDueAt,
+            $clientId, $clientName, $clientPhone,
         ): int {
             foreach ($candidates as $candidateId) {
                 $member = $this->staff->lockForBooking($tenantId, $candidateId);
@@ -364,23 +530,50 @@ final class AppointmentService
                     'client_id'        => $clientId ?? $this->clients->upsertByPhone($tenantId, $clientName, $clientPhone),
                     'staff_id'         => $candidateId,
                     'service_id'       => $service['id'],
+                    'is_retouch'       => $isRetouch ? 1 : 0,
                     'appointment_date' => $date,
                     'start_time'       => Time::fromMinutes($start),
                     'end_time'         => Time::fromMinutes($end),
                     'buffer_minutes'   => $service['buffer_minutes'], // snapshot
-                    'total_price'      => $service['price'],          // snapshot
+                    'total_price'      => $effectivePrice,            // snapshot
                     'status'           => $status,
                     'client_notes'     => $notes,
                     'client_email'     => $clientEmail,
                     'payment_status'   => $paymentStatus,
                     'deposit_amount'   => $depositAmount,
+                    'payment_due_at'   => $paymentDueAt,
                 ]);
             }
 
             throw new ConflictException('Ya no hay disponibilidad en ese horario. Elige otro.', 'SLOT_UNAVAILABLE');
         });
 
-        return $this->get($tenantId, $appointmentId);
+        $created = $this->get($tenantId, $appointmentId);
+        if ($isAdmin && $isRetouch) {
+            if ($paymentStatus === 'unpaid' && $paymentDueAt !== null) {
+                $dueLabel = (new DateTimeImmutable($paymentDueAt))->format('d/m/Y');
+                $this->notifications->notifyRetouchPaymentDue($tenantId, $created, $dueLabel);
+            } elseif ($paymentStatus === 'paid') {
+                $this->notifications->notifyConfirmed($tenantId, $created);
+            }
+        }
+
+        return $created;
+    }
+
+    /** Calcula la fecha límite de pago de un retoque (N días antes a las 23:59:59, sin rebasar la hora de la cita). */
+    private static function computeRetouchDueAt(string $date, string $startTime, int $daysBefore): string
+    {
+        $apptAt = new DateTimeImmutable("{$date} {$startTime}:00");
+        if ($daysBefore <= 0) {
+            return $apptAt->format('Y-m-d H:i:s');
+        }
+        $due = (new DateTimeImmutable("{$date} 23:59:59"))->modify("-{$daysBefore} days");
+        if ($due > $apptAt) {
+            $due = $apptAt;
+        }
+
+        return $due->format('Y-m-d H:i:s');
     }
 
     /**

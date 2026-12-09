@@ -47,6 +47,9 @@ function portal() {
         config: {},
         categories: [],
         activeCategory: 'ALL',
+        serviceCatalogTab: 'services', // 'services' | 'retouch'
+        bookingModeTab: 'services',    // 'services' | 'retouch'
+        retouchServiceIds: [],
         bookingCategory: null,
         staff: [],
         gallery: [],
@@ -88,7 +91,15 @@ function portal() {
         step: 1,
         today: Fmt.today(),
         days: [],
-        selection: { service: null, staff: null, staffChosen: false, date: null, slot: null },
+        selection: { service: null, isRetouch: false, staff: null, staffChosen: false, date: null, slot: null },
+
+        rescheduleModal: false,
+        rescheduleAppt: null,
+        rescheduleDate: null,
+        rescheduleSlot: null,
+        rescheduleSlots: [],
+        rescheduleSlotsLoading: false,
+        rescheduleSaving: false,
 
         slots: [],
         slotsLoading: false,
@@ -208,6 +219,7 @@ function portal() {
             this.gallery = gallery.data || [];
             this.products = [];
             this.promotions = [];
+            this.retouchServiceIds = Array.isArray(me.data?.retouch_service_ids) ? me.data.retouch_service_ids.map(Number) : [];
             this.setClient(me.data?.client || null);
 
             // Carga productos y promociones solo si el negocio los habilitó en Configuración.
@@ -506,11 +518,30 @@ function portal() {
             this.$nextTick(update);
         },
 
-        bookServiceFromCatalog(service) {
+        bookServiceFromCatalog(service, isRetouch = false) {
             if (this.step >= 5) this.resetBookingState();
             if (service?.category) this.bookingCategory = service.category;
-            this.chooseService(service);
+            this.bookingModeTab = isRetouch ? 'retouch' : 'services';
+            this.chooseService(service, isRetouch);
             this.openBookingModal({ resetIfFinished: false });
+        },
+
+        get eligibleRetouchServices() {
+            if (!this.config?.enable_retouch || !this.client || !this.retouchServiceIds.length) return [];
+            const idSet = new Set(this.retouchServiceIds.map(Number));
+            const list = [];
+            for (const group of this.categories) {
+                for (const s of (group.services || [])) {
+                    if (idSet.has(Number(s.id)) && s.retouch_price !== null && s.retouch_price !== undefined && Number(s.retouch_price) > 0) {
+                        list.push({ ...s, category: group.category });
+                    }
+                }
+            }
+            return list;
+        },
+
+        get canShowRetouch() {
+            return Boolean(this.config?.enable_retouch && this.client && this.eligibleRetouchServices.length > 0);
         },
 
         bookStaffFromCatalog(member) {
@@ -1119,9 +1150,15 @@ function portal() {
             return this.today;
         },
 
-        chooseService(service) {
-            if (this.selection.service?.id !== service.id) this.selection.slot = null;
-            this.selection.service = service;
+        chooseService(service, isRetouch = false) {
+            const effectiveService = isRetouch
+                ? { ...service, price: Number(service.retouch_price ?? service.price) }
+                : service;
+            if (this.selection.service?.id !== effectiveService.id || this.selection.isRetouch !== Boolean(isRetouch)) {
+                this.selection.slot = null;
+            }
+            this.selection.service = effectiveService;
+            this.selection.isRetouch = Boolean(isRetouch);
             if (this.selection.staffChosen) {
                 this.goTo(3);
                 this.selectDate(this.selection.date || this.defaultBookingDate());
@@ -1200,6 +1237,7 @@ function portal() {
             try {
                 const response = await Api.post('/api/public/appointments', {
                     service_id: this.selection.service.id,
+                    is_retouch: Boolean(this.selection.isRetouch),
                     staff_id: this.selection.staff?.id ?? null,
                     date: this.selection.date,
                     start_time: this.selection.slot.start,
@@ -1624,7 +1662,15 @@ function portal() {
             if (!this.client) return;
             this.myAppointmentsLoading = true;
             try {
-                this.myAppointments = (await Api.get('/api/public/me/appointments')).data || [];
+                const list = (await Api.get('/api/public/me/appointments')).data || [];
+                this.myAppointments = list;
+                const ids = new Set(this.retouchServiceIds.map(Number));
+                for (const a of list) {
+                    if (a.service_id && !['cancelled', 'no_show'].includes(a.status)) {
+                        ids.add(Number(a.service_id));
+                    }
+                }
+                this.retouchServiceIds = Array.from(ids);
             } catch (_) {
                 this.myAppointments = [];
             } finally {
@@ -1632,11 +1678,96 @@ function portal() {
             }
         },
 
+        payPendingAppointment(appt) {
+            this.profileModal = false;
+            const totalPrice = Number(appt.total_price || 0);
+            const depositAmt = Number(appt.deposit_amount || 0);
+            const hasSplitDeposit = depositAmt > 0 && depositAmt < totalPrice;
+            this.apptPaymentMode = hasSplitDeposit ? 'deposit' : 'full';
+            this.receipt = {
+                id: appt.id,
+                code: appt.code,
+                status: appt.status,
+                status_label: appt.status_label,
+                date: appt.date,
+                start_time: appt.start_time,
+                end_time: appt.end_time,
+                is_retouch: Boolean(appt.is_retouch),
+                total_price: totalPrice,
+                deposit_amount: depositAmt > 0 ? depositAmt : totalPrice,
+                payment_status: appt.payment_status,
+                requires_payment: true,
+                service: { id: appt.service_id, name: (appt.is_retouch ? 'Retoque · ' : '') + appt.service_name },
+                staff: { id: appt.staff_id, name: appt.staff_name },
+                client: { name: this.client?.name || '', phone: this.client?.phone || '', email: this.client?.email || '' },
+            };
+            this.bookingModal = true;
+            this.step = 5;
+            const initialAmt = this.apptPaymentMode === 'full' ? totalPrice : (depositAmt > 0 ? depositAmt : totalPrice);
+            this.$nextTick(() => this.mountStudioBrick('appointment', appt.id, initialAmt, this.client?.email || ''));
+        },
+
+        openRescheduleModal(appt) {
+            this.rescheduleAppt = appt;
+            this.rescheduleDate = (appt.date && appt.date >= this.today) ? appt.date : this.defaultBookingDate();
+            this.rescheduleSlot = null;
+            this.rescheduleSlots = [];
+            this.rescheduleModal = true;
+            this.loadRescheduleSlots();
+        },
+
+        closeRescheduleModal() {
+            this.rescheduleModal = false;
+            this.rescheduleAppt = null;
+            this.rescheduleSlot = null;
+            this.rescheduleSlots = [];
+        },
+
+        selectRescheduleDate(day) {
+            this.rescheduleDate = day;
+            this.rescheduleSlot = null;
+            this.loadRescheduleSlots();
+        },
+
+        async loadRescheduleSlots() {
+            if (!this.rescheduleAppt || !this.rescheduleDate) return;
+            this.rescheduleSlotsLoading = true;
+            this.rescheduleSlots = [];
+            try {
+                const res = await Api.get('/api/public/availability', {
+                    date: this.rescheduleDate,
+                    service_id: this.rescheduleAppt.service_id,
+                    staff_id: this.rescheduleAppt.staff_id || undefined,
+                });
+                this.rescheduleSlots = res.data?.slots || [];
+            } catch (_) {
+                this.rescheduleSlots = [];
+            } finally {
+                this.rescheduleSlotsLoading = false;
+            }
+        },
+
+        async confirmReschedule() {
+            if (!this.rescheduleAppt || !this.rescheduleDate || !this.rescheduleSlot) return;
+            this.rescheduleSaving = true;
+            try {
+                await Api.patch(`/api/public/me/appointments/${this.rescheduleAppt.id}/reschedule`, {
+                    date: this.rescheduleDate,
+                    start_time: this.rescheduleSlot,
+                    staff_id: this.rescheduleAppt.staff_id || undefined,
+                });
+                this.closeRescheduleModal();
+                await this.loadMyAppointments();
+                this.notify('¡Tu cita fue reagendada correctamente! Tu pago se conserva intacto.');
+            } catch (error) {
+                this.notify(error.message || 'No se pudo reagendar la cita.');
+            } finally {
+                this.rescheduleSaving = false;
+            }
+        },
+
         async cancelMyAppointment(appt) {
-            const hasPayment = ['paid', 'pending'].includes(appt.payment_status) && Number(appt.deposit_amount || 0) > 0;
-            const msg = hasPayment
-                ? `¿Seguro que deseas cancelar tu cita ${appt.code} (${appt.service_name})?\n\nImportante: los anticipos y pagos de servicios NO son reembolsables, ya que el horario y el espacio quedaron apartados para ti.`
-                : `¿Seguro que deseas cancelar tu cita ${appt.code} (${appt.service_name})?`;
+            const msg = `¿Seguro que deseas cancelar tu cita ${appt.code} (${appt.service_name})?\n\nImportante: si cancelas tu cita NO hay reembolso.\nSi solo necesitas cambiar el día o la hora, usa el botón «Reagendar» para no perder tu pago.`;
             if (!confirm(msg)) return;
             try {
                 await Api.patch(`/api/public/me/appointments/${appt.id}/cancel`, {});

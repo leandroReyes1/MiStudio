@@ -254,13 +254,25 @@
                 <section id="servicios" class="scroll-mt-24 rounded-3xl border border-slate-200/80 bg-white p-4 sm:p-7 shadow-sm">
                     <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
                         <div>
-                            <h2 class="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900">Servicios</h2>
-                            <p class="text-sm text-slate-500">Explora nuestros servicios y selecciona uno para agendar al instante.</p>
+                            <h2 class="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900" x-text="serviceCatalogTab === 'retouch' && canShowRetouch ? 'Retoques' : 'Servicios'"></h2>
+                            <p class="text-sm text-slate-500" x-text="serviceCatalogTab === 'retouch' && canShowRetouch ? 'Selecciona uno de tus servicios previos para agendar su retoque.' : 'Explora nuestros servicios y selecciona uno para agendar al instante.'"></p>
+                        </div>
+                        <div x-show="canShowRetouch" class="inline-flex rounded-2xl border border-slate-200 bg-slate-100/80 p-1 self-start sm:self-auto">
+                            <button type="button" @click="serviceCatalogTab = 'services'"
+                                    class="rounded-xl px-4 py-1.5 text-xs font-bold transition"
+                                    :class="serviceCatalogTab === 'services' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-700'">
+                                Servicios
+                            </button>
+                            <button type="button" @click="serviceCatalogTab = 'retouch'"
+                                    class="rounded-xl px-4 py-1.5 text-xs font-bold transition"
+                                    :class="serviceCatalogTab === 'retouch' ? 'bg-brand text-brand-contrast shadow-xs' : 'text-slate-500 hover:text-slate-700'">
+                                Retoque
+                            </button>
                         </div>
                     </div>
 
-                    <!-- Pestañas por categoría -->
-                    <div x-show="categories.length > 1" class="no-scrollbar mt-4 flex gap-2 overflow-x-auto pb-1">
+                    <!-- Pestañas por categoría (solo en vista Servicios) -->
+                    <div x-show="serviceCatalogTab === 'services' && categories.length > 1" class="no-scrollbar mt-4 flex gap-2 overflow-x-auto pb-1">
                         <button type="button" @click="activeCategory = 'ALL'"
                                 class="shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition"
                                 :class="activeCategory === 'ALL' ? 'bg-brand text-brand-contrast' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'">
@@ -275,7 +287,7 @@
                     </div>
 
                     <div class="mt-6">
-                        <div x-show="flatFilteredServices.length" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                        <div x-show="serviceCatalogTab === 'services' && flatFilteredServices.length" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                             <template x-for="service in flatFilteredServices" :key="service.id">
                                 <div class="rounded-2xl border border-slate-200 bg-white p-4 flex flex-col justify-between transition hover:border-brand/70 hover:shadow-md">
                                     <div>
@@ -291,8 +303,33 @@
                                             <svg class="h-3.5 w-3.5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" d="M12 7v5l3 2"/></svg>
                                             <span x-text="Fmt.duration(service.duration_minutes)"></span>
                                         </span>
-                                        <button type="button" @click="bookServiceFromCatalog(service)" class="font-bold text-brand hover:underline">
+                                        <button type="button" @click="bookServiceFromCatalog(service, false)" class="font-bold text-brand hover:underline">
                                             Agendar →
+                                        </button>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+
+                        <!-- Lista de Retoques elegibles (solo servicios con cita previa) -->
+                        <div x-show="serviceCatalogTab === 'retouch' && canShowRetouch" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                            <template x-for="service in eligibleRetouchServices" :key="'ret-' + service.id">
+                                <div class="rounded-2xl border border-amber-200/80 bg-amber-50/20 p-4 flex flex-col justify-between transition hover:border-brand/70 hover:shadow-md">
+                                    <div>
+                                        <div class="mb-2 flex items-center justify-between gap-2">
+                                            <span class="badge bg-amber-100 text-amber-800 uppercase tracking-wide text-[10px]">Retoque</span>
+                                            <span class="whitespace-nowrap text-base font-extrabold text-brand" x-text="Fmt.money(service.retouch_price)"></span>
+                                        </div>
+                                        <p class="font-bold text-slate-900 leading-snug" x-text="service.name"></p>
+                                        <p x-show="service.description" class="mt-1 text-xs text-slate-500 line-clamp-2" x-text="service.description"></p>
+                                    </div>
+                                    <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-xs">
+                                        <span class="inline-flex items-center gap-1 font-medium text-slate-500">
+                                            <svg class="h-3.5 w-3.5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" d="M12 7v5l3 2"/></svg>
+                                            <span x-text="Fmt.duration(service.duration_minutes)"></span>
+                                        </span>
+                                        <button type="button" @click="bookServiceFromCatalog(service, true)" class="font-bold text-brand hover:underline">
+                                            Agendar retoque →
                                         </button>
                                     </div>
                                 </div>
@@ -590,22 +627,34 @@
                             </ol>
                         </nav>
 
-                        <!-- Paso 1 · Categorías -> Servicios -->
+                        <!-- Paso 1 · Categorías -> Servicios (y Retoque si aplica) -->
                         <div x-show="step === 1" x-transition.opacity class="rounded-3xl border border-slate-200/80 bg-white p-4 sm:p-6 shadow-xs">
                             <div class="mb-4">
                                 <div class="flex flex-wrap items-center justify-between gap-2">
-                                    <h3 class="text-lg sm:text-xl font-extrabold text-slate-900">1. ¿Qué servicio deseas reservar?</h3>
-                                    <button type="button" x-show="bookingCategory" @click="bookingCategory = null"
+                                    <h3 class="text-lg sm:text-xl font-extrabold text-slate-900" x-text="bookingModeTab === 'retouch' && canShowRetouch ? '1. ¿Qué retoque deseas reservar?' : '1. ¿Qué servicio deseas reservar?'"></h3>
+                                    <button type="button" x-show="bookingModeTab === 'services' && bookingCategory" @click="bookingCategory = null"
                                             class="inline-flex items-center gap-1 rounded-full bg-soft px-3 py-1 text-xs font-bold text-soft-contrast hover:opacity-85 transition">
                                         <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="m15 19-7-7 7-7"/></svg>
                                         Cambiar categoría
                                     </button>
                                 </div>
-                                <p class="mt-0.5 text-xs sm:text-sm text-slate-500"
-                                   x-text="bookingCategory ? ('Elige un servicio de «' + bookingCategory + '».') : 'Elige primero una categoría para ver sus servicios.'"></p>
+                                <div x-show="canShowRetouch" class="mt-3 inline-flex rounded-2xl border border-slate-200 bg-slate-100/80 p-1">
+                                    <button type="button" @click="bookingModeTab = 'services'"
+                                            class="rounded-xl px-4 py-1.5 text-xs font-bold transition"
+                                            :class="bookingModeTab === 'services' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-700'">
+                                        Servicios
+                                    </button>
+                                    <button type="button" @click="bookingModeTab = 'retouch'"
+                                            class="rounded-xl px-4 py-1.5 text-xs font-bold transition"
+                                            :class="bookingModeTab === 'retouch' ? 'bg-brand text-brand-contrast shadow-xs' : 'text-slate-500 hover:text-slate-700'">
+                                        Retoque
+                                    </button>
+                                </div>
+                                <p class="mt-1.5 text-xs sm:text-sm text-slate-500"
+                                   x-text="bookingModeTab === 'retouch' && canShowRetouch ? 'Elige el servicio previo al que deseas agendar retoque.' : (bookingCategory ? ('Elige un servicio de «' + bookingCategory + '».') : 'Elige primero una categoría para ver sus servicios.')"></p>
                             </div>
 
-                            <div x-show="!bookingCategory && sortedCategories.length" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div x-show="bookingModeTab === 'services' && !bookingCategory && sortedCategories.length" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 <template x-for="group in sortedCategories" :key="group.category">
                                     <button type="button" @click="bookingCategory = group.category"
                                             class="group flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4 text-left transition hover:border-brand/70 hover:bg-soft/45 hover:shadow-md active:scale-[.99]">
@@ -622,12 +671,12 @@
                                 </template>
                             </div>
 
-                            <div x-show="bookingCategory" x-transition.opacity>
+                            <div x-show="bookingModeTab === 'services' && bookingCategory" x-transition.opacity>
                                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                     <template x-for="service in bookingCategoryServices" :key="service.id">
-                                        <button type="button" @click="chooseService(service); scrollBookingTop()"
+                                        <button type="button" @click="chooseService(service, false); scrollBookingTop()"
                                                 class="rounded-2xl border p-4 text-left transition hover:border-brand/70 hover:shadow-md active:scale-[.99] flex flex-col justify-between"
-                                                :class="selection.service?.id === service.id ? 'border-brand bg-soft/50 ring-2 ring-brand/20' : 'border-slate-200 bg-white'">
+                                                :class="selection.service?.id === service.id && !selection.isRetouch ? 'border-brand bg-soft/50 ring-2 ring-brand/20' : 'border-slate-200 bg-white'">
                                             <div>
                                                 <div class="flex items-start justify-between gap-2">
                                                     <p class="font-bold text-slate-900 leading-snug" x-text="service.name"></p>
@@ -641,6 +690,34 @@
                                                     <span x-text="Fmt.duration(service.duration_minutes)"></span>
                                                 </span>
                                                 <span class="font-semibold text-brand text-[11px]">Elegir →</span>
+                                            </div>
+                                        </button>
+                                    </template>
+                                </div>
+                            </div>
+
+                            <div x-show="bookingModeTab === 'retouch' && canShowRetouch" x-transition.opacity>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <template x-for="service in eligibleRetouchServices" :key="'bk-ret-' + service.id">
+                                        <button type="button" @click="chooseService(service, true); scrollBookingTop()"
+                                                class="rounded-2xl border p-4 text-left transition hover:border-brand/70 hover:shadow-md active:scale-[.99] flex flex-col justify-between"
+                                                :class="selection.service?.id === service.id && selection.isRetouch ? 'border-brand bg-soft/50 ring-2 ring-brand/20' : 'border-amber-200/80 bg-amber-50/20'">
+                                            <div>
+                                                <div class="flex items-start justify-between gap-2">
+                                                    <div>
+                                                        <span class="badge bg-amber-100 text-amber-800 text-[10px] mb-1">Retoque</span>
+                                                        <p class="font-bold text-slate-900 leading-snug" x-text="service.name"></p>
+                                                    </div>
+                                                    <span class="whitespace-nowrap text-base font-extrabold text-brand" x-text="Fmt.money(service.retouch_price)"></span>
+                                                </div>
+                                                <p x-show="service.description" class="mt-1 text-xs text-slate-500 line-clamp-2" x-text="service.description"></p>
+                                            </div>
+                                            <div class="mt-3 pt-2 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+                                                <span class="inline-flex items-center gap-1 font-medium">
+                                                    <svg class="h-3.5 w-3.5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" d="M12 7v5l3 2"/></svg>
+                                                    <span x-text="Fmt.duration(service.duration_minutes)"></span>
+                                                </span>
+                                                <span class="font-semibold text-brand text-[11px]">Elegir retoque →</span>
                                             </div>
                                         </button>
                                     </template>
@@ -1923,12 +2000,15 @@
                     </div>
 
                     <template x-for="appt in myAppointments" :key="appt.id">
-                        <div class="rounded-2xl border border-slate-200 p-4 text-sm">
+                        <div class="rounded-2xl border p-4 text-sm"
+                             :class="appt.is_retouch && appt.can_pay ? 'border-amber-300 bg-amber-50/30' : 'border-slate-200'">
                             <div class="flex items-start justify-between gap-2">
                                 <div>
-                                    <div class="flex items-center gap-2">
+                                    <div class="flex flex-wrap items-center gap-1.5">
                                         <span class="font-mono text-xs font-bold text-slate-500" x-text="appt.code"></span>
                                         <span class="badge" :class="STATUS_BADGE[appt.status] || 'bg-slate-100 text-slate-600'" x-text="appt.status_label"></span>
+                                        <span x-show="appt.is_retouch && !appt.can_pay" class="badge bg-amber-100 text-amber-800">Retoque</span>
+                                        <span x-show="appt.is_retouch && appt.can_pay" class="badge bg-rose-100 text-rose-700">Retoque · Por pagar</span>
                                     </div>
                                     <p class="mt-1 font-bold text-slate-900" x-text="appt.service_name"></p>
                                     <p class="text-xs text-slate-500">
@@ -1938,8 +2018,25 @@
                                 </div>
                                 <span class="font-extrabold text-slate-900" x-text="Fmt.money(appt.total_price)"></span>
                             </div>
+
+                            <!-- Aviso amistoso de fecha límite para retoque por pagar -->
+                            <div x-show="appt.is_retouch && appt.can_pay && appt.payment_due_label"
+                                 class="mt-2.5 rounded-xl bg-amber-100/70 px-3 py-2 text-xs text-amber-900">
+                                Tienes hasta el <strong x-text="appt.payment_due_label"></strong> para pagar y terminar de confirmar tu cita de retoque.
+                            </div>
+
                             <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2.5 text-xs">
-                                <a x-show="appt.can_cancel" :href="googleCalendarUrl(appt)" target="_blank" rel="noopener" class="btn-xs ring-slate-200 text-slate-600 hover:bg-slate-50">Agregar al calendario</a>
+                                <button type="button" x-show="appt.can_pay && config.mp_enabled"
+                                        @click="payPendingAppointment(appt)"
+                                        class="btn-primary py-1.5 px-3 text-xs">
+                                    Pagar ahora
+                                </button>
+                                <button type="button" x-show="appt.can_reschedule"
+                                        @click="openRescheduleModal(appt)"
+                                        class="btn-xs ring-brand/40 text-brand hover:bg-soft">
+                                    Reagendar
+                                </button>
+                                <a x-show="appt.can_cancel" :href="googleCalendarUrl(appt)" target="_blank" rel="noopener" class="btn-xs ring-slate-200 text-slate-600 hover:bg-slate-50">Calendario</a>
                                 <button type="button" x-show="appt.can_cancel" @click="cancelMyAppointment(appt)" class="btn-xs ml-auto ring-rose-200 text-rose-600 hover:bg-rose-50">Cancelar cita</button>
                             </div>
                         </div>
@@ -1948,6 +2045,77 @@
                     <div x-show="!myAppointmentsLoading && !myAppointments.length" class="rounded-2xl bg-slate-50 p-8 text-center text-sm text-slate-500">
                         <p class="font-semibold text-slate-700">Aún no tienes citas registradas</p>
                         <button type="button" class="btn-primary mt-4 text-xs" @click="profileModal = false; scrollToSection('agendar')">Agendar mi primera cita</button>
+                    </div>
+                </div>
+
+                <!-- MODAL INTERNO: REAGENDAR CITA (Conserva pago y anticipo) -->
+                <div x-show="rescheduleModal && rescheduleAppt" x-cloak x-transition.opacity
+                     class="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs"
+                     @click.self="closeRescheduleModal()">
+                    <div class="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-3xl bg-white p-5 sm:p-6 shadow-2xl">
+                        <div class="flex items-start justify-between gap-3">
+                            <div>
+                                <div class="flex items-center gap-2">
+                                    <h3 class="text-lg font-extrabold text-slate-900">Reagendar cita</h3>
+                                    <span x-show="rescheduleAppt?.is_retouch" class="badge bg-amber-100 text-amber-800">Retoque</span>
+                                </div>
+                                <p class="mt-0.5 text-xs text-slate-500">
+                                    <strong class="text-slate-700" x-text="rescheduleAppt?.service_name"></strong> · Folio <span x-text="rescheduleAppt?.code"></span>
+                                </p>
+                            </div>
+                            <button type="button" @click="closeRescheduleModal()" class="grid h-8 w-8 place-items-center rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-600">✕</button>
+                        </div>
+
+                        <p class="mt-3 rounded-xl bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">
+                            Elige una nueva fecha y horario disponible. Tu pago y anticipo se conservan sin costo adicional.
+                        </p>
+
+                        <!-- Fila horizontal de fechas -->
+                        <div class="mt-4">
+                            <label class="label">Nueva fecha</label>
+                            <div class="no-scrollbar flex gap-2 overflow-x-auto pb-2">
+                                <template x-for="day in days" :key="'rs-' + day">
+                                    <button type="button" @click="selectRescheduleDate(day)"
+                                            class="flex w-16 shrink-0 flex-col items-center rounded-2xl border py-2.5 transition"
+                                            :class="rescheduleDate === day ? 'border-brand bg-brand text-brand-contrast shadow-md' : 'border-slate-200 bg-white hover:border-brand/50'">
+                                        <span class="text-[11px] font-semibold uppercase opacity-85" x-text="day === today ? 'Hoy' : Fmt.weekdayShort(day)"></span>
+                                        <span class="text-xl font-extrabold leading-tight my-0.5" x-text="Number(day.slice(8))"></span>
+                                        <span class="text-[11px] opacity-85" x-text="Fmt.monthShort(day)"></span>
+                                    </button>
+                                </template>
+                            </div>
+                        </div>
+
+                        <!-- Horarios disponibles -->
+                        <div class="mt-4 border-t border-slate-100 pt-3">
+                            <div class="mb-2 flex items-center justify-between gap-2">
+                                <p class="text-sm font-bold text-slate-800" x-text="rescheduleDate ? Fmt.dateLong(rescheduleDate) : ''"></p>
+                                <span x-show="!rescheduleSlotsLoading && rescheduleSlots.length" class="text-xs text-slate-500" x-text="rescheduleSlots.length + ' libre(s)'"></span>
+                            </div>
+
+                            <div x-show="rescheduleSlotsLoading" class="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                                <template x-for="i in 8" :key="'rsl-' + i"><div class="h-10 animate-pulse rounded-xl bg-slate-100"></div></template>
+                            </div>
+
+                            <div x-show="!rescheduleSlotsLoading && rescheduleSlots.length" class="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-52 overflow-y-auto pr-0.5">
+                                <template x-for="slot in rescheduleSlots" :key="slot.start">
+                                    <button type="button" @click="rescheduleSlot = slot.start"
+                                            class="rounded-xl border py-2 text-xs sm:text-sm font-semibold transition active:scale-95"
+                                            :class="rescheduleSlot === slot.start ? 'border-brand bg-brand text-brand-contrast shadow-sm' : 'border-slate-200 bg-white text-slate-700 hover:border-brand hover:bg-soft/50'"
+                                            x-text="slot.start"></button>
+                                </template>
+                            </div>
+
+                            <div x-show="!rescheduleSlotsLoading && !rescheduleSlots.length" class="rounded-2xl bg-slate-50 p-4 text-center text-xs text-slate-500">
+                                Sin horarios disponibles este día. Prueba eligiendo otra fecha.
+                            </div>
+                        </div>
+
+                        <div class="mt-5 flex justify-end gap-2">
+                            <button type="button" class="btn-light text-xs" @click="closeRescheduleModal()">Cancelar</button>
+                            <button type="button" class="btn-primary text-xs" :disabled="rescheduleSaving || !rescheduleSlot" @click="confirmReschedule()"
+                                    x-text="rescheduleSaving ? 'Guardando…' : 'Confirmar cambio'"></button>
+                        </div>
                     </div>
                 </div>
 

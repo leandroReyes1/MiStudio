@@ -54,6 +54,7 @@ final class AvailabilityService
         $v->validate();
 
         $this->assertBookableDate($date);
+        $this->appointments->syncTimeStatuses($tenantId);
 
         $service = $this->services->find($tenantId, $serviceId);
         if ($service === null || !$service['is_active']) {
@@ -114,6 +115,7 @@ final class AvailabilityService
     public function monthAvailability(int $tenantId, array $query): array
     {
         $now = $this->now();
+        $this->appointments->syncTimeStatuses($tenantId);
         $today = $now->format('Y-m-d');
         $monthRaw = trim((string) ($query['month'] ?? $now->format('Y-m')));
         if (!preg_match('/^(\d{4})-(0[1-9]|1[0-2])$/', $monthRaw, $m)) {
@@ -368,6 +370,7 @@ final class AvailabilityService
     public function earliestStart(string $date): int
     {
         $now = $this->now();
+        $this->appointments->syncTimeStatuses($tenantId);
         if ($date !== $now->format('Y-m-d')) {
             return 0;
         }

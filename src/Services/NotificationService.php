@@ -107,6 +107,49 @@ final class NotificationService
         );
     }
 
+    /** @param array<string, mixed> $appointment */
+    public function notifyRetouchPaymentDue(int $tenantId, array $appointment, string $dueDateLabel): void
+    {
+        $code = sprintf('C-%06d', $appointment['id']);
+        $this->notifications->createOnce(
+            $tenantId,
+            (int) $appointment['client_id'],
+            (int) $appointment['id'],
+            'retouch_payment_due',
+            'Retoque por pagar',
+            sprintf(
+                '¡Hola! Tienes hasta el %s para pagar y terminar de confirmar tu cita de retoque (%s el %s a las %s · Folio %s).',
+                $dueDateLabel,
+                $appointment['service_name'],
+                $appointment['appointment_date'],
+                $appointment['start_time'],
+                $code,
+            ),
+        );
+    }
+
+    /** @param array<string, mixed> $appointment */
+    public function notifyRescheduled(int $tenantId, array $appointment): void
+    {
+        $code = sprintf('C-%06d', $appointment['id']);
+        $label = !empty($appointment['is_retouch']) ? 'Retoque · ' . $appointment['service_name'] : $appointment['service_name'];
+        $this->notifications->createOnce(
+            $tenantId,
+            (int) $appointment['client_id'],
+            (int) $appointment['id'],
+            'rescheduled_' . str_replace('-', '', (string) $appointment['appointment_date']) . '_' . str_replace(':', '', (string) $appointment['start_time']),
+            'Cita reagendada',
+            sprintf(
+                'Tu cita (%s) quedó reagendada para el %s a las %s con %s (Folio %s).',
+                $label,
+                $appointment['appointment_date'],
+                $appointment['start_time'],
+                $appointment['staff_name'],
+                $code,
+            ),
+        );
+    }
+
     /**
      * Genera recordatorios de 2 horas (<=120 min) y 15 minutos (<=15 min)
      * para las citas activas próximas del cliente.

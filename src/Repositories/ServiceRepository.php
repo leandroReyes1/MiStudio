@@ -6,8 +6,8 @@ namespace App\Repositories;
 
 final class ServiceRepository extends Repository
 {
-    private const COLUMNS = 'id, category, name, description, price, duration_minutes, buffer_minutes, is_active, created_at, updated_at';
-    private const WRITABLE = ['category', 'name', 'description', 'price', 'duration_minutes', 'buffer_minutes', 'is_active'];
+    private const COLUMNS = 'id, category, name, description, price, retouch_price, duration_minutes, buffer_minutes, is_active, created_at, updated_at';
+    private const WRITABLE = ['category', 'name', 'description', 'price', 'retouch_price', 'duration_minutes', 'buffer_minutes', 'is_active'];
 
     /** @return list<array<string, mixed>> */
     public function all(int $tenantId, bool $onlyActive = false): array
@@ -136,6 +136,9 @@ final class ServiceRepository extends Repository
     private function hydrate(array $row): array
     {
         $row['price'] = (float) $row['price'];
+        $row['retouch_price'] = ($row['retouch_price'] !== null && $row['retouch_price'] !== '')
+            ? (float) $row['retouch_price']
+            : null;
         $row['duration_minutes'] = (int) $row['duration_minutes'];
         $row['buffer_minutes'] = (int) $row['buffer_minutes'];
         $row['is_active'] = (bool) $row['is_active'];

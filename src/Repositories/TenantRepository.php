@@ -18,13 +18,13 @@ final class TenantRepository extends Repository
         . 'subscription_status, subscription_plan, subscription_renews_at, subscription_expires_at, trial_reminder_sent_at, is_courtesy, has_seen_welcome, '
         . 'mp_user_id, mp_public_key, mp_connected_at, deposit_enabled, deposit_percent, '
         . 'tagline, staff_label, address, maps_url, primary_color, secondary_color, theme_mode, '
-        . 'enable_products, products_pickup_enabled, products_delivery_enabled, enable_promotions, auto_confirm_appointments, chat_retention_days, logo_url, booking_notice, whatsapp_number, instagram_url, facebook_url, tiktok_url, x_url, threads_url, '
+        . 'enable_products, products_pickup_enabled, products_delivery_enabled, enable_promotions, enable_retouch, retouch_payment_days_before, auto_confirm_appointments, chat_retention_days, logo_url, booking_notice, whatsapp_number, instagram_url, facebook_url, tiktok_url, x_url, threads_url, '
         . 'closed_until, closure_reason, created_at, updated_at';
 
     /** Campos que el negocio puede personalizar desde su panel. */
     public const BRANDING_FIELDS = [
         'name', 'owner_name', 'owner_phone', 'tagline', 'staff_label', 'address', 'maps_url', 'primary_color', 'secondary_color', 'theme_mode',
-        'enable_products', 'products_pickup_enabled', 'products_delivery_enabled', 'enable_promotions', 'auto_confirm_appointments', 'chat_retention_days',
+        'enable_products', 'products_pickup_enabled', 'products_delivery_enabled', 'enable_promotions', 'enable_retouch', 'retouch_payment_days_before', 'auto_confirm_appointments', 'chat_retention_days',
         'deposit_enabled', 'deposit_percent', 'logo_url', 'booking_notice', 'whatsapp_number',
         'instagram_url', 'facebook_url', 'tiktok_url', 'x_url', 'threads_url',
     ];

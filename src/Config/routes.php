@@ -166,6 +166,7 @@ return static function (App $app): void {
         $group->post('/auth/logout', [ClientAuthController::class, 'logout']);
         $group->get('/me/appointments', [ClientAuthController::class, 'appointments']);
         $group->patch('/me/appointments/{id:[0-9]+}/cancel', [ClientAuthController::class, 'cancelAppointment']);
+        $group->patch('/me/appointments/{id:[0-9]+}/reschedule', [ClientAuthController::class, 'rescheduleAppointment']);
         $group->get('/me/orders', [ClientAuthController::class, 'orders']);
         $group->patch('/me/orders/{id:[0-9]+}/cancel', [ClientAuthController::class, 'cancelOrder']);
         $group->get('/me/addresses', [ClientAuthController::class, 'addresses']);

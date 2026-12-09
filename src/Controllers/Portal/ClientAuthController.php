@@ -36,7 +36,15 @@ final class ClientAuthController extends Controller
     /** GET /api/public/me */
     public function me(Request $request, Response $response): Response
     {
-        return $this->json($response, ['client' => $this->currentClient($request)]);
+        $client = $this->currentClient($request);
+        $retouchServiceIds = $client !== null
+            ? $this->auth->retouchServiceIds($this->tenantId($request), (int) $client['id'])
+            : [];
+
+        return $this->json($response, [
+            'client'              => $client,
+            'retouch_service_ids' => $retouchServiceIds,
+        ]);
     }
 
     /** GET /api/public/me/studios · Lista de estudios donde el cliente ya tiene vínculo */
@@ -136,6 +144,23 @@ final class ClientAuthController extends Controller
         return $this->json(
             $response,
             $this->auth->cancelAppointment($this->tenantId($request), (int) $client['id'], $this->routeId($args)),
+        );
+    }
+
+    /** PATCH /api/public/me/appointments/{id}/reschedule
+     *  @param array<string, string> $args */
+    public function rescheduleAppointment(Request $request, Response $response, array $args): Response
+    {
+        $client = $this->requireClient($request);
+
+        return $this->json(
+            $response,
+            $this->auth->rescheduleAppointment(
+                $this->tenantId($request),
+                (int) $client['id'],
+                $this->routeId($args),
+                $this->input($request),
+            ),
         );
     }
 

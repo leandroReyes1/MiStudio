@@ -1291,17 +1291,58 @@ function admin() {
             this.apptSlots = [];
             this.clientSuggestions = [];
             this.apptForm = {
+                is_retouch: false,
                 service_id: this.activeServices[0]?.id ?? '',
                 staff_id: this.agenda.staffId || '',
                 date: this.agenda.date,
                 start_time: '',
+                client_id: null,
                 client_name: '',
                 client_phone: '',
                 client_notes: '',
+                custom_price: '',
+                payment_mode: 'paid',
                 status: 'confirmed',
                 ignore_schedule: false,
             };
             this.modal = 'appointment';
+            this.loadApptSlots();
+        },
+
+        openNewRetouch(client) {
+            this.errors = {};
+            this.apptSlots = [];
+            this.clientSuggestions = [];
+            const firstSvc = this.activeServices.find((s) => s.retouch_price !== null && s.retouch_price !== undefined) || this.activeServices[0] || null;
+            const defaultPrice = firstSvc
+                ? ((firstSvc.retouch_price !== null && firstSvc.retouch_price !== undefined) ? firstSvc.retouch_price : firstSvc.price)
+                : '';
+            this.apptForm = {
+                is_retouch: true,
+                service_id: firstSvc?.id ?? '',
+                staff_id: this.agenda.staffId || '',
+                date: this.agenda.date >= this.today ? this.agenda.date : this.today,
+                start_time: '',
+                client_id: client?.id ?? null,
+                client_name: client?.name ?? '',
+                client_phone: client?.phone ?? '',
+                client_notes: '',
+                custom_price: defaultPrice,
+                payment_mode: 'unpaid',
+                status: 'pending',
+                ignore_schedule: false,
+            };
+            this.modal = 'appointment';
+            this.loadApptSlots();
+        },
+
+        onApptServiceSelect(service) {
+            this.apptForm.service_id = service.id;
+            if (this.apptForm.is_retouch) {
+                this.apptForm.custom_price = (service.retouch_price !== null && service.retouch_price !== undefined)
+                    ? service.retouch_price
+                    : service.price;
+            }
             this.loadApptSlots();
         },
 
@@ -1358,6 +1399,7 @@ function admin() {
         },
 
         pickClient(client) {
+            this.apptForm.client_id = client.id;
             this.apptForm.client_name = client.name;
             this.apptForm.client_phone = client.phone;
             this.clientSuggestions = [];
@@ -1368,9 +1410,18 @@ function admin() {
             this.errors = {};
             try {
                 const payload = { ...this.apptForm, staff_id: this.apptForm.staff_id || null };
+                if (!payload.client_id) delete payload.client_id;
+                if (!payload.is_retouch) {
+                    delete payload.custom_price;
+                    delete payload.payment_mode;
+                }
                 const response = await Api.post('/api/admin/appointments', payload);
                 this.closeModal();
-                this.notify(`Cita agendada con ${response.data.staff_name} a las ${response.data.start_time}.`);
+                this.notify(
+                    payload.is_retouch
+                        ? `Retoque agendado con ${response.data.staff_name} a las ${response.data.start_time}.`
+                        : `Cita agendada con ${response.data.staff_name} a las ${response.data.start_time}.`
+                );
                 this.agenda.date = response.data.appointment_date;
                 this.syncCalendarMonth(this.agenda.date);
                 this.calendar.loadedKey = '';
@@ -1441,8 +1492,8 @@ function admin() {
                 ? this.activeServiceCategory
                 : (this.categories[0] || '');
             this.serviceForm = service
-                ? { ...service }
-                : { id: null, category: defaultCat, name: '', description: '', price: '', duration_minutes: 30, buffer_minutes: 10, is_active: true };
+                ? { ...service, retouch_price: service.retouch_price ?? '' }
+                : { id: null, category: defaultCat, name: '', description: '', price: '', retouch_price: '', duration_minutes: 30, buffer_minutes: 10, is_active: true };
             this.modal = 'service';
         },
 
@@ -1452,6 +1503,7 @@ function admin() {
             const f = this.serviceForm;
             const payload = {
                 category: f.category, name: f.name, description: f.description, price: f.price,
+                retouch_price: (f.retouch_price === '' || f.retouch_price === null || f.retouch_price === undefined) ? null : f.retouch_price,
                 duration_minutes: f.duration_minutes, buffer_minutes: f.buffer_minutes, is_active: f.is_active,
             };
             try {
@@ -2499,8 +2551,20 @@ function admin() {
                 const { data } = await Api.put('/api/admin/settings', { [key]: next });
                 this.settings = data;
                 this.settingsForm[key] = data[key];
-                const label = key === 'enable_products' ? 'Productos' : 'Promociones';
-                this.notify(next ? `Espacio "${label}" habilitado en el menú.` : `Espacio "${label}" desactivado.`);
+                const label = key === 'enable_products' ? 'Productos' : (key === 'enable_retouch' ? 'Retoques' : 'Promociones');
+                this.notify(next ? `Módulo "${label}" habilitado.` : `Módulo "${label}" desactivado.`);
+            } catch (error) {
+                this.notify(error.message, 'error');
+            }
+        },
+
+        async saveRetouchDays() {
+            const days = Math.max(0, Math.min(30, Number(this.settingsForm.retouch_payment_days_before ?? 1)));
+            try {
+                const { data } = await Api.put('/api/admin/settings', { retouch_payment_days_before: days });
+                this.settings = data;
+                this.settingsForm.retouch_payment_days_before = data.retouch_payment_days_before;
+                this.notify(`Plazo de pago para retoques actualizado a ${days} día(s) antes.`);
             } catch (error) {
                 this.notify(error.message, 'error');
             }
