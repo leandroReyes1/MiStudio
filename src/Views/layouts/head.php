@@ -27,9 +27,7 @@
     $seoImageH = (int) ($seoData['image_height'] ?? 1600);
     $seoImageAlt = (string) ($seoData['image_alt'] ?? $title);
     $seoJsonLd = $seoData['json_ld'] ?? null;
-    $faviconUrl = !empty($seoData['favicon'])
-        ? (string) $seoData['favicon']
-        : ($basePath . '/assets/brand/app-icon.png?v=2');
+    $customFavicon = !empty($seoData['favicon']) ? (string) $seoData['favicon'] : null;
 ?>
 <meta name="description" content="<?= $e($seoDesc) ?>">
 <?php if (is_string($seoKeywords) && $seoKeywords !== '') { ?>
@@ -89,9 +87,16 @@
 ?>
 <link rel="manifest" href="<?= $e($basePath) ?>/manifest.webmanifest<?= $e($mQuery) ?>">
 <?php } ?>
-<link rel="icon" type="image/png" sizes="512x512" href="<?= $e($faviconUrl) ?>">
-<link rel="shortcut icon" type="image/png" href="<?= $e($faviconUrl) ?>">
-<link rel="apple-touch-icon" href="<?= $e($faviconUrl) ?>">
+<?php if ($customFavicon !== null) { ?>
+<link rel="icon" type="image/png" sizes="192x192" href="<?= $e($customFavicon) ?>">
+<link rel="apple-touch-icon" sizes="180x180" href="<?= $e($customFavicon) ?>">
+<?php } else { ?>
+<link rel="icon" href="<?= $e($basePath) ?>/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="48x48" href="<?= $e($basePath) ?>/favicon-48x48.png">
+<link rel="icon" type="image/png" sizes="96x96" href="<?= $e($basePath) ?>/favicon-96x96.png">
+<link rel="icon" type="image/png" sizes="192x192" href="<?= $e($basePath) ?>/favicon-192x192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="<?= $e($basePath) ?>/apple-touch-icon.png">
+<?php } ?>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;700&display=swap" rel="stylesheet">

@@ -557,6 +557,13 @@ final class PageController extends Controller
             $body = implode("\n", [
                 'User-agent: *',
                 'Allow: /',
+                'Allow: /assets/',
+                'Allow: /favicon.ico',
+                'Allow: /favicon-48x48.png',
+                'Allow: /favicon-96x96.png',
+                'Allow: /favicon-192x192.png',
+                'Allow: /apple-touch-icon.png',
+                'Allow: /sitemap.xml',
                 'Disallow: /api/',
                 'Disallow: /admin',
                 'Disallow: /login',
@@ -564,6 +571,15 @@ final class PageController extends Controller
                 'Disallow: /forgot-password',
                 'Disallow: /reset-password',
                 'Disallow: /control',
+                '',
+                'User-agent: Googlebot-Image',
+                'Allow: /',
+                'Allow: /assets/',
+                'Allow: /favicon.ico',
+                'Allow: /favicon-48x48.png',
+                'Allow: /favicon-96x96.png',
+                'Allow: /favicon-192x192.png',
+                'Allow: /apple-touch-icon.png',
                 '',
                 'Sitemap: ' . $sitemapUrl,
                 '',
@@ -655,16 +671,34 @@ final class PageController extends Controller
         $title = 'MiStudio · Plataforma de citas en línea, pagos y tienda para tu estudio';
         $description = 'Eleva tu salón de belleza, estudio de pestañas, uñas, spa o barbería con tu propia app y portal de citas 24/7, pagos en línea directos a tu cuenta, tienda de productos y chat privado.';
 
+        $favicon192 = $origin . $basePath . '/favicon-192x192.png';
         $jsonLd = [
             '@context' => 'https://schema.org',
             '@graph'   => [
                 [
-                    '@type'        => 'Organization',
-                    'name'         => 'MiStudio',
-                    'url'          => $canonical,
-                    'logo'         => $ogImage,
-                    'email'        => 'contacto@mistudio.style',
-                    'legalName'    => 'Desarrollo Tecnológico de Antequera S.A.S. de C.V.',
+                    '@type'         => 'WebSite',
+                    '@id'           => $canonical . '#website',
+                    'name'          => 'MiStudio',
+                    'alternateName' => 'MiStudio Style',
+                    'url'           => $canonical,
+                    'inLanguage'    => 'es-MX',
+                    'publisher'     => ['@id' => $canonical . '#organization'],
+                ],
+                [
+                    '@type'         => 'Organization',
+                    '@id'           => $canonical . '#organization',
+                    'name'          => 'MiStudio',
+                    'alternateName' => 'MiStudio Style',
+                    'url'           => $canonical,
+                    'logo'          => [
+                        '@type'  => 'ImageObject',
+                        'url'    => $favicon192,
+                        'width'  => 192,
+                        'height' => 192,
+                    ],
+                    'image'         => $ogImage,
+                    'email'         => 'contacto@mistudio.style',
+                    'legalName'     => 'Desarrollo Tecnológico de Antequera S.A.S. de C.V.',
                 ],
                 [
                     '@type'               => 'SoftwareApplication',
