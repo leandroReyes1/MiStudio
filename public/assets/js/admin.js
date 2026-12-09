@@ -394,14 +394,15 @@ function admin() {
 
         openAccountSecurity(tab = null) {
             this.sidebarOpen = false;
-            const resolvedTab = tab || (this.isStaffRole ? 'password' : 'profile');
+            const isAdminProfileEdit = !this.isStaffRole && ['password', 'email', 'recovery'].includes(tab);
+            const resolvedTab = isAdminProfileEdit ? 'profile' : (tab || (this.isStaffRole ? 'password' : 'profile'));
             this.account = {
                 tab: resolvedTab,
-                securitySub: ['password', 'email', 'recovery'].includes(resolvedTab) ? resolvedTab : 'password',
+                editSection: isAdminProfileEdit ? tab : 'basic',
                 saving: false,
                 error: '',
                 success: '',
-                profileEditing: false,
+                profileEditing: isAdminProfileEdit,
                 profile: {
                     name: this.settings?.name || '',
                     owner_name: this.settings?.owner_name || this.authUser?.name || '',
@@ -576,7 +577,7 @@ function admin() {
                 this.account.error = 'Ingresa tu contraseña actual y una nueva de al menos 8 caracteres.';
                 return;
             }
-            if (p.newPassword !== p.confirmPassword) {
+            if (p.confirmPassword && p.newPassword !== p.confirmPassword) {
                 this.account.error = 'Las contraseñas nuevas no coinciden.';
                 return;
             }

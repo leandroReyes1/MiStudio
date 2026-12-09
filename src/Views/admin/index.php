@@ -1976,8 +1976,8 @@
                         </button>
                     </div>
 
-                    <!-- Pestañas principales -->
-                    <div x-show="!isStaffRole" class="mt-4 grid grid-cols-3 gap-1.5 rounded-2xl bg-slate-100 p-1 text-xs font-bold">
+                    <!-- Pestañas principales (Admin: Perfil | Pagos y plan) -->
+                    <div x-show="!isStaffRole" class="mt-4 grid grid-cols-2 gap-1.5 rounded-2xl bg-slate-100 p-1 text-xs font-bold">
                         <button type="button" @click="account.tab = 'profile'; account.error = ''; account.success = ''"
                                 class="rounded-xl px-2 py-2 transition"
                                 :class="account.tab === 'profile' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'">
@@ -1988,26 +1988,21 @@
                                 :class="account.tab === 'billing' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'">
                             Pagos y plan
                         </button>
-                        <button type="button" @click="account.tab = account.securitySub || 'password'; account.error = ''; account.success = ''"
-                                class="rounded-xl px-2 py-2 transition"
-                                :class="['password', 'email', 'recovery'].includes(account.tab) ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'">
-                            Seguridad
-                        </button>
                     </div>
 
-                    <!-- Sub-pestañas de Seguridad (ID: Contraseña / Cambiar correo / Respaldo) -->
-                    <div x-show="isStaffRole || ['password', 'email', 'recovery'].includes(account.tab)" class="mt-3 grid grid-cols-3 gap-1.5 rounded-xl bg-slate-50 p-1 text-[11px] font-bold border border-slate-100">
-                        <button type="button" @click="account.tab = 'password'; account.securitySub = 'password'; account.error = ''; account.success = ''"
+                    <!-- Sub-pestañas solo para Staff -->
+                    <div x-show="isStaffRole" class="mt-3 grid grid-cols-3 gap-1.5 rounded-xl bg-slate-50 p-1 text-[11px] font-bold border border-slate-100">
+                        <button type="button" @click="account.tab = 'password'; account.error = ''; account.success = ''"
                                 class="rounded-lg px-2 py-1.5 transition"
                                 :class="account.tab === 'password' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'">
-                            Contraseña
+                            Actualizar contraseña
                         </button>
-                        <button type="button" @click="account.tab = 'email'; account.securitySub = 'email'; account.error = ''; account.success = ''"
+                        <button type="button" @click="account.tab = 'email'; account.error = ''; account.success = ''"
                                 class="rounded-lg px-2 py-1.5 transition"
                                 :class="account.tab === 'email' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'">
                             Cambiar correo
                         </button>
-                        <button type="button" @click="account.tab = 'recovery'; account.securitySub = 'recovery'; account.error = ''; account.success = ''; account.recovery.recoveryEmail = authUser?.recoveryEmail || account.recovery.recoveryEmail"
+                        <button type="button" @click="account.tab = 'recovery'; account.error = ''; account.success = ''; account.recovery.recoveryEmail = authUser?.recoveryEmail || account.recovery.recoveryEmail"
                                 class="rounded-lg px-2 py-1.5 transition"
                                 :class="account.tab === 'recovery' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'">
                             Correo respaldo
@@ -2017,7 +2012,7 @@
                     <div x-show="account.error" class="mt-4 rounded-2xl bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700" x-text="account.error"></div>
                     <div x-show="account.success" class="mt-4 rounded-2xl bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800" x-text="account.success"></div>
 
-                    <!-- TAB PERFIL: Datos del negocio, titular y contacto + Editar datos -->
+                    <!-- TAB PERFIL: Vista resumen -> al dar "Editar datos" muestra Datos, Cambiar correo, Correo respaldo y Actualizar contraseña -->
                     <div x-show="!isStaffRole && account.tab === 'profile'" class="mt-4 space-y-4">
                         <div x-show="!account.profileEditing" class="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-3 text-xs">
                             <div class="grid gap-3 sm:grid-cols-2">
@@ -2038,38 +2033,64 @@
                                     <p class="mt-0.5 text-sm font-semibold text-slate-800" x-text="settings.owner_phone || settings.whatsapp_number || 'Sin registrar'"></p>
                                 </div>
                             </div>
-                            <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 pt-3">
-                                <button type="button" @click="account.tab = 'email'; account.securitySub = 'email'"
-                                        class="text-xs font-semibold text-brand-ink hover:underline">
-                                    Cambiar correo (con código) →
-                                </button>
-                                <button type="button" @click="account.profile = { name: settings.name || '', owner_name: settings.owner_name || authUser?.name || '', owner_phone: settings.owner_phone || settings.whatsapp_number || '' }; account.profileEditing = true"
+                            <div class="flex justify-end border-t border-slate-200/80 pt-3">
+                                <button type="button" @click="account.profile = { name: settings.name || '', owner_name: settings.owner_name || authUser?.name || '', owner_phone: settings.owner_phone || settings.whatsapp_number || '' }; account.editSection = 'basic'; account.profileEditing = true; account.error = ''; account.success = ''"
                                         class="btn-primary py-2 px-4 text-xs">
                                     Editar datos
                                 </button>
                             </div>
                         </div>
 
-                        <form x-show="account.profileEditing" class="space-y-3" @submit.prevent="saveAccountProfile()">
-                            <div>
-                                <label class="label">Nombre del negocio</label>
-                                <input type="text" class="input" x-model="account.profile.name" required maxlength="120">
-                            </div>
-                            <div class="grid gap-3 sm:grid-cols-2">
-                                <div>
-                                    <label class="label">Nombre del dueño</label>
-                                    <input type="text" class="input" x-model="account.profile.owner_name" maxlength="120" placeholder="Tu nombre completo">
+                        <!-- Modo edición del perfil: Datos · Cambiar correo · Correo respaldo · Actualizar contraseña -->
+                        <div x-show="account.profileEditing" class="space-y-4">
+                            <div class="flex items-center justify-between gap-2">
+                                <div class="flex flex-wrap gap-1.5 text-[11px] font-bold">
+                                    <button type="button" @click="account.editSection = 'basic'; account.error = ''; account.success = ''"
+                                            class="rounded-xl border px-2.5 py-1.5 transition"
+                                            :class="account.editSection === 'basic' ? 'border-brand bg-soft/70 text-slate-900' : 'border-slate-200 text-slate-500 hover:bg-slate-50'">
+                                        Datos
+                                    </button>
+                                    <button type="button" @click="account.editSection = 'email'; account.error = ''; account.success = ''"
+                                            class="rounded-xl border px-2.5 py-1.5 transition"
+                                            :class="account.editSection === 'email' ? 'border-brand bg-soft/70 text-slate-900' : 'border-slate-200 text-slate-500 hover:bg-slate-50'">
+                                        Cambiar correo
+                                    </button>
+                                    <button type="button" @click="account.editSection = 'recovery'; account.recovery.recoveryEmail = authUser?.recoveryEmail || account.recovery.recoveryEmail; account.error = ''; account.success = ''"
+                                            class="rounded-xl border px-2.5 py-1.5 transition"
+                                            :class="account.editSection === 'recovery' ? 'border-brand bg-soft/70 text-slate-900' : 'border-slate-200 text-slate-500 hover:bg-slate-50'">
+                                        Correo respaldo
+                                    </button>
+                                    <button type="button" @click="account.editSection = 'password'; account.error = ''; account.success = ''"
+                                            class="rounded-xl border px-2.5 py-1.5 transition"
+                                            :class="account.editSection === 'password' ? 'border-brand bg-soft/70 text-slate-900' : 'border-slate-200 text-slate-500 hover:bg-slate-50'">
+                                        Actualizar contraseña
+                                    </button>
                                 </div>
+                                <button type="button" @click="account.profileEditing = false; account.error = ''; account.success = ''"
+                                        class="shrink-0 text-xs font-semibold text-slate-500 hover:text-slate-800">← Volver</button>
+                            </div>
+
+                            <form x-show="account.editSection === 'basic'" class="space-y-3" @submit.prevent="saveAccountProfile()">
                                 <div>
-                                    <label class="label">Teléfono / WhatsApp</label>
-                                    <input type="tel" class="input" x-model="account.profile.owner_phone" maxlength="30" placeholder="5215512345678">
+                                    <label class="label">Nombre del negocio</label>
+                                    <input type="text" class="input" x-model="account.profile.name" required maxlength="120">
                                 </div>
-                            </div>
-                            <div class="flex justify-end gap-2 pt-1">
-                                <button type="button" @click="account.profileEditing = false" class="btn-light py-2 text-xs">Cancelar</button>
-                                <button type="submit" class="btn-primary py-2 text-xs" :disabled="account.saving" x-text="account.saving ? 'Guardando…' : 'Guardar cambios'"></button>
-                            </div>
-                        </form>
+                                <div class="grid gap-3 sm:grid-cols-2">
+                                    <div>
+                                        <label class="label">Nombre del dueño</label>
+                                        <input type="text" class="input" x-model="account.profile.owner_name" maxlength="120" placeholder="Tu nombre completo">
+                                    </div>
+                                    <div>
+                                        <label class="label">Teléfono / WhatsApp</label>
+                                        <input type="tel" class="input" x-model="account.profile.owner_phone" maxlength="30" placeholder="5215512345678">
+                                    </div>
+                                </div>
+                                <div class="flex justify-end gap-2 pt-1">
+                                    <button type="button" @click="account.profileEditing = false" class="btn-light py-2 text-xs">Cancelar</button>
+                                    <button type="submit" class="btn-primary py-2 text-xs" :disabled="account.saving" x-text="account.saving ? 'Guardando…' : 'Guardar cambios'"></button>
+                                </div>
+                            </form>
+                        </div>
                     </div>
 
                     <!-- TAB PAGOS Y PLAN: 1) Datos bancarios (desvincular MP con OTP) · 2) Suscripción · 3) Métodos de pago -->
@@ -2244,8 +2265,8 @@
                         </div>
                     </div>
 
-                    <!-- TAB 1: Cambiar contraseña + Cerrar todas las sesiones -->
-                    <form x-show="account.tab === 'password'" class="mt-4 space-y-3.5" @submit.prevent="submitAccountPassword()">
+                    <!-- Actualizar contraseña (solo Contraseña actual y Nueva contraseña) -->
+                    <form x-show="(isStaffRole && account.tab === 'password') || (!isStaffRole && account.tab === 'profile' && account.profileEditing && account.editSection === 'password')" class="mt-4 space-y-3.5" @submit.prevent="submitAccountPassword()">
                         <div>
                             <label class="label">Contraseña actual</label>
                             <div class="relative">
@@ -2256,26 +2277,14 @@
                                 </button>
                             </div>
                         </div>
-                        <div class="grid gap-3 sm:grid-cols-2">
-                            <div>
-                                <label class="label">Nueva contraseña</label>
-                                <div class="relative">
-                                    <input :type="account.pw.showNew ? 'text' : 'password'" class="input pr-10" x-model="account.pw.newPassword" required minlength="8" autocomplete="new-password" placeholder="Mínimo 8 caracteres">
-                                    <button type="button" @click="account.pw.showNew = !account.pw.showNew" class="absolute right-2 top-1/2 -translate-y-1/2 grid h-8 w-8 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Mostrar u ocultar">
-                                        <svg x-show="!account.pw.showNew" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 0 1 0-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178Z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/></svg>
-                                        <svg x-show="account.pw.showNew" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3.98 8.223A10.477 10.477 0 0 0 1.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.451 10.451 0 0 1 12 4.5c4.756 0 8.773 3.162 10.065 7.498a10.522 10.522 0 0 1-4.293 5.774M6.228 6.228 3 3m3.228 3.228 3.65 3.65m7.894 7.894L21 21m-3.228-3.228-3.65-3.65m0 0a3 3 0 1 0-4.243-4.243m4.242 4.242L9.88 9.88"/></svg>
-                                    </button>
-                                </div>
-                            </div>
-                            <div>
-                                <label class="label">Confirmar nueva</label>
-                                <div class="relative">
-                                    <input :type="account.pw.showConfirm ? 'text' : 'password'" class="input pr-10" x-model="account.pw.confirmPassword" required minlength="8" autocomplete="new-password" placeholder="Repite la nueva clave">
-                                    <button type="button" @click="account.pw.showConfirm = !account.pw.showConfirm" class="absolute right-2 top-1/2 -translate-y-1/2 grid h-8 w-8 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Mostrar u ocultar">
-                                        <svg x-show="!account.pw.showConfirm" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 0 1 0-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178Z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/></svg>
-                                        <svg x-show="account.pw.showConfirm" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3.98 8.223A10.477 10.477 0 0 0 1.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.451 10.451 0 0 1 12 4.5c4.756 0 8.773 3.162 10.065 7.498a10.522 10.522 0 0 1-4.293 5.774M6.228 6.228 3 3m3.228 3.228 3.65 3.65m7.894 7.894L21 21m-3.228-3.228-3.65-3.65m0 0a3 3 0 1 0-4.243-4.243m4.242 4.242L9.88 9.88"/></svg>
-                                    </button>
-                                </div>
+                        <div>
+                            <label class="label">Nueva contraseña</label>
+                            <div class="relative">
+                                <input :type="account.pw.showNew ? 'text' : 'password'" class="input pr-10" x-model="account.pw.newPassword" required minlength="8" autocomplete="new-password" placeholder="Mínimo 8 caracteres">
+                                <button type="button" @click="account.pw.showNew = !account.pw.showNew" class="absolute right-2 top-1/2 -translate-y-1/2 grid h-8 w-8 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Mostrar u ocultar">
+                                    <svg x-show="!account.pw.showNew" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 0 1 0-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178Z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/></svg>
+                                    <svg x-show="account.pw.showNew" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3.98 8.223A10.477 10.477 0 0 0 1.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.451 10.451 0 0 1 12 4.5c4.756 0 8.773 3.162 10.065 7.498a10.522 10.522 0 0 1-4.293 5.774M6.228 6.228 3 3m3.228 3.228 3.65 3.65m7.894 7.894L21 21m-3.228-3.228-3.65-3.65m0 0a3 3 0 1 0-4.243-4.243m4.242 4.242L9.88 9.88"/></svg>
+                                </button>
                             </div>
                         </div>
                         <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
@@ -2287,7 +2296,7 @@
                     </form>
 
                     <!-- TAB 2: Cambiar correo en 2 pasos (OTP de 6 dígitos) -->
-                    <div x-show="account.tab === 'email'" class="mt-4">
+                    <div x-show="(isStaffRole && account.tab === 'email') || (!isStaffRole && account.tab === 'profile' && account.profileEditing && account.editSection === 'email')" class="mt-4">
                         <form x-show="account.email.step === 1" class="space-y-3.5" @submit.prevent="submitRequestEmailChange()">
                             <div>
                                 <label class="label">Nuevo correo electrónico</label>
@@ -2345,7 +2354,7 @@
                     </div>
 
                     <!-- TAB 3: Correo de recuperación -->
-                    <form x-show="account.tab === 'recovery'" class="mt-4 space-y-3.5" @submit.prevent="submitRecoveryEmail()">
+                    <form x-show="(isStaffRole && account.tab === 'recovery') || (!isStaffRole && account.tab === 'profile' && account.profileEditing && account.editSection === 'recovery')" class="mt-4 space-y-3.5" @submit.prevent="submitRecoveryEmail()">
                         <div class="rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600">
                             Correo de recuperación actual: <strong class="text-slate-900" x-text="authUser?.recoveryEmail || 'Aún no configurado'"></strong>
                         </div>
