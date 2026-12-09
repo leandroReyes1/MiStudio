@@ -756,6 +756,7 @@ final class OnboardingService
         $urls = $this->studioUrls((string) $reg['slug']);
         $expiresAt = (new DateTimeImmutable("+{$trialDays} days"))->format('Y-m-d H:i:s');
         $authUserId = $reg['external_user_id'] !== null ? (string) $reg['external_user_id'] : null;
+        $tempPassword = null;
 
         if ($this->idAuth->isConfigured()) {
             $provPayload = [
@@ -782,6 +783,10 @@ final class OnboardingService
                 }
             } else {
                 $authUserId = isset($prov['data']['user']['id']) ? (string) $prov['data']['user']['id'] : $authUserId;
+                $rawTmp = $prov['data']['temporaryPassword'] ?? $prov['data']['password'] ?? null;
+                if (is_string($rawTmp) && trim($rawTmp) !== '') {
+                    $tempPassword = trim($rawTmp);
+                }
             }
         }
 
@@ -818,6 +823,8 @@ final class OnboardingService
             (string) $reg['business_name'],
             $urls['admin_url'],
             $urls['public_url'],
+            $tempPassword,
+            $urls['login_url'],
         );
 
         return $this->status($regId);
@@ -959,6 +966,7 @@ final class OnboardingService
 
         $authUserId = $reg['external_user_id'] !== null ? (string) $reg['external_user_id'] : null;
         $sentViaId = false;
+        $tempPassword = null;
         $isExistingRenewal = $existingTenant !== null && !empty($existingTenant['external_owner_id']);
 
         // Aprovisionamiento o reactivación en ID:
@@ -1010,6 +1018,10 @@ final class OnboardingService
                 } else {
                     $authUserId = isset($prov['data']['user']['id']) ? (string) $prov['data']['user']['id'] : $authUserId;
                     $sentViaId = !empty($prov['data']['emailSent']);
+                    $rawTmp = $prov['data']['temporaryPassword'] ?? $prov['data']['password'] ?? null;
+                    if (is_string($rawTmp) && trim($rawTmp) !== '') {
+                        $tempPassword = trim($rawTmp);
+                    }
                 }
             }
         }
@@ -1050,14 +1062,16 @@ final class OnboardingService
             return $tid;
         });
 
-        // Envía siempre el correo oficial de bienvenida y confirmación de MiStudio vía SMTP (contacto@mistudio.style),
-        // independientemente de si ID también envió el correo de credenciales/contraseña temporal.
+        // Envía siempre el correo oficial de bienvenida y credenciales de MiStudio vía SMTP (contacto@mistudio.style),
+        // incluyendo la contraseña temporal cuando ID la devolvió.
         $this->mailer->sendWelcomeStudio(
             (string) $reg['owner_email'],
             (string) $reg['owner_name'],
             (string) $reg['business_name'],
             $urls['admin_url'],
             $urls['public_url'],
+            $tempPassword,
+            $urls['login_url'],
         );
 
         return $this->status($regId);
@@ -1382,10 +1396,22 @@ final class OnboardingService
                     $this->tenants->setExternalOwnerId($tenantId, $externalUserId);
                 }
                 $sentViaId = !empty($prov['data']['emailSent']);
+                $rawTmp = $prov['data']['temporaryPassword'] ?? $prov['data']['password'] ?? null;
+                if (is_string($rawTmp) && trim($rawTmp) !== '') {
+                    $tempPassword = trim($rawTmp);
+                }
             }
         }
 
-        $this->mailer->sendWelcomeStudio($email, (string) $ownerName, (string) $businessName, $urls['admin_url'], $urls['public_url']);
+        $this->mailer->sendWelcomeStudio(
+            $email,
+            (string) $ownerName,
+            (string) $businessName,
+            $urls['admin_url'],
+            $urls['public_url'],
+            $tempPassword ?? null,
+            $urls['login_url'],
+        );
 
         return [
             'status'             => 'courtesy_active',
@@ -1402,6 +1428,94 @@ final class OnboardingService
             'message'            => $sentViaId
                 ? 'Cuenta de cortesía activada y credenciales enviadas al correo desde MiStudio.'
                 : 'Cuenta de cortesía activada sin muro de pago. Ya puedes ingresar directo a tu Panel Administrativo.',
+        ];
+    }
+
+    /**
+     * Soporte desde MiStudio Control: reenvía credenciales de acceso al dueño del estudio,
+     * regenerando una contraseña temporal (o disparando restablecimiento en ID) sin tocar ningún dato del negocio.
+     *
+     * @return array<string, mixed>
+     */
+    public function resendStudioCredentials(int $tenantId): array
+    {
+        $tenant = $this->tenants->findById($tenantId) ?? throw new NotFoundException('Estudio no encontrado.');
+        $email = strtolower(trim((string) ($tenant['owner_email'] ?? '')));
+        if ($email === '' || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+            throw new ValidationException(['owner_email' => 'Este estudio no tiene un correo válido configurado.']);
+        }
+
+        $ownerName = trim((string) ($tenant['owner_name'] ?: $tenant['name']));
+        $businessName = (string) $tenant['name'];
+        $urls = $this->studioUrls((string) $tenant['slug']);
+        $forgotUrl = rtrim($urls['public_url'], '/') . '/forgot-password';
+        $extUserId = trim((string) ($tenant['external_owner_id'] ?? ''));
+
+        $tempPassword = null;
+        $mode = 'reset_link';
+
+        if ($this->idAuth->isConfigured()) {
+            // 1) Si aún no tenía usuario en ID, intentar aprovisionarlo para obtener contraseña temporal
+            if ($extUserId === '') {
+                $prov = $this->idAuth->provisionUser([
+                    'email'              => $email,
+                    'name'               => $ownerName,
+                    'role'               => 'admin',
+                    'sendEmail'          => true,
+                    'loginUrl'           => $urls['login_url'],
+                    'passwordChangeMode' => 'recommended',
+                ], "resend-{$tenantId}-" . date('YmdHis'));
+
+                if ($prov['ok']) {
+                    if (!empty($prov['data']['user']['id'])) {
+                        $extUserId = (string) $prov['data']['user']['id'];
+                        $this->tenants->setExternalOwnerId($tenantId, $extUserId);
+                    }
+                    $rawTmp = $prov['data']['temporaryPassword'] ?? $prov['data']['password'] ?? null;
+                    if (is_string($rawTmp) && trim($rawTmp) !== '') {
+                        $tempPassword = trim($rawTmp);
+                        $mode = 'temporary_password';
+                    }
+                }
+            }
+
+            // 2) Si ya existe en ID y aún no tenemos contraseña temporal, intentar regenerarla vía /users/{id}/reset-password
+            if ($tempPassword === null && $extUserId !== '') {
+                $resetRes = $this->idAuth->resetUserTemporaryPassword($extUserId, $urls['login_url']);
+                if ($resetRes['ok']) {
+                    $rawTmp = $resetRes['data']['temporaryPassword'] ?? $resetRes['data']['password'] ?? null;
+                    if (is_string($rawTmp) && trim($rawTmp) !== '') {
+                        $tempPassword = trim($rawTmp);
+                    }
+                    $mode = 'temporary_password';
+                }
+            }
+
+            // 3) Respaldo universal de ID: disparar /auth/forgot-password para que ID genere token de cambio seguro
+            if ($tempPassword === null) {
+                $this->idAuth->forgotPassword($email);
+                $mode = 'reset_link';
+            }
+        }
+
+        // Siempre envía también nuestro correo oficial SMTP (contacto@mistudio.style) con las credenciales / enlace
+        $this->mailer->sendCredentialsReset(
+            $email,
+            $ownerName,
+            $businessName,
+            $urls['login_url'],
+            $tempPassword,
+            $forgotUrl,
+        );
+
+        return [
+            'ok'         => true,
+            'email'      => $email,
+            'mode'       => $mode,
+            'has_temp'   => $tempPassword !== null,
+            'message'    => $tempPassword !== null
+                ? "Se generó una nueva contraseña temporal y se enviaron las credenciales a {$email}."
+                : "Se envió el correo de credenciales y restablecimiento de contraseña a {$email}.",
         ];
     }
 

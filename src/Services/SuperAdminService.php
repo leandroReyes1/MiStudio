@@ -342,6 +342,17 @@ final class SuperAdminService
     }
 
     /**
+     * Reenvía las credenciales de acceso al dueño del estudio regenerando su contraseña temporal en ID
+     * (sin alterar ninguno de los datos del estudio).
+     *
+     * @return array<string, mixed>
+     */
+    public function resendCredentials(int $tenantId): array
+    {
+        return $this->onboarding->resendStudioCredentials($tenantId);
+    }
+
+    /**
      * Actualiza estado, periodo/vigencia y plan de un suscriptor, sincroniza con ID y opcionalmente
      * cancela su cobro recurrente (preapproval) en Mercado Pago.
      *

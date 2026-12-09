@@ -640,6 +640,13 @@ $assetVer = (string) ($appConfig['appVersion'] ?? '1');
                                    class="w-full rounded-xl border border-white/10 bg-[#15151A] px-3 py-2 text-sm text-white focus:border-[#C5A880] focus:ring-[#C5A880]">
                         </div>
                     </div>
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2.5">
+                        <p class="text-[11px] text-zinc-400">¿Olvidó su contraseña? Regenera acceso sin borrar sus datos.</p>
+                        <button type="button" @click="resendCredentials()" :disabled="resendCredsBusy"
+                                class="rounded-xl border border-sky-500/35 bg-sky-500/15 hover:bg-sky-500/25 px-3 py-1.5 text-xs font-semibold text-sky-200 transition disabled:opacity-60">
+                            <span x-text="resendCredsBusy ? 'Enviando…' : 'Enviar credenciales ✉'"></span>
+                        </button>
+                    </div>
                 </div>
 
                 <!-- Estado y membresía -->

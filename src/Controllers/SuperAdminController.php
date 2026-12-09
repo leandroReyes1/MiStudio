@@ -124,6 +124,13 @@ final class SuperAdminController extends Controller
         return $this->json($response, $this->service->recordExternalPayment($this->routeId($args), $this->input($request)));
     }
 
+    /** POST /api/superadmin/subscribers/{id}/resend-credentials
+     *  @param array<string, string> $args */
+    public function resendCredentials(Request $request, Response $response, array $args): Response
+    {
+        return $this->json($response, $this->service->resendCredentials($this->routeId($args)));
+    }
+
     /** POST /api/superadmin/plans/sync */
     public function syncPlans(Request $request, Response $response): Response
     {

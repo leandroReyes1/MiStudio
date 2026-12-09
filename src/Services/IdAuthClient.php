@@ -292,6 +292,30 @@ final class IdAuthClient
         );
     }
 
+    /**
+     * Intenta regenerar una contraseña temporal en ID para un usuario existente sin perder sus datos.
+     *
+     * @return array{ok: bool, status: int, data: array<string, mixed>}
+     */
+    public function resetUserTemporaryPassword(string $userId, string $loginUrl = ''): array
+    {
+        $body = [
+            'sendEmail'          => true,
+            'passwordChangeMode' => 'recommended',
+        ];
+        if ($loginUrl !== '') {
+            $body['loginUrl'] = $loginUrl;
+        }
+
+        return $this->call(
+            path: '/' . rawurlencode($userId) . '/reset-password',
+            method: 'POST',
+            body: $body,
+            token: null,
+            base: '/api/v1/users',
+        );
+    }
+
     // ------------------------------------------------------------------ HTTP core
 
     /**

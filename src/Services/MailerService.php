@@ -177,25 +177,49 @@ HTML;
         string $businessName,
         string $adminUrl,
         string $publicUrl,
+        ?string $temporaryPassword = null,
+        ?string $loginUrl = null,
     ): void {
-        $subject = "¡Bienvenido oficial a MiStudio! Tu panel de {$businessName} ya está activo";
+        $subject = "¡Bienvenido oficial a MiStudio! Tus accesos para {$businessName}";
         $safeOwner = htmlspecialchars($ownerName, ENT_QUOTES, 'UTF-8');
         $safeBiz = htmlspecialchars($businessName, ENT_QUOTES, 'UTF-8');
-        $safeAdmin = htmlspecialchars($adminUrl, ENT_QUOTES, 'UTF-8');
+        $safeEmail = htmlspecialchars($toEmail, ENT_QUOTES, 'UTF-8');
+        $safeAdmin = htmlspecialchars($loginUrl ?: $adminUrl, ENT_QUOTES, 'UTF-8');
         $safePublic = htmlspecialchars($publicUrl, ENT_QUOTES, 'UTF-8');
+
+        $credsHtml = '';
+        if ($temporaryPassword !== null && trim($temporaryPassword) !== '') {
+            $safePass = htmlspecialchars(trim($temporaryPassword), ENT_QUOTES, 'UTF-8');
+            $credsHtml = <<<HTML
+      <div style="margin:18px 0;background:#FFFBEB;border:1px solid #FDE68A;border-radius:16px;padding:18px 20px;">
+        <p style="margin:0 0 8px;font-size:12px;font-weight:800;letter-spacing:0.8px;text-transform:uppercase;color:#92400E;">Tus credenciales de acceso</p>
+        <p style="margin:0 0 6px;font-size:13px;color:#1E1E1E;"><strong>Correo:</strong> {$safeEmail}</p>
+        <p style="margin:0 0 8px;font-size:13px;color:#1E1E1E;"><strong>Contraseña temporal:</strong> <span style="font-family:monospace;font-size:15px;font-weight:800;background:#FFFFFF;padding:3px 8px;border-radius:6px;border:1px solid #F3D19C;">{$safePass}</span></p>
+        <p style="margin:0;font-size:11px;color:#92400E;">Por seguridad, te recomendamos cambiar tu contraseña al iniciar sesión.</p>
+      </div>
+HTML;
+        } else {
+            $credsHtml = <<<HTML
+      <div style="margin:18px 0;background:#FAF8F5;border:1px solid #E5DFD5;border-radius:16px;padding:16px 18px;font-size:13px;color:#4B5563;">
+        <p style="margin:0 0 4px;"><strong>Correo de acceso:</strong> {$safeEmail}</p>
+        <p style="margin:0;font-size:12px;color:#6B7280;">Ingresa con tu contraseña de MiStudio (si no la recuerdas, puedes restablecerla desde la pantalla de inicio de sesión).</p>
+      </div>
+HTML;
+        }
 
         $html = <<<HTML
 <!doctype html><html lang="es"><body style="margin:0;padding:24px;background:#FAF8F5;font-family:'Plus Jakarta Sans',Arial,sans-serif;color:#1E1E1E;">
   <div style="max-width:560px;margin:0 auto;background:#FFFFFF;border-radius:24px;overflow:hidden;border:1px solid #E5DFD5;">
     <div style="background:#1E1E1E;padding:28px;color:#FAF8F5;">
       <span style="font-size:24px;font-weight:400;">Mi</span><span style="font-size:24px;font-weight:700;color:#C5A880;">Studio</span>
-      <p style="margin:6px 0 0;font-size:12px;color:#C5A880;letter-spacing:1px;text-transform:uppercase;">Membresía confirmada</p>
+      <p style="margin:6px 0 0;font-size:12px;color:#C5A880;letter-spacing:1px;text-transform:uppercase;">Acceso activado</p>
     </div>
     <div style="padding:30px;">
-      <h1 style="margin:0 0 12px;font-size:22px;">¡Ya eres miembro oficial de MiStudio, {$safeOwner}!</h1>
+      <h1 style="margin:0 0 12px;font-size:22px;">¡Bienvenido a MiStudio, {$safeOwner}!</h1>
       <p style="margin:0 0 16px;font-size:14px;line-height:1.65;color:#4B5563;">
-        Confirmamos el pago de tu suscripción y tu negocio <strong>{$safeBiz}</strong> ya está listo para recibir citas, vender productos y cobrar en línea.
+        Tu negocio <strong>{$safeBiz}</strong> ya está activo y listo para recibir citas, vender productos y cobrar en línea.
       </p>
+      {$credsHtml}
       <div style="margin:24px 0;text-align:center;">
         <a href="{$safeAdmin}" style="display:inline-block;background:#C5A880;color:#1E1E1E;text-decoration:none;font-weight:800;font-size:15px;padding:14px 28px;border-radius:14px;">Entrar a mi Panel Administrativo</a>
       </div>
@@ -203,6 +227,74 @@ HTML;
         <p style="margin:0 0 6px;"><strong>Tu enlace público para clientes:</strong></p>
         <a href="{$safePublic}" style="color:#8C6F47;font-weight:700;word-break:break-all;">{$safePublic}</a>
       </div>
+      <p style="margin:22px 0 0;font-size:11px;color:#9CA3AF;">Operado tecnológicamente por Desarrollo Tecnológico de Antequera S.A.S. de C.V. (Nagual Tech Studio).</p>
+    </div>
+  </div>
+</body></html>
+HTML;
+
+        $this->deliver($toEmail, $subject, $html);
+    }
+
+    /**
+     * Reenvío de credenciales / recuperación de acceso solicitado desde MiStudio Control.
+     */
+    public function sendCredentialsReset(
+        string $toEmail,
+        string $ownerName,
+        string $businessName,
+        string $loginUrl,
+        ?string $temporaryPassword = null,
+        ?string $forgotUrl = null,
+    ): void {
+        $subject = "Tus credenciales de acceso a MiStudio · {$businessName}";
+        $safeOwner = htmlspecialchars($ownerName !== '' ? $ownerName : $businessName, ENT_QUOTES, 'UTF-8');
+        $safeBiz = htmlspecialchars($businessName, ENT_QUOTES, 'UTF-8');
+        $safeEmail = htmlspecialchars($toEmail, ENT_QUOTES, 'UTF-8');
+        $safeLogin = htmlspecialchars($loginUrl, ENT_QUOTES, 'UTF-8');
+
+        if ($temporaryPassword !== null && trim($temporaryPassword) !== '') {
+            $safePass = htmlspecialchars(trim($temporaryPassword), ENT_QUOTES, 'UTF-8');
+            $bodyBlock = <<<HTML
+      <p style="margin:0 0 14px;font-size:14px;line-height:1.65;color:#4B5563;">
+        Generamos una nueva contraseña temporal para tu estudio <strong>{$safeBiz}</strong>. Todos tus datos, citas y configuraciones siguen intactos.
+      </p>
+      <div style="margin:18px 0;background:#FFFBEB;border:1px solid #FDE68A;border-radius:16px;padding:18px 20px;">
+        <p style="margin:0 0 8px;font-size:12px;font-weight:800;letter-spacing:0.8px;text-transform:uppercase;color:#92400E;">Nuevas credenciales de acceso</p>
+        <p style="margin:0 0 6px;font-size:13px;color:#1E1E1E;"><strong>Correo:</strong> {$safeEmail}</p>
+        <p style="margin:0 0 8px;font-size:13px;color:#1E1E1E;"><strong>Contraseña temporal:</strong> <span style="font-family:monospace;font-size:15px;font-weight:800;background:#FFFFFF;padding:3px 8px;border-radius:6px;border:1px solid #F3D19C;">{$safePass}</span></p>
+        <p style="margin:0;font-size:11px;color:#92400E;">Te recomendamos cambiar tu contraseña en cuanto inicies sesión.</p>
+      </div>
+      <div style="margin:24px 0;text-align:center;">
+        <a href="{$safeLogin}" style="display:inline-block;background:#C5A880;color:#1E1E1E;text-decoration:none;font-weight:800;font-size:15px;padding:14px 28px;border-radius:14px;">Iniciar sesión en mi panel</a>
+      </div>
+HTML;
+        } else {
+            $safeForgot = htmlspecialchars($forgotUrl ?: $loginUrl, ENT_QUOTES, 'UTF-8');
+            $bodyBlock = <<<HTML
+      <p style="margin:0 0 14px;font-size:14px;line-height:1.65;color:#4B5563;">
+        Solicitamos el restablecimiento de contraseña para tu estudio <strong>{$safeBiz}</strong>. Tus datos, citas y configuraciones permanecen intactos.
+      </p>
+      <div style="margin:18px 0;background:#FAF8F5;border:1px solid #E5DFD5;border-radius:16px;padding:16px 18px;font-size:13px;color:#4B5563;">
+        <p style="margin:0 0 6px;"><strong>Correo de acceso:</strong> {$safeEmail}</p>
+        <p style="margin:0;font-size:12px;color:#6B7280;">Revisa también el correo de recuperación de contraseña de seguridad (ID) o crea tu nueva contraseña desde el enlace de abajo.</p>
+      </div>
+      <div style="margin:24px 0;text-align:center;">
+        <a href="{$safeForgot}" style="display:inline-block;background:#C5A880;color:#1E1E1E;text-decoration:none;font-weight:800;font-size:15px;padding:14px 28px;border-radius:14px;">Restablecer contraseña e ingresar</a>
+      </div>
+HTML;
+        }
+
+        $html = <<<HTML
+<!doctype html><html lang="es"><body style="margin:0;padding:24px;background:#FAF8F5;font-family:'Plus Jakarta Sans',Arial,sans-serif;color:#1E1E1E;">
+  <div style="max-width:560px;margin:0 auto;background:#FFFFFF;border-radius:24px;overflow:hidden;border:1px solid #E5DFD5;">
+    <div style="background:#1E1E1E;padding:28px;color:#FAF8F5;">
+      <span style="font-size:24px;font-weight:400;">Mi</span><span style="font-size:24px;font-weight:700;color:#C5A880;">Studio</span>
+      <p style="margin:6px 0 0;font-size:12px;color:#C5A880;letter-spacing:1px;text-transform:uppercase;">Soporte · Credenciales de acceso</p>
+    </div>
+    <div style="padding:30px;">
+      <h1 style="margin:0 0 12px;font-size:21px;">Hola, {$safeOwner}</h1>
+      {$bodyBlock}
       <p style="margin:22px 0 0;font-size:11px;color:#9CA3AF;">Operado tecnológicamente por Desarrollo Tecnológico de Antequera S.A.S. de C.V. (Nagual Tech Studio).</p>
     </div>
   </div>

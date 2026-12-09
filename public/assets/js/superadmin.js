@@ -103,6 +103,7 @@ function superAdminApp() {
         // Modal: Gestionar suscripción
         manageOpen: false,
         manageBusy: false,
+        resendCredsBusy: false,
         manageTarget: null,
         manageForm: {
             name: '',
@@ -395,6 +396,27 @@ function superAdminApp() {
         applyQuickDays(days) {
             this.manageForm.extend_days = String(days);
             this.manageForm.extend_months = '';
+        },
+
+        async resendCredentials() {
+            if (!this.manageTarget || this.resendCredsBusy) return;
+            const email = this.manageTarget.owner_email || '';
+            if (!email) {
+                this.notify('Este estudio no tiene correo registrado.', 'error');
+                return;
+            }
+            if (!window.confirm(`¿Regenerar contraseña temporal y reenviar las credenciales de "${this.manageTarget.name}" al correo ${email}?\n\nSus datos, citas y configuraciones no se verán afectados.`)) {
+                return;
+            }
+            this.resendCredsBusy = true;
+            try {
+                const res = await api('POST', `/api/superadmin/subscribers/${this.manageTarget.id}/resend-credentials`, {});
+                this.notify(res.message || `Credenciales enviadas a ${email}.`);
+            } catch (e) {
+                this.notify(e.message || 'No se pudieron reenviar las credenciales.', 'error');
+            } finally {
+                this.resendCredsBusy = false;
+            }
         },
 
         async submitManage() {
