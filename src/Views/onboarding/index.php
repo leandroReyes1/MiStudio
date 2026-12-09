@@ -640,6 +640,13 @@
 
         <!-- ======================================================== PASO 2: Pasarela de Pago de Suscripción -->
         <section x-show="step === 2" class="card p-4 sm:p-8">
+            <div class="mb-3">
+                <button type="button" @click="step = 1; errors = {}"
+                        class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition">
+                    <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M10.5 19.5 3 12m0 0 7.5-7.5M3 12h18"/></svg>
+                    <span>Regresar al paso anterior</span>
+                </button>
+            </div>
             <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3 sm:gap-4 border-b border-slate-100 pb-4 sm:pb-5">
                 <div class="min-w-0">
                     <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
@@ -680,22 +687,22 @@
                 </div>
             </div>
 
-            <!-- Selector de método: Tarjeta pago único | Cargo automático MP | SPEI -->
-            <div class="mt-4 sm:mt-5 grid grid-cols-3 gap-1 sm:gap-1.5 rounded-2xl bg-slate-100 p-1 sm:p-1.5 text-[10px] sm:text-xs font-bold">
+            <!-- Selector de método: Tarjeta pago único | Cargo automático MP (SPEI oculto sin eliminar) -->
+            <div class="mt-4 sm:mt-5 grid grid-cols-2 gap-1.5 rounded-2xl bg-slate-100 p-1 sm:p-1.5 text-[11px] sm:text-xs font-bold">
                 <button type="button" @click="switchPayTab('card')"
-                        class="rounded-xl py-2.5 px-1.5 sm:px-2.5 transition leading-tight"
+                        class="rounded-xl py-2.5 px-2 sm:px-3 transition leading-tight"
                         :class="payTab === 'card' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'">
-                    Tarjeta
-                    <span class="block text-[9px] font-medium text-slate-400">Pago único</span>
+                    Pago único
+                    <span class="block text-[9px] font-medium text-slate-400">Tarjeta / Prueba gratis</span>
                 </button>
                 <button type="button" @click="switchPayTab('auto')"
-                        class="rounded-xl py-2.5 px-1.5 sm:px-2.5 transition leading-tight"
+                        class="rounded-xl py-2.5 px-2 sm:px-3 transition leading-tight"
                         :class="payTab === 'auto' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'">
                     Automático
                     <span class="block text-[9px] font-medium text-slate-400">Mercado Pago</span>
                 </button>
                 <button type="button" @click="switchPayTab('spei')"
-                        class="rounded-xl py-2.5 px-1.5 sm:px-2.5 transition leading-tight"
+                        class="hidden rounded-xl py-2.5 px-1.5 sm:px-2.5 transition leading-tight"
                         :class="payTab === 'spei' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'">
                     SPEI
                     <span class="block text-[9px] font-medium text-slate-400">Transferencia</span>
