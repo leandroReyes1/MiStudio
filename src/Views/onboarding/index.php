@@ -632,6 +632,11 @@
                 </label>
                 <p class="field-error" x-show="errors.accept_terms" x-text="errors.accept_terms"></p>
 
+                <div x-show="config.turnstile_site_key" class="pt-1">
+                    <div id="turnstile-register-widget" class="flex justify-center"></div>
+                    <p class="field-error text-center" x-show="errors.turnstile_token" x-text="errors.turnstile_token"></p>
+                </div>
+
                 <button type="submit" class="btn-primary w-full py-3.5 text-sm font-bold shadow-md" :disabled="submitting">
                     <span x-text="submitting ? 'Preparando tu suscripción…' : 'Continuar al pago en línea'"></span>
                 </button>
@@ -723,10 +728,54 @@
                     <p class="text-xs text-slate-600 leading-relaxed max-w-md mx-auto">
                         Te enviaremos un recordatorio antes de terminar tu prueba. Al concluir tus <strong x-text="trialDays"></strong> días tendrás <strong>2 días de cortesía</strong> para activar tu plan (<span x-text="formatPlanAmount(selectedPlan?.transaction_amount || 0)"></span>) sin interrupciones; si prefieres no continuar, tu estudio se pausará al terminar esos días.
                     </p>
-                    <button type="button" @click="startFreeTrial()" :disabled="startingTrial"
-                            class="btn-primary mt-1 w-full sm:w-auto px-6 py-3">
-                        <span x-text="startingTrial ? 'Activando tu estudio…' : ('Activar mis ' + trialDays + ' días gratis ahora →')"></span>
-                    </button>
+
+                    <!-- Paso de verificación OTP por correo obligatorio antes de activar prueba gratis -->
+                    <div x-show="!registration?.email_verified" class="space-y-3 pt-1">
+                        <div x-show="!trialOtpSent">
+                            <p class="text-[11px] text-slate-500 mb-2">
+                                Por seguridad, enviaremos un código de 6 dígitos a <strong x-text="registration?.owner_email"></strong> para confirmar tu correo.
+                            </p>
+                            <button type="button" @click="requestTrialOtp()" :disabled="trialOtpLoading"
+                                    class="btn-primary mt-1 w-full sm:w-auto px-6 py-3">
+                                <span x-text="trialOtpLoading ? 'Enviando código…' : ('Verificar correo y activar ' + trialDays + ' días gratis →')"></span>
+                            </button>
+                        </div>
+
+                        <div x-show="trialOtpSent" class="mx-auto max-w-xs space-y-3 rounded-2xl border border-emerald-200 bg-white p-4 text-left">
+                            <p class="text-xs text-slate-600">
+                                Ingresa el código de 6 dígitos que enviamos a <strong class="break-all" x-text="registration?.owner_email"></strong>:
+                            </p>
+                            <input type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code"
+                                   class="input text-center text-lg font-extrabold tracking-[0.35em]"
+                                   x-model="trialOtpCode" placeholder="000000">
+                            <p class="field-error" x-show="errors.code" x-text="errors.code"></p>
+                            <div x-show="config.turnstile_site_key">
+                                <div id="turnstile-trial-widget" class="flex justify-center"></div>
+                                <p class="field-error text-center" x-show="errors.turnstile_token" x-text="errors.turnstile_token"></p>
+                            </div>
+                            <button type="button" @click="verifyAndStartTrial()" :disabled="startingTrial || (trialOtpCode || '').trim().length < 6"
+                                    class="btn-primary w-full py-2.5 text-xs">
+                                <span x-text="startingTrial ? 'Verificando y activando…' : ('Confirmar código y activar ' + trialDays + ' días gratis →')"></span>
+                            </button>
+                            <div class="text-center">
+                                <button type="button" @click="requestTrialOtp()" :disabled="trialOtpLoading"
+                                        class="text-[11px] font-semibold text-brand-ink hover:underline">
+                                    <span x-text="trialOtpLoading ? 'Reenviando…' : '¿No llegó? Reenviar código'"></span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div x-show="registration?.email_verified" class="space-y-3 pt-1">
+                        <div x-show="config.turnstile_site_key">
+                            <div id="turnstile-trial-widget-verified" class="flex justify-center"></div>
+                            <p class="field-error text-center" x-show="errors.turnstile_token" x-text="errors.turnstile_token"></p>
+                        </div>
+                        <button type="button" @click="startFreeTrial()" :disabled="startingTrial"
+                                class="btn-primary mt-1 w-full sm:w-auto px-6 py-3">
+                            <span x-text="startingTrial ? 'Activando tu estudio…' : ('Activar mis ' + trialDays + ' días gratis ahora →')"></span>
+                        </button>
+                    </div>
                 </div>
 
                 <div x-show="!isNewTrialEligible" class="space-y-3">

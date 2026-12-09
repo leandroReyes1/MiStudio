@@ -85,9 +85,32 @@ final class OnboardingRepository extends Repository
     public function markOtpVerified(int $id): void
     {
         $this->run(
-            "UPDATE onboarding_registrations SET status = 'otp_verified', otp_verified_at = NOW() WHERE id = :id",
+            "UPDATE onboarding_registrations
+             SET status = IF(status = 'otp_pending', 'otp_verified', status),
+                 otp_verified_at = NOW(),
+                 otp_code_hash = NULL
+             WHERE id = :id",
             ['id' => $id],
         );
+    }
+
+    /** Verifica si ya se otorgó una prueba gratuita o activación previa para ese correo o teléfono. */
+    public function hasPriorTrialByEmailOrPhone(string $email, string $phone): bool
+    {
+        $emailNorm = strtolower(trim($email));
+        $phoneNorm = preg_replace('/\D+/', '', $phone) ?? '';
+
+        $sql = "SELECT id FROM onboarding_registrations
+                WHERE (payment_method = 'free_trial' OR status = 'paid')
+                  AND (LOWER(owner_email) = :email";
+        $params = ['email' => $emailNorm];
+        if ($phoneNorm !== '') {
+            $sql .= " OR REPLACE(REPLACE(REPLACE(owner_phone, ' ', ''), '-', ''), '+', '') = :phone";
+            $params['phone'] = $phoneNorm;
+        }
+        $sql .= ') LIMIT 1';
+
+        return $this->fetchOne($sql, $params) !== null;
     }
 
     /** @param array<string, mixed> $data */

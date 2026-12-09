@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use App\Middlewares\RateLimitMiddleware;
 use App\Services\OnboardingService;
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
@@ -24,7 +25,11 @@ final class OnboardingController extends Controller
     /** POST /api/onboarding/register */
     public function register(Request $request, Response $response): Response
     {
-        return $this->json($response, $this->onboarding->startRegistration($this->input($request)), 201);
+        return $this->json(
+            $response,
+            $this->onboarding->startRegistration($this->input($request), RateLimitMiddleware::clientIp($request)),
+            201,
+        );
     }
 
     /** POST /api/onboarding/renew/start */
@@ -79,7 +84,10 @@ final class OnboardingController extends Controller
      *  @param array<string, string> $args */
     public function startTrial(Request $request, Response $response, array $args): Response
     {
-        return $this->json($response, $this->onboarding->activateFreeTrial($this->routeId($args), $this->input($request)));
+        return $this->json(
+            $response,
+            $this->onboarding->activateFreeTrial($this->routeId($args), $this->input($request), RateLimitMiddleware::clientIp($request)),
+        );
     }
 
     /** POST /api/onboarding/{id}/pay/spei

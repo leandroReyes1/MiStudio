@@ -63,6 +63,12 @@ function onboarding() {
         autoCheckoutChecking: false,
         autoCheckoutUrl: '',
         startingTrial: false,
+        trialOtpSent: false,
+        trialOtpCode: '',
+        trialOtpLoading: false,
+        turnstileRegisterToken: '',
+        turnstileTrialToken: '',
+        _turnstileWidgetIds: {},
         brickController: null,
         brickError: null,
         speiData: null,
@@ -93,6 +99,9 @@ function onboarding() {
                 this.config = data || {};
                 if (data?.default_plan_slug) {
                     this.selectedPlanSlug = data.default_plan_slug;
+                }
+                if (data?.turnstile_site_key) {
+                    this.$nextTick(() => this.renderTurnstile('register', 'turnstile-register-widget'));
                 }
             } catch (error) {
                 this.notify(error.message);
@@ -299,12 +308,19 @@ function onboarding() {
                     plan_slug: this.selectedPlanSlug,
                     owner_phone: this.buildFullPhone(),
                 };
+                if (this.config.turnstile_site_key) {
+                    payload.turnstile_token = this.turnstileRegisterToken || '';
+                }
                 const { data } = await Api.post('/api/onboarding/register', payload);
                 this.registration = data;
+                this.trialOtpSent = false;
+                this.trialOtpCode = '';
+                this.turnstileTrialToken = '';
                 this.step = 2;
                 this.$nextTick(() => this.mountCardBrick());
                 this.notify('Datos guardados. Completa tu pago en línea para activar tu suscripción.');
             } catch (error) {
+                this.resetTurnstile('register');
                 if (error.status === 422) {
                     this.errors = error.details || { general: error.message };
                 } else {
@@ -359,19 +375,136 @@ function onboarding() {
             }
         },
 
-        async startFreeTrial() {
+        async requestTrialOtp() {
+            if (!this.registration?.registration_id || this.trialOtpLoading) return;
+            this.trialOtpLoading = true;
+            this.errors = {};
+            try {
+                const { data } = await Api.post(`/api/onboarding/${this.registration.registration_id}/resend-otp`, {});
+                if (data?.already_verified) {
+                    this.registration = { ...this.registration, email_verified: true };
+                    this.$nextTick(() => this.renderTurnstile('trial', 'turnstile-trial-widget-verified'));
+                    return;
+                }
+                this.trialOtpSent = true;
+                if (data?.dev_otp_code) this.devOtpCode = data.dev_otp_code;
+                this.notify(data?.message || 'Te enviamos un código de 6 dígitos a tu correo.');
+                this.$nextTick(() => this.renderTurnstile('trial', 'turnstile-trial-widget'));
+            } catch (error) {
+                this.errors = { general: error.message || 'No se pudo enviar el código de verificación.' };
+            } finally {
+                this.trialOtpLoading = false;
+            }
+        },
+
+        async verifyAndStartTrial() {
             if (!this.registration?.registration_id || this.startingTrial) return;
+            const code = (this.trialOtpCode || '').trim();
+            if (code.length < 6) {
+                this.errors = { code: 'Ingresa el código de 6 dígitos enviado a tu correo.' };
+                return;
+            }
             this.startingTrial = true;
             this.errors = {};
             try {
-                const { data } = await Api.post(`/api/onboarding/${this.registration.registration_id}/start-trial`, {
-                    plan_slug: this.selectedPlanSlug,
-                });
+                const { data: verified } = await Api.post(`/api/onboarding/${this.registration.registration_id}/verify-otp`, { code });
+                this.registration = { ...this.registration, ...verified, email_verified: true };
+                const trialPayload = { plan_slug: this.selectedPlanSlug };
+                if (this.config.turnstile_site_key) {
+                    trialPayload.turnstile_token = this.turnstileTrialToken || '';
+                }
+                const { data } = await Api.post(`/api/onboarding/${this.registration.registration_id}/start-trial`, trialPayload);
                 this.showActivation(data);
             } catch (error) {
-                this.errors = { general: error.message || 'No se pudo activar tu prueba gratuita. Intenta de nuevo.' };
+                this.resetTurnstile('trial');
+                if (error.status === 422 && error.details) {
+                    this.errors = error.details;
+                } else {
+                    this.errors = { general: error.message || 'No se pudo verificar o activar tu prueba gratuita.' };
+                }
             } finally {
                 this.startingTrial = false;
+            }
+        },
+
+        async startFreeTrial() {
+            if (!this.registration?.registration_id || this.startingTrial) return;
+            if (!this.registration?.email_verified) {
+                await this.requestTrialOtp();
+                return;
+            }
+            this.startingTrial = true;
+            this.errors = {};
+            try {
+                const trialPayload = { plan_slug: this.selectedPlanSlug };
+                if (this.config.turnstile_site_key) {
+                    trialPayload.turnstile_token = this.turnstileTrialToken || '';
+                }
+                const { data } = await Api.post(`/api/onboarding/${this.registration.registration_id}/start-trial`, trialPayload);
+                this.showActivation(data);
+            } catch (error) {
+                this.resetTurnstile('trial');
+                if (error.code === 'EMAIL_OTP_REQUIRED') {
+                    this.registration = { ...this.registration, email_verified: false };
+                    this.errors = { general: error.message };
+                } else if (error.status === 422 && error.details) {
+                    this.errors = error.details;
+                } else {
+                    this.errors = { general: error.message || 'No se pudo activar tu prueba gratuita. Intenta de nuevo.' };
+                }
+            } finally {
+                this.startingTrial = false;
+            }
+        },
+
+        ensureTurnstileScript() {
+            if (!this.config?.turnstile_site_key) return Promise.resolve(false);
+            if (window.turnstile) return Promise.resolve(true);
+            return new Promise((resolve) => {
+                const existing = document.getElementById('cf-turnstile-script');
+                if (existing) {
+                    existing.addEventListener('load', () => resolve(Boolean(window.turnstile)), { once: true });
+                    return;
+                }
+                const s = document.createElement('script');
+                s.id = 'cf-turnstile-script';
+                s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+                s.async = true;
+                s.defer = true;
+                s.onload = () => resolve(Boolean(window.turnstile));
+                s.onerror = () => resolve(false);
+                document.head.appendChild(s);
+            });
+        },
+
+        async renderTurnstile(slot, containerId) {
+            if (!this.config?.turnstile_site_key) return;
+            const ready = await this.ensureTurnstileScript();
+            if (!ready || !window.turnstile) return;
+            const el = document.getElementById(containerId);
+            if (!el) return;
+            if (this._turnstileWidgetIds[slot] !== undefined) {
+                try { window.turnstile.remove(this._turnstileWidgetIds[slot]); } catch (_) {}
+            }
+            el.innerHTML = '';
+            this._turnstileWidgetIds[slot] = window.turnstile.render(el, {
+                sitekey: this.config.turnstile_site_key,
+                callback: (token) => {
+                    if (slot === 'register') this.turnstileRegisterToken = token;
+                    else this.turnstileTrialToken = token;
+                },
+                'expired-callback': () => {
+                    if (slot === 'register') this.turnstileRegisterToken = '';
+                    else this.turnstileTrialToken = '';
+                },
+            });
+        },
+
+        resetTurnstile(slot) {
+            if (slot === 'register') this.turnstileRegisterToken = '';
+            else this.turnstileTrialToken = '';
+            if (window.turnstile && this._turnstileWidgetIds[slot] !== undefined) {
+                try { window.turnstile.reset(this._turnstileWidgetIds[slot]); } catch (_) {}
             }
         },
 

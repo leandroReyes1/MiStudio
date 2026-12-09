@@ -24,6 +24,7 @@ use App\Controllers\Portal\ClientAuthController;
 use App\Controllers\Portal\OrderController as PortalOrderController;
 use App\Controllers\Portal\PortalController;
 use App\Middlewares\OwnerAuthMiddleware;
+use App\Middlewares\RateLimitMiddleware;
 use App\Middlewares\RoleMiddleware;
 use App\Middlewares\StaffPermissionMiddleware;
 use App\Middlewares\SuperAdminAuthMiddleware;
@@ -88,15 +89,20 @@ return static function (App $app): void {
     // ---------------------------------------------------------------------
     $app->group('/api/onboarding', function (RouteCollectorProxy $group): void {
         $group->get('/config', [OnboardingController::class, 'config']);
-        $group->post('/register', [OnboardingController::class, 'register']);
-        $group->post('/renew/start', [OnboardingController::class, 'startRenewal']);
-        $group->post('/{id:[0-9]+}/verify-otp', [OnboardingController::class, 'verifyOtp']);
-        $group->post('/{id:[0-9]+}/resend-otp', [OnboardingController::class, 'resendOtp']);
+        $group->post('/register', [OnboardingController::class, 'register'])
+            ->add(new RateLimitMiddleware('onb_register', 3, 3600, 'Has superado el límite de registros permitidos por hora. Intenta de nuevo más tarde.'));
+        $group->post('/renew/start', [OnboardingController::class, 'startRenewal'])
+            ->add(new RateLimitMiddleware('onb_renew', 6, 3600, 'Demasiados intentos de renovación. Intenta más tarde.'));
+        $group->post('/{id:[0-9]+}/verify-otp', [OnboardingController::class, 'verifyOtp'])
+            ->add(new RateLimitMiddleware('onb_verify_otp', 10, 3600, 'Demasiados intentos de verificación de código. Intenta más tarde.'));
+        $group->post('/{id:[0-9]+}/resend-otp', [OnboardingController::class, 'resendOtp'])
+            ->add(new RateLimitMiddleware('onb_resend_otp', 3, 3600, 'Límite de reenvíos de código alcanzado (máx. 3 por hora).'));
         $group->patch('/{id:[0-9]+}/plan', [OnboardingController::class, 'selectPlan']);
         $group->post('/{id:[0-9]+}/pay/subscription', [OnboardingController::class, 'paySubscription']);
         $group->post('/{id:[0-9]+}/pay/preapproval-checkout', [OnboardingController::class, 'createPreapprovalCheckout']);
         $group->post('/{id:[0-9]+}/pay/preapproval-sync', [OnboardingController::class, 'syncPreapprovalCheckout']);
-        $group->post('/{id:[0-9]+}/start-trial', [OnboardingController::class, 'startTrial']);
+        $group->post('/{id:[0-9]+}/start-trial', [OnboardingController::class, 'startTrial'])
+            ->add(new RateLimitMiddleware('onb_start_trial', 2, 86400, 'Has alcanzado el límite de activaciones de prueba gratuita desde tu conexión.'));
         $group->post('/{id:[0-9]+}/pay/spei', [OnboardingController::class, 'paySpei']);
         $group->get('/{id:[0-9]+}/status', [OnboardingController::class, 'status']);
     });

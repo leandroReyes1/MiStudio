@@ -65,6 +65,22 @@ final class TenantRepository extends Repository
         );
     }
 
+    /** @return array<string, mixed>|null */
+    public function findByOwnerPhone(string $phone): ?array
+    {
+        $digits = preg_replace('/\D+/', '', $phone) ?? '';
+        if ($digits === '') {
+            return null;
+        }
+
+        return $this->fetchOne(
+            "SELECT " . self::COLUMNS . " FROM tenants
+             WHERE REPLACE(REPLACE(REPLACE(COALESCE(owner_phone, ''), ' ', ''), '-', ''), '+', '') = :phone
+             ORDER BY id DESC LIMIT 1",
+            ['phone' => $digits],
+        );
+    }
+
     public function setExternalOwnerId(int $tenantId, string $externalOwnerId): void
     {
         $this->run(

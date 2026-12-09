@@ -18,8 +18,10 @@ final class MercadoPagoClient
     private const OAUTH_AUTH_URL = 'https://auth.mercadopago.com.mx/authorization';
 
     /** @param array<string, mixed> $config */
-    public function __construct(private readonly array $config)
-    {
+    public function __construct(
+        private readonly array $config,
+        private readonly bool $isProd = true,
+    ) {
     }
 
     public function publicKey(): string
@@ -253,6 +255,12 @@ final class MercadoPagoClient
     {
         $secret = (string) ($this->config['webhook_secret'] ?? '');
         if ($secret === '') {
+            if ($this->isProd) {
+                error_log('[MercadoPagoClient] MP_WEBHOOK_SECRET vacío en producción; webhook rechazado (fail-closed).');
+
+                return false;
+            }
+
             return true;
         }
         if ($xSignature === null || $xSignature === '') {

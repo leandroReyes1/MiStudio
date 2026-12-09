@@ -27,6 +27,25 @@ use DateTimeImmutable;
  */
 final class OnboardingService
 {
+    /** Dominios de prueba o desechables bloqueados en producción para evitar abuso en ID/SMTP. */
+    private const BLOCKED_TEST_DOMAINS = [
+        'ejemplo-pruebas.com',
+        'example.com',
+        'example.org',
+        'example.net',
+        'test.com',
+        'testing.com',
+        'localhost',
+        'invalid',
+        'mailinator.com',
+        'yopmail.com',
+        'guerrillamail.com',
+        'tempmail.com',
+        '10minutemail.com',
+        'sharklasers.com',
+        'trashmail.com',
+    ];
+
     public function __construct(
         private readonly OnboardingRepository $registrations,
         private readonly SubscriptionPlanRepository $plans,
@@ -42,6 +61,7 @@ final class OnboardingService
         private readonly bool $isDev,
         private readonly string $baseDomain = '',
         private readonly bool $useSubdomains = false,
+        private readonly ?TurnstileVerifier $turnstile = null,
     ) {
     }
 
@@ -73,6 +93,7 @@ final class OnboardingService
             'is_sandbox'             => $this->mp->isSandbox(),
             'is_dev'                 => $this->isDev,
             'auth_api_configured'    => $this->idAuth->isConfigured(),
+            'turnstile_site_key'     => ($this->turnstile !== null && $this->turnstile->isEnabled()) ? $this->turnstile->siteKey() : null,
             'use_subdomains'         => $this->useSubdomains,
             'base_domain'            => $this->baseDomain,
             'base_public_prefix'     => $this->useSubdomains
@@ -88,8 +109,13 @@ final class OnboardingService
      * @param array<string, mixed> $input
      * @return array<string, mixed>
      */
-    public function startRegistration(array $input): array
+    public function startRegistration(array $input, ?string $clientIp = null): array
     {
+        $this->turnstile?->assertValid(
+            is_string($input['turnstile_token'] ?? null) ? $input['turnstile_token'] : null,
+            $clientIp,
+        );
+
         $v = new Validator($input);
         $businessName = $v->string('business_name', required: true, min: 2, max: 120);
         $ownerName = $v->string('owner_name', required: true, min: 2, max: 120);
@@ -146,6 +172,10 @@ final class OnboardingService
 
         $slug = $this->generateUniqueSlug((string) $businessName);
         $email = strtolower((string) $ownerEmail);
+        $this->assertAllowedEmailDomain($email, 'owner_email');
+        if ($ownerRecoveryEmail !== null) {
+            $this->assertAllowedEmailDomain($ownerRecoveryEmail, 'owner_recovery_email');
+        }
         $acceptedTermsAt = !empty($input['accept_terms']) ? (new DateTimeImmutable('now'))->format('Y-m-d H:i:s') : null;
 
         // Flujo oficial MiStudio <-> ID: guarda directo en `pending_payment` sin pedir contraseña ni crear usuario en ID todavía.
@@ -177,6 +207,7 @@ final class OnboardingService
                 'business_name'   => $businessName,
                 'owner_name'      => $ownerName,
                 'owner_email'     => $email,
+                'email_verified'  => false,
                 'amount'          => $planAmount,
                 'status'          => 'pending_payment',
                 'urls'            => $this->studioUrls($slug),
@@ -235,7 +266,7 @@ final class OnboardingService
     public function verifyOtp(int $regId, array $input): array
     {
         $reg = $this->registrations->find($regId) ?? throw new NotFoundException('Registro no encontrado.');
-        if (in_array($reg['status'], ['paid', 'pending_payment', 'otp_verified'], true)) {
+        if ($reg['status'] === 'paid' || !empty($reg['otp_verified_at'])) {
             return $this->status($regId);
         }
 
@@ -243,12 +274,16 @@ final class OnboardingService
         $code = $v->string('code', required: true, min: 4, max: 10);
         $v->validate();
 
+        if (empty($reg['otp_expires_at']) || empty($reg['otp_code_hash'])) {
+            throw new ValidationException(['code' => 'Primero solicita el código de verificación a tu correo.']);
+        }
+
         $expiresAt = new DateTimeImmutable((string) $reg['otp_expires_at']);
         if ($expiresAt < new DateTimeImmutable('now')) {
             throw new ValidationException(['code' => 'El código expiró. Solicita uno nuevo.']);
         }
 
-        if (empty($reg['otp_code_hash']) || !password_verify((string) $code, (string) $reg['otp_code_hash'])) {
+        if (!password_verify(trim((string) $code), (string) $reg['otp_code_hash'])) {
             throw new ValidationException(['code' => 'Código incorrecto. Verifica e intenta de nuevo.']);
         }
 
@@ -261,16 +296,20 @@ final class OnboardingService
     public function resendOtp(int $regId): array
     {
         $reg = $this->registrations->find($regId) ?? throw new NotFoundException('Registro no encontrado.');
-        if ($reg['status'] !== 'otp_pending') {
-            throw new ConflictException('Este registro ya está listo para pago.', 'ALREADY_VERIFIED');
+        if ($reg['status'] === 'paid') {
+            throw new ConflictException('Este registro ya fue activado.', 'ALREADY_PAID');
         }
+        if (!empty($reg['otp_verified_at'])) {
+            return ['ok' => true, 'already_verified' => true, 'message' => 'Tu correo ya fue verificado.'];
+        }
+        $this->assertAllowedEmailDomain((string) $reg['owner_email'], 'owner_email');
 
         $otpCode = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
         $expiresAt = (new DateTimeImmutable('+15 minutes'))->format('Y-m-d H:i:s');
         $this->registrations->updateOtp($regId, password_hash($otpCode, PASSWORD_DEFAULT), $expiresAt);
         $this->mailer->sendOtp((string) $reg['owner_email'], (string) $reg['owner_name'], $otpCode);
 
-        $res = ['ok' => true, 'message' => 'Código reenviado correctamente.'];
+        $res = ['ok' => true, 'message' => 'Te enviamos un código de 6 dígitos a tu correo para verificarlo.'];
         if ($this->isDev) {
             $res['dev_otp_code'] = $otpCode;
         }
@@ -734,9 +773,25 @@ final class OnboardingService
      * @param array<string, mixed> $input
      * @return array<string, mixed>
      */
-    public function activateFreeTrial(int $regId, array $input = []): array
+    public function activateFreeTrial(int $regId, array $input = [], ?string $clientIp = null): array
     {
+        $this->turnstile?->assertValid(
+            is_string($input['turnstile_token'] ?? null) ? $input['turnstile_token'] : null,
+            $clientIp,
+        );
+
         $reg = $this->requirePayableRegistration($regId);
+        $this->assertAllowedEmailDomain((string) $reg['owner_email'], 'owner_email');
+
+        // 1) Seguridad crítica: NUNCA aprovisionar en ID sin verificación previa de correo (OTP de 6 dígitos)
+        if (empty($reg['otp_verified_at'])) {
+            throw new AppException(
+                'Debes verificar tu correo electrónico con el código de 6 dígitos antes de activar tu prueba gratuita.',
+                403,
+                'EMAIL_OTP_REQUIRED',
+            );
+        }
+
         if (is_string($input['plan_slug'] ?? null) && trim((string) $input['plan_slug']) !== '') {
             $this->selectPlan($regId, ['plan_slug' => $input['plan_slug']]);
             $reg = $this->requirePayableRegistration($regId);
@@ -751,6 +806,20 @@ final class OnboardingService
         $existingTenant = $this->tenants->findBySlug((string) $reg['slug']);
         if ($existingTenant !== null || !empty($reg['tenant_id'])) {
             throw new ConflictException('Los días de prueba gratuita aplican solo para nuevos estudios. Completa tu renovación con tarjeta o SPEI.', 'TRIAL_NEW_ONLY');
+        }
+
+        // 2) Evitar abuso: máximo 1 prueba gratuita por correo o número de teléfono
+        $ownerEmail = (string) $reg['owner_email'];
+        $ownerPhone = (string) ($reg['owner_phone'] ?? '');
+        if (
+            $this->registrations->hasPriorTrialByEmailOrPhone($ownerEmail, $ownerPhone)
+            || $this->tenants->findByOwnerEmail($ownerEmail) !== null
+            || ($ownerPhone !== '' && $this->tenants->findByOwnerPhone($ownerPhone) !== null)
+        ) {
+            throw new ConflictException(
+                'Ya se utilizó una prueba gratuita con este correo o teléfono. Completa tu suscripción con tarjeta para continuar.',
+                'TRIAL_ALREADY_USED',
+            );
         }
 
         $urls = $this->studioUrls((string) $reg['slug']);
@@ -924,7 +993,11 @@ final class OnboardingService
         $urls = $this->studioUrls((string) $reg['slug']);
 
         // Validación defensiva de monto y moneda cuando el pago viene de la API de Mercado Pago
-        if ($paidAmount !== null && $paidAmount + 0.01 < (float) $reg['amount']) {
+        $expectedAmount = max((float) $reg['amount'], (float) ($plan['transaction_amount'] ?? 0));
+        if ($mpPaymentId !== null && $mpPaymentId !== '' && $paidAmount === null) {
+            throw new AppException('No se recibió el monto validado del pago en Mercado Pago.', 422, 'AMOUNT_MISSING');
+        }
+        if ($paidAmount !== null && $paidAmount + 0.01 < $expectedAmount) {
             throw new AppException('El monto pagado no coincide con el plan contratado.', 422, 'AMOUNT_MISMATCH');
         }
         if ($paidCurrency !== null && $paidCurrency !== '' && strtoupper($paidCurrency) !== strtoupper((string) $plan['currency_id'])) {
@@ -1583,6 +1656,7 @@ final class OnboardingService
             'init_point'              => $plan['init_point'] ?? null,
             'owner_name'              => $reg['owner_name'],
             'owner_email'             => $reg['owner_email'],
+            'email_verified'          => !empty($reg['otp_verified_at']),
             'status'                  => $reg['status'],
             'amount'                  => $reg['amount'],
             'payment_method'          => $reg['payment_method'],
@@ -1743,6 +1817,21 @@ final class OnboardingService
         }
 
         return $reg;
+    }
+
+    /** Bloquea dominios de prueba/desechables en producción para impedir cuentas fantasma en ID. */
+    private function assertAllowedEmailDomain(string $email, string $field = 'owner_email'): void
+    {
+        if ($this->isDev) {
+            return;
+        }
+        $at = strrpos($email, '@');
+        $domain = $at !== false ? strtolower(trim(substr($email, $at + 1))) : '';
+        if ($domain === '' || in_array($domain, self::BLOCKED_TEST_DOMAINS, true) || str_ends_with($domain, '.test') || str_ends_with($domain, '.invalid') || str_ends_with($domain, '.local')) {
+            throw new ValidationException([
+                $field => 'Usa un correo electrónico real y válido para registrar tu estudio.',
+            ]);
+        }
     }
 
     private function requireSuperAdminKey(?string $serviceKey): void

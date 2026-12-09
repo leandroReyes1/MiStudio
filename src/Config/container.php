@@ -35,6 +35,7 @@ use App\Services\StaffService;
 use App\Services\SuperAdminService;
 use App\Services\TenantMediaService;
 use App\Services\TenantSettingsService;
+use App\Services\TurnstileVerifier;
 use App\Support\BookingPolicy;
 use App\Support\Crypto;
 use App\Support\Transaction;
@@ -181,6 +182,12 @@ return [
 
     MercadoPagoClient::class => static fn (ContainerInterface $c): MercadoPagoClient => new MercadoPagoClient(
         $c->get('settings')['mp'],
+        ($c->get('settings')['app']['env'] ?? 'production') === 'production',
+    ),
+
+    TurnstileVerifier::class => static fn (ContainerInterface $c): TurnstileVerifier => new TurnstileVerifier(
+        (string) ($c->get('settings')['turnstile']['site_key'] ?? ''),
+        (string) ($c->get('settings')['turnstile']['secret_key'] ?? ''),
     ),
 
     MailerService::class => static fn (ContainerInterface $c): MailerService => new MailerService(
@@ -210,6 +217,7 @@ return [
         ($c->get('settings')['app']['env'] ?? 'production') !== 'production',
         (string) ($c->get('settings')['tenant']['base_domain'] ?? ''),
         (bool) ($c->get('settings')['tenant']['use_subdomains'] ?? false),
+        $c->get(TurnstileVerifier::class),
     ),
 
     MercadoPagoService::class => static fn (ContainerInterface $c): MercadoPagoService => new MercadoPagoService(

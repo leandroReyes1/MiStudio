@@ -115,6 +115,11 @@ return [
         'log_path'     => dirname(__DIR__, 2) . '/var/mail',
     ],
 
+    'turnstile' => [
+        'site_key'   => trim((string) $env('TURNSTILE_SITE_KEY', '')),
+        'secret_key' => trim((string) $env('TURNSTILE_SECRET_KEY', '')),
+    ],
+
     'views' => [
         'path' => dirname(__DIR__) . '/Views',
     ],
