@@ -353,6 +353,38 @@ final class SuperAdminService
     }
 
     /**
+     * Elimina permanentemente un estudio desde MiStudio Control:
+     *  - Cancela suscripción recurrente en Mercado Pago si tenía una.
+     *  - Elimina/desactiva al usuario en ID (respetando SUPERADMIN_EMAILS).
+     *  - Borra el registro del estudio en MiStudio.
+     *
+     * @return array<string, mixed>
+     */
+    public function deleteSubscriber(int $tenantId): array
+    {
+        $tenant = $this->tenants->findById($tenantId) ?? throw new NotFoundException('Suscriptor no encontrado.');
+
+        $preapprovalId = $this->tenants->findLatestPreapprovalId($tenantId);
+        if ($preapprovalId !== null && $preapprovalId !== '') {
+            try {
+                $this->mpClient->cancelPreapproval($preapprovalId);
+            } catch (\Throwable) {
+                // Continuar aunque ya estuviera cancelado en MP
+            }
+        }
+
+        $idRemoved = $this->onboarding->removeStudioOwnerInId($tenant);
+        $this->tenants->deleteById($tenantId);
+
+        return [
+            'deleted'    => true,
+            'tenant_id'  => $tenantId,
+            'slug'       => (string) $tenant['slug'],
+            'id_removed' => $idRemoved,
+        ];
+    }
+
+    /**
      * Actualiza estado, periodo/vigencia y plan de un suscriptor, sincroniza con ID y opcionalmente
      * cancela su cobro recurrente (preapproval) en Mercado Pago.
      *

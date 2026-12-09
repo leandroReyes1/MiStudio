@@ -507,6 +507,20 @@ function superAdminApp() {
             }
         },
 
+        async deleteSubscriber(sub) {
+            if (!sub) return;
+            if (!window.confirm(`¿Eliminar permanentemente el estudio "${sub.name}" (${sub.slug})?\n\nSe borrarán sus datos en MiStudio, se cancelará su cobro en Mercado Pago (si tenía) y se desactivará/eliminará en ID. Esta acción no se puede deshacer.`)) {
+                return;
+            }
+            try {
+                await api('DELETE', `/api/superadmin/subscribers/${sub.id}`);
+                this.notify(`Estudio "${sub.name}" eliminado correctamente.`);
+                await this.loadOverview();
+            } catch (e) {
+                this.notify(e.message || 'No se pudo eliminar el estudio.', 'error');
+            }
+        },
+
         async openPayments(sub) {
             this.paymentsTarget = sub;
             this.paymentsList = [];

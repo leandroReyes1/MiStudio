@@ -316,6 +316,22 @@ final class IdAuthClient
         );
     }
 
+    /**
+     * Intenta eliminar un usuario en ID (DELETE /api/v1/users/{id}).
+     *
+     * @return array{ok: bool, status: int, data: array<string, mixed>}
+     */
+    public function deleteUser(string $userId): array
+    {
+        return $this->call(
+            path: '/' . rawurlencode($userId),
+            method: 'DELETE',
+            body: null,
+            token: null,
+            base: '/api/v1/users',
+        );
+    }
+
     // ------------------------------------------------------------------ HTTP core
 
     /**

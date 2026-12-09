@@ -1529,6 +1529,36 @@ final class OnboardingService
         ];
     }
 
+    /**
+     * Intenta eliminar o desactivar en ID al dueño de un estudio al borrarlo desde Control
+     * (nunca toca correos protegidos en SUPERADMIN_EMAILS).
+     *
+     * @param array<string, mixed> $tenant
+     */
+    public function removeStudioOwnerInId(array $tenant): bool
+    {
+        $extUserId = trim((string) ($tenant['external_owner_id'] ?? ''));
+        if (!$this->idAuth->isConfigured() || $extUserId === '') {
+            return false;
+        }
+
+        $ownerEmailLower = strtolower(trim((string) ($tenant['owner_email'] ?? '')));
+        $rawAdmins = (string) ($_ENV['SUPERADMIN_EMAILS'] ?? getenv('SUPERADMIN_EMAILS') ?: '');
+        $superAdminEmails = array_filter(array_map(static fn (string $e): string => strtolower(trim($e)), explode(',', $rawAdmins)));
+        if ($ownerEmailLower !== '' && in_array($ownerEmailLower, $superAdminEmails, true)) {
+            return false;
+        }
+
+        $del = $this->idAuth->deleteUser($extUserId);
+        if ($del['ok']) {
+            return true;
+        }
+
+        $dis = $this->idAuth->setUserStatus($extUserId, false);
+
+        return $dis['ok'];
+    }
+
     /** @return array<string, mixed> */
     public function status(int $regId): array
     {

@@ -117,6 +117,13 @@ final class SuperAdminController extends Controller
         return $this->json($response, $this->service->updateSubscription($this->routeId($args), $this->input($request)));
     }
 
+    /** DELETE /api/superadmin/subscribers/{id}
+     *  @param array<string, string> $args */
+    public function deleteSubscriber(Request $request, Response $response, array $args): Response
+    {
+        return $this->json($response, $this->service->deleteSubscriber($this->routeId($args)));
+    }
+
     /** POST /api/superadmin/subscribers/{id}/record-payment
      *  @param array<string, string> $args */
     public function recordExternalPayment(Request $request, Response $response, array $args): Response
