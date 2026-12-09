@@ -210,14 +210,41 @@ final class TenantSettingsService
             }
         }
 
+        $planSlug = (string) ($tenant['subscription_plan'] ?? '');
+        $planLabel = match (true) {
+            $planSlug === 'courtesy' || $isCourtesy => 'Cortesía / Prueba',
+            $planSlug === 'mistudio-plus-1m'        => '1 Mes',
+            $planSlug === 'mistudio-plus-3m'        => '3 Meses',
+            $planSlug === 'mistudio-plus-12m'       => '1 Año',
+            $planSlug !== ''                        => $planSlug,
+            default                                 => 'MiStudio Plus',
+        };
+        $billingLabel = $isCourtesy
+            ? 'Cortesía / Prueba · No se renueva'
+            : ($autoRenews ? 'Cargo automático · Se renueva solo' : 'Pago único · No se renueva');
+
+        $courtesyDaysLeft = 0;
+        $paidDaysLeft = 0;
+        if ($daysLeft !== null && $daysLeft > 0) {
+            if ($isCourtesy) {
+                $courtesyDaysLeft = $daysLeft;
+            } else {
+                $paidDaysLeft = $daysLeft;
+            }
+        }
+
         return [
             'status'                => $status,
             'is_courtesy'           => $isCourtesy,
             'auto_renews'           => $autoRenews,
-            'plan'                  => (string) ($tenant['subscription_plan'] ?? ''),
+            'plan'                  => $planSlug,
+            'plan_label'            => $planLabel,
+            'billing_label'         => $billingLabel,
             'expires_at'            => $expiresRaw !== '' ? $expiresRaw : null,
             'expires_date_label'    => $expiresDateLabel,
             'days_left'             => $daysLeft,
+            'courtesy_days_left'    => $courtesyDaysLeft,
+            'paid_days_left'        => $paidDaysLeft,
             'is_expired'            => $isExpired,
             'in_grace_period'       => $inGracePeriod,
             'grace_days_left'       => $graceDaysLeft,
@@ -349,6 +376,8 @@ final class TenantSettingsService
         $v = new Validator($merged);
         $data = [
             'name'            => $v->string('name', required: true, max: 120, min: 2),
+            'owner_name'      => $v->string('owner_name', max: 120),
+            'owner_phone'     => $v->string('owner_phone', max: 30),
             'tagline'         => $v->string('tagline', max: 160),
             'staff_label'     => $v->string('staff_label', required: true, max: 50, min: 2),
             'address'         => $v->string('address', max: 255),
@@ -563,5 +592,216 @@ final class TenantSettingsService
         }
 
         return null;
+    }
+
+    /**
+     * Paso 1 de desvinculación segura de Mercado Pago: envía un código de 6 dígitos al correo del dueño.
+     *
+     * @return array<string, mixed>
+     */
+    public function requestMpDisconnect(int $tenantId): array
+    {
+        $tenant = $this->tenants->findById($tenantId) ?? throw new NotFoundException('El negocio no existe.');
+        if (empty($tenant['mp_connected_at'])) {
+            throw new \App\Exceptions\ConflictException('Tu estudio no tiene una cuenta de Mercado Pago vinculada.', 'MP_NOT_CONNECTED');
+        }
+
+        $email = trim((string) ($tenant['owner_email'] ?? ''));
+        if ($email === '' || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+            throw new ValidationException(['owner_email' => 'No hay un correo de titular válido para enviar el código de seguridad.']);
+        }
+
+        $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+        $expiresAt = (new DateTimeImmutable('+15 minutes'))->format('Y-m-d H:i:s');
+        $this->tenants->setMpDisconnectOtp($tenantId, password_hash($code, PASSWORD_DEFAULT), $expiresAt);
+
+        $this->mailer->sendMpDisconnectCode(
+            $email,
+            (string) ($tenant['owner_name'] ?: $tenant['name']),
+            (string) $tenant['name'],
+            $code,
+        );
+
+        return [
+            'ok'      => true,
+            'email'   => $email,
+            'message' => "Enviamos un código de 6 dígitos a {$email}. Ingrésalo abajo para confirmar la desvinculación.",
+        ];
+    }
+
+    /**
+     * Paso 2 de desvinculación segura de Mercado Pago: valida código OTP de 6 dígitos y desconecta.
+     *
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     */
+    public function confirmMpDisconnect(int $tenantId, array $input): array
+    {
+        $v = new Validator($input);
+        $code = trim((string) ($v->string('code', required: true, min: 4, max: 10) ?? ''));
+        $v->validate();
+
+        $otp = $this->tenants->getMpDisconnectOtp($tenantId);
+        if ($otp === null || empty($otp['mp_disconnect_otp_hash']) || empty($otp['mp_disconnect_otp_expires_at'])) {
+            throw new ValidationException(['code' => 'Primero solicita un código de verificación por correo.']);
+        }
+
+        if (new DateTimeImmutable((string) $otp['mp_disconnect_otp_expires_at']) < new DateTimeImmutable('now')) {
+            $this->tenants->setMpDisconnectOtp($tenantId, null, null);
+            throw new ValidationException(['code' => 'El código expiró. Solicita uno nuevo.']);
+        }
+
+        if (!password_verify($code, (string) $otp['mp_disconnect_otp_hash'])) {
+            throw new ValidationException(['code' => 'Código incorrecto. Verifica tu correo e intenta de nuevo.']);
+        }
+
+        $this->tenants->setMpDisconnectOtp($tenantId, null, null);
+        $this->tenants->disconnectMpOAuth($tenantId);
+
+        return [
+            'ok'          => true,
+            'connected'   => false,
+            'mp_apps_url' => 'https://www.mercadopago.com.mx/settings/account/apps',
+            'message'     => 'Cuenta de Mercado Pago desvinculada de MiStudio. Si deseas revocar también el permiso desde Mercado Pago, puedes hacerlo desde tu panel de aplicaciones conectadas.',
+        ];
+    }
+
+    /**
+     * Lista los métodos de pago guardados del dueño para su suscripción (autosembra el método inicial si está vacío).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function listPaymentMethods(int $tenantId): array
+    {
+        $tenant = $this->tenants->findById($tenantId) ?? throw new NotFoundException('El negocio no existe.');
+        $rows = $this->tenants->listPaymentMethods($tenantId);
+
+        if ($rows === []) {
+            $lastMethod = strtolower(trim((string) ($this->tenants->findLatestPaymentMethodType($tenantId) ?? '')));
+            $preapproval = $this->tenants->findLatestPreapprovalId($tenantId);
+            $email = trim((string) ($tenant['owner_email'] ?? ''));
+
+            if ($preapproval !== null && $preapproval !== '') {
+                $seedType = 'mp_account';
+                $seedLabel = 'Mercado Pago (Cargo automático)';
+                $seedHint = $email !== '' ? $email : 'Cuenta vinculada';
+            } elseif ($lastMethod === 'spei') {
+                $seedType = 'spei';
+                $seedLabel = 'Transferencia SPEI';
+                $seedHint = 'Pago único';
+            } elseif (in_array($lastMethod, ['card_one_time', 'card_sandbox_payment'], true)) {
+                $seedType = 'card';
+                $seedLabel = 'Tarjeta (Débito / Crédito)';
+                $seedHint = 'Pago único';
+            } elseif (str_starts_with($lastMethod, 'external_')) {
+                $seedType = 'external';
+                $seedLabel = 'Pago externo registrado';
+                $seedHint = 'Administración';
+            } else {
+                $seedType = 'mp_account';
+                $seedLabel = 'Cuenta de suscripción MiStudio';
+                $seedHint = $email !== '' ? $email : 'Método principal';
+            }
+
+            try {
+                $this->tenants->addPaymentMethod($tenantId, $seedType, $seedLabel, $seedHint, true);
+                $rows = $this->tenants->listPaymentMethods($tenantId);
+            } catch (\Throwable) {
+                return [[
+                    'id'           => 0,
+                    'method_type'  => $seedType,
+                    'label'        => $seedLabel,
+                    'account_hint' => $seedHint,
+                    'is_primary'   => true,
+                ]];
+            }
+        }
+
+        return array_map(static fn (array $r): array => [
+            'id'           => (int) $r['id'],
+            'method_type'  => (string) $r['method_type'],
+            'label'        => (string) $r['label'],
+            'account_hint' => $r['account_hint'] ?? null,
+            'is_primary'   => (bool) ($r['is_primary'] ?? false),
+            'created_at'   => $r['created_at'] ?? null,
+        ], $rows);
+    }
+
+    /**
+     * Registra un nuevo método / cuenta de pago para la suscripción del dueño.
+     *
+     * @param array<string, mixed> $input
+     * @return list<array<string, mixed>>
+     */
+    public function addPaymentMethod(int $tenantId, array $input): array
+    {
+        $this->listPaymentMethods($tenantId);
+
+        $v = new Validator($input);
+        $type = $v->in('method_type', ['mp_account', 'card', 'spei']) ?? 'card';
+        $label = $v->string('label', required: true, min: 2, max: 120);
+        $hint = $v->string('account_hint', max: 120);
+        $setPrimary = $v->bool('set_primary', default: false);
+        $v->validate();
+
+        $this->tenants->addPaymentMethod($tenantId, (string) $type, (string) $label, $hint, $setPrimary);
+
+        return $this->listPaymentMethods($tenantId);
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function setPrimaryPaymentMethod(int $tenantId, int $methodId): array
+    {
+        $methods = $this->listPaymentMethods($tenantId);
+        $exists = false;
+        foreach ($methods as $m) {
+            if ((int) $m['id'] === $methodId) {
+                $exists = true;
+                break;
+            }
+        }
+        if (!$exists) {
+            throw new NotFoundException('Método de pago no encontrado.');
+        }
+
+        $this->tenants->setPrimaryPaymentMethod($tenantId, $methodId);
+
+        return $this->listPaymentMethods($tenantId);
+    }
+
+    /**
+     * Elimina un método de pago SOLO si existe al menos otro método registrado.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function deletePaymentMethod(int $tenantId, int $methodId): array
+    {
+        $methods = $this->listPaymentMethods($tenantId);
+        if (count($methods) <= 1) {
+            throw new \App\Exceptions\ConflictException(
+                'No puedes quitar tu único método de pago. Primero registra otra cuenta o tarjeta.',
+                'LAST_PAYMENT_METHOD',
+            );
+        }
+
+        $target = null;
+        $fallbackId = null;
+        foreach ($methods as $m) {
+            if ((int) $m['id'] === $methodId) {
+                $target = $m;
+            } elseif ($fallbackId === null) {
+                $fallbackId = (int) $m['id'];
+            }
+        }
+        if ($target === null) {
+            throw new NotFoundException('Método de pago no encontrado.');
+        }
+
+        $this->tenants->deletePaymentMethod($tenantId, $methodId);
+        if (!empty($target['is_primary']) && $fallbackId !== null) {
+            $this->tenants->setPrimaryPaymentMethod($tenantId, $fallbackId);
+        }
+
+        return $this->listPaymentMethods($tenantId);
     }
 }

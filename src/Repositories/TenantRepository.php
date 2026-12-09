@@ -23,7 +23,7 @@ final class TenantRepository extends Repository
 
     /** Campos que el negocio puede personalizar desde su panel. */
     public const BRANDING_FIELDS = [
-        'name', 'tagline', 'staff_label', 'address', 'maps_url', 'primary_color', 'secondary_color', 'theme_mode',
+        'name', 'owner_name', 'owner_phone', 'tagline', 'staff_label', 'address', 'maps_url', 'primary_color', 'secondary_color', 'theme_mode',
         'enable_products', 'products_pickup_enabled', 'products_delivery_enabled', 'enable_promotions', 'auto_confirm_appointments', 'chat_retention_days',
         'deposit_enabled', 'deposit_percent', 'logo_url', 'booking_notice', 'whatsapp_number',
         'instagram_url', 'facebook_url', 'tiktok_url', 'x_url', 'threads_url',
@@ -312,6 +312,94 @@ final class TenantRepository extends Repository
             return;
         }
         $this->run('UPDATE tenants SET ' . implode(', ', $sets) . ' WHERE id = :tenant_id', $params);
+    }
+
+    public function setMpDisconnectOtp(int $tenantId, ?string $hash, ?string $expiresAt): void
+    {
+        $this->run(
+            'UPDATE tenants SET mp_disconnect_otp_hash = :hash, mp_disconnect_otp_expires_at = :exp WHERE id = :tenant_id',
+            ['hash' => $hash, 'exp' => $expiresAt, 'tenant_id' => $tenantId],
+        );
+    }
+
+    /** @return array{mp_disconnect_otp_hash: string|null, mp_disconnect_otp_expires_at: string|null}|null */
+    public function getMpDisconnectOtp(int $tenantId): ?array
+    {
+        return $this->fetchOne(
+            'SELECT mp_disconnect_otp_hash, mp_disconnect_otp_expires_at FROM tenants WHERE id = :tenant_id LIMIT 1',
+            ['tenant_id' => $tenantId],
+        );
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function listPaymentMethods(int $tenantId): array
+    {
+        try {
+            return $this->fetchAll(
+                'SELECT id, tenant_id, method_type, label, account_hint, is_primary, created_at
+                 FROM tenant_payment_methods
+                 WHERE tenant_id = :tid
+                 ORDER BY is_primary DESC, id ASC',
+                ['tid' => $tenantId],
+            );
+        } catch (\Throwable) {
+            return [];
+        }
+    }
+
+    public function addPaymentMethod(int $tenantId, string $methodType, string $label, ?string $accountHint, bool $isPrimary): int
+    {
+        if ($isPrimary) {
+            $this->run('UPDATE tenant_payment_methods SET is_primary = 0 WHERE tenant_id = :tid', ['tid' => $tenantId]);
+        }
+        $this->run(
+            'INSERT INTO tenant_payment_methods (tenant_id, method_type, label, account_hint, is_primary)
+             VALUES (:tid, :type, :label, :hint, :primary)',
+            [
+                'tid'     => $tenantId,
+                'type'    => $methodType,
+                'label'   => $label,
+                'hint'    => $accountHint !== '' ? $accountHint : null,
+                'primary' => $isPrimary ? 1 : 0,
+            ],
+        );
+
+        return (int) $this->pdo->lastInsertId();
+    }
+
+    public function setPrimaryPaymentMethod(int $tenantId, int $methodId): void
+    {
+        $this->run('UPDATE tenant_payment_methods SET is_primary = 0 WHERE tenant_id = :tid', ['tid' => $tenantId]);
+        $this->run(
+            'UPDATE tenant_payment_methods SET is_primary = 1 WHERE tenant_id = :tid AND id = :id',
+            ['tid' => $tenantId, 'id' => $methodId],
+        );
+    }
+
+    public function deletePaymentMethod(int $tenantId, int $methodId): void
+    {
+        $this->run(
+            'DELETE FROM tenant_payment_methods WHERE tenant_id = :tid AND id = :id',
+            ['tid' => $tenantId, 'id' => $methodId],
+        );
+    }
+
+    /** Último método de pago registrado en onboarding o transacciones para este estudio. */
+    public function findLatestPaymentMethodType(int $tenantId): ?string
+    {
+        $row = $this->fetchOne(
+            'SELECT payment_method FROM onboarding_registrations WHERE tenant_id = :tid AND payment_method IS NOT NULL ORDER BY id DESC LIMIT 1',
+            ['tid' => $tenantId],
+        );
+        if ($row !== null && !empty($row['payment_method'])) {
+            return (string) $row['payment_method'];
+        }
+        $pay = $this->fetchOne(
+            "SELECT payment_method FROM payment_transactions WHERE kind = 'subscription' AND tenant_id = :tid AND payment_method IS NOT NULL ORDER BY id DESC LIMIT 1",
+            ['tid' => $tenantId],
+        );
+
+        return ($pay !== null && !empty($pay['payment_method'])) ? (string) $pay['payment_method'] : null;
     }
 
     public function updateSuspensionReason(int $tenantId, ?string $reason): void

@@ -282,7 +282,13 @@ return static function (App $app): void {
             $adm->post('/subscription/cancel', [SettingsController::class, 'cancelSubscription']);
             $adm->get('/mp/oauth/url', [MercadoPagoController::class, 'oauthUrl']);
             $adm->post('/mp/oauth/manual-dev', [MercadoPagoController::class, 'connectManualDev']);
+            $adm->post('/mp/oauth/disconnect-request', [SettingsController::class, 'requestMpDisconnect']);
+            $adm->post('/mp/oauth/disconnect-confirm', [SettingsController::class, 'confirmMpDisconnect']);
             $adm->delete('/mp/oauth', [MercadoPagoController::class, 'disconnect']);
+            $adm->get('/payment-methods', [SettingsController::class, 'listPaymentMethods']);
+            $adm->post('/payment-methods', [SettingsController::class, 'addPaymentMethod']);
+            $adm->patch('/payment-methods/{id:[0-9]+}/primary', [SettingsController::class, 'setPrimaryPaymentMethod']);
+            $adm->delete('/payment-methods/{id:[0-9]+}', [SettingsController::class, 'deletePaymentMethod']);
             $adm->put('/settings/schedules', [SettingsController::class, 'updateSchedules']);
             $adm->post('/settings/{kind:logo}', [SettingsController::class, 'uploadImage']);
             $adm->delete('/settings/{kind:logo}', [SettingsController::class, 'deleteImage']);

@@ -392,19 +392,180 @@ function admin() {
             window.location.replace(loginUrl);
         },
 
-        openAccountSecurity(tab = 'password') {
+        openAccountSecurity(tab = null) {
             this.sidebarOpen = false;
+            const resolvedTab = tab || (this.isStaffRole ? 'password' : 'profile');
             this.account = {
-                tab,
+                tab: resolvedTab,
+                securitySub: ['password', 'email', 'recovery'].includes(resolvedTab) ? resolvedTab : 'password',
                 saving: false,
                 error: '',
                 success: '',
+                profileEditing: false,
+                profile: {
+                    name: this.settings?.name || '',
+                    owner_name: this.settings?.owner_name || this.authUser?.name || '',
+                    owner_phone: this.settings?.owner_phone || this.settings?.whatsapp_number || '',
+                },
+                mpDisconnect: {
+                    step: 0, // 0 = idle, 1 = waiting code, 2 = done
+                    busy: false,
+                    code: '',
+                    sentEmail: '',
+                    mpAppsUrl: 'https://www.mercadopago.com.mx/settings/account/apps',
+                },
+                paymentMethods: [],
+                pmLoading: false,
+                pmAddOpen: false,
+                pmBusy: false,
+                pmForm: { method_type: 'mp_account', label: '', account_hint: '', set_primary: false },
                 pw: { currentPassword: '', newPassword: '', confirmPassword: '', showCurrent: false, showNew: false, showConfirm: false },
                 email: { step: 1, newEmail: '', currentPassword: '', sendTo: 'new_email', code: '', pendingEmail: '', sentTo: '', expiresInMinutes: 15, showCurrent: false },
                 recovery: { recoveryEmail: this.authUser?.recoveryEmail || '', currentPassword: '', showCurrent: false },
             };
             this.modal = 'account_security';
             this.loadAuthMe();
+            if (!this.isStaffRole) {
+                this.loadPaymentMethods();
+            }
+        },
+
+        async saveAccountProfile() {
+            this.account.error = '';
+            this.account.success = '';
+            const pf = this.account.profile;
+            if (!pf.name.trim()) {
+                this.account.error = 'Ingresa el nombre del negocio.';
+                return;
+            }
+            this.account.saving = true;
+            try {
+                const { data } = await Api.put('/api/admin/settings', {
+                    name: pf.name.trim(),
+                    owner_name: (pf.owner_name || '').trim(),
+                    owner_phone: (pf.owner_phone || '').trim(),
+                    whatsapp_number: (pf.owner_phone || '').trim(),
+                });
+                this.settings = { ...this.settings, ...(data || {}) };
+                this.account.profileEditing = false;
+                this.account.success = 'Datos del perfil actualizados correctamente.';
+            } catch (error) {
+                this.account.error = error.message || 'No se pudieron actualizar los datos.';
+            } finally {
+                this.account.saving = false;
+            }
+        },
+
+        async requestMpDisconnectCode() {
+            this.account.error = '';
+            this.account.success = '';
+            this.account.mpDisconnect.busy = true;
+            try {
+                const { data } = await Api.post('/api/admin/mp/oauth/disconnect-request', {});
+                this.account.mpDisconnect.step = 1;
+                this.account.mpDisconnect.sentEmail = data?.email || '';
+                this.account.success = data?.message || 'Te enviamos un código de 6 dígitos a tu correo.';
+            } catch (error) {
+                this.account.error = error.message || 'No se pudo enviar el código de verificación.';
+            } finally {
+                this.account.mpDisconnect.busy = false;
+            }
+        },
+
+        async confirmMpDisconnectCode() {
+            this.account.error = '';
+            this.account.success = '';
+            const code = (this.account.mpDisconnect.code || '').trim();
+            if (code.length < 4) {
+                this.account.error = 'Ingresa el código de 6 dígitos que llegó a tu correo.';
+                return;
+            }
+            this.account.mpDisconnect.busy = true;
+            try {
+                const { data } = await Api.post('/api/admin/mp/oauth/disconnect-confirm', { code });
+                this.account.mpDisconnect.step = 2;
+                this.account.mpDisconnect.code = '';
+                if (data?.mp_apps_url) this.account.mpDisconnect.mpAppsUrl = data.mp_apps_url;
+                await this.loadSettings();
+                this.account.success = data?.message || 'Cuenta de Mercado Pago desvinculada de MiStudio.';
+            } catch (error) {
+                this.account.error = error.message || 'Código inválido o expirado.';
+            } finally {
+                this.account.mpDisconnect.busy = false;
+            }
+        },
+
+        async loadPaymentMethods() {
+            if (!this.account) return;
+            this.account.pmLoading = true;
+            try {
+                const { data } = await Api.get('/api/admin/payment-methods');
+                this.account.paymentMethods = Array.isArray(data) ? data : [];
+            } catch (_) {
+                this.account.paymentMethods = [];
+            } finally {
+                this.account.pmLoading = false;
+            }
+        },
+
+        async submitAddPaymentMethod() {
+            this.account.error = '';
+            this.account.success = '';
+            const f = this.account.pmForm;
+            if (!f.label.trim()) {
+                this.account.error = 'Ingresa un nombre o etiqueta para este método de pago.';
+                return;
+            }
+            this.account.pmBusy = true;
+            try {
+                const { data } = await Api.post('/api/admin/payment-methods', {
+                    method_type: f.method_type,
+                    label: f.label.trim(),
+                    account_hint: (f.account_hint || '').trim(),
+                    set_primary: Boolean(f.set_primary),
+                });
+                this.account.paymentMethods = Array.isArray(data) ? data : [];
+                this.account.pmAddOpen = false;
+                this.account.pmForm = { method_type: 'mp_account', label: '', account_hint: '', set_primary: false };
+                this.account.success = 'Método de pago guardado correctamente.';
+            } catch (error) {
+                this.account.error = error.message || 'No se pudo agregar el método de pago.';
+            } finally {
+                this.account.pmBusy = false;
+            }
+        },
+
+        async setPrimaryPaymentMethod(id) {
+            this.account.error = '';
+            this.account.pmBusy = true;
+            try {
+                const { data } = await Api.patch(`/api/admin/payment-methods/${id}/primary`, {});
+                this.account.paymentMethods = Array.isArray(data) ? data : [];
+                this.account.success = 'Método principal actualizado.';
+            } catch (error) {
+                this.account.error = error.message || 'No se pudo actualizar el método principal.';
+            } finally {
+                this.account.pmBusy = false;
+            }
+        },
+
+        async removePaymentMethod(pm) {
+            if ((this.account.paymentMethods || []).length <= 1) {
+                this.account.error = 'Debes registrar otro método de pago antes de quitar el actual.';
+                return;
+            }
+            if (!confirm(`¿Quitar el método de pago "${pm.label}"?`)) return;
+            this.account.error = '';
+            this.account.pmBusy = true;
+            try {
+                const { data } = await Api.del(`/api/admin/payment-methods/${pm.id}`);
+                this.account.paymentMethods = Array.isArray(data) ? data : [];
+                this.account.success = 'Método de pago eliminado.';
+            } catch (error) {
+                this.account.error = error.message || 'No se pudo eliminar el método de pago.';
+            } finally {
+                this.account.pmBusy = false;
+            }
         },
 
         async submitAccountPassword() {
@@ -740,14 +901,7 @@ function admin() {
         },
 
         async disconnectMercadoPago() {
-            if (!confirm('¿Desconectar tu cuenta de Mercado Pago? Dejarás de recibir pagos en línea hasta volver a conectarla.')) return;
-            try {
-                await Api.del('/api/admin/mp/oauth');
-                await this.loadSettings();
-                this.notify('Cuenta de Mercado Pago desconectada.');
-            } catch (error) {
-                this.notify(error.message, 'error');
-            }
+            this.openAccountSecurity('billing');
         },
 
         async toggleDepositEnabled() {

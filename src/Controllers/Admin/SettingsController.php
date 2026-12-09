@@ -27,6 +27,44 @@ final class SettingsController extends Controller
         return $this->json($response, $this->onboarding->cancelOwnSubscription($this->tenantId($request)));
     }
 
+    /** POST /api/admin/mp/oauth/disconnect-request — Envía código de 6 dígitos por correo para desvincular MP */
+    public function requestMpDisconnect(Request $request, Response $response): Response
+    {
+        return $this->json($response, $this->settings->requestMpDisconnect($this->tenantId($request)));
+    }
+
+    /** POST /api/admin/mp/oauth/disconnect-confirm — Valida código y desvincula Mercado Pago */
+    public function confirmMpDisconnect(Request $request, Response $response): Response
+    {
+        return $this->json($response, $this->settings->confirmMpDisconnect($this->tenantId($request), $this->input($request)));
+    }
+
+    /** GET /api/admin/payment-methods */
+    public function listPaymentMethods(Request $request, Response $response): Response
+    {
+        return $this->json($response, $this->settings->listPaymentMethods($this->tenantId($request)));
+    }
+
+    /** POST /api/admin/payment-methods */
+    public function addPaymentMethod(Request $request, Response $response): Response
+    {
+        return $this->json($response, $this->settings->addPaymentMethod($this->tenantId($request), $this->input($request)), 201);
+    }
+
+    /** PATCH /api/admin/payment-methods/{id}/primary
+     *  @param array<string, string> $args */
+    public function setPrimaryPaymentMethod(Request $request, Response $response, array $args): Response
+    {
+        return $this->json($response, $this->settings->setPrimaryPaymentMethod($this->tenantId($request), $this->routeId($args)));
+    }
+
+    /** DELETE /api/admin/payment-methods/{id}
+     *  @param array<string, string> $args */
+    public function deletePaymentMethod(Request $request, Response $response, array $args): Response
+    {
+        return $this->json($response, $this->settings->deletePaymentMethod($this->tenantId($request), $this->routeId($args)));
+    }
+
     /** GET /api/admin/settings */
     public function show(Request $request, Response $response): Response
     {

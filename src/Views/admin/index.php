@@ -142,7 +142,7 @@
                 </button>
             </div>
             <div class="grid grid-cols-2 gap-1.5">
-                <button type="button" @click="openAccountSecurity('password')" class="btn-light h-9 justify-center px-2 py-0 text-xs" title="Mi cuenta, contraseña y correo">
+                <button type="button" @click="openAccountSecurity()" class="btn-light h-9 justify-center px-2 py-0 text-xs" title="Mi cuenta, perfil, pagos y seguridad">
                     <svg class="h-4 w-4 shrink-0 text-brand-ink" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21.75c-2.676 0-5.216-.584-7.499-1.632Z"/></svg>
                     <span class="truncate">Mi cuenta</span>
                 </button>
@@ -1976,27 +1976,273 @@
                         </button>
                     </div>
 
-                    <!-- Pestañas -->
-                    <div class="mt-4 grid grid-cols-3 gap-1.5 rounded-2xl bg-slate-100 p-1 text-xs font-bold">
-                        <button type="button" @click="account.tab = 'password'; account.error = ''; account.success = ''"
+                    <!-- Pestañas principales -->
+                    <div x-show="!isStaffRole" class="mt-4 grid grid-cols-3 gap-1.5 rounded-2xl bg-slate-100 p-1 text-xs font-bold">
+                        <button type="button" @click="account.tab = 'profile'; account.error = ''; account.success = ''"
                                 class="rounded-xl px-2 py-2 transition"
-                                :class="account.tab === 'password' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'">
+                                :class="account.tab === 'profile' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'">
+                            Perfil
+                        </button>
+                        <button type="button" @click="account.tab = 'billing'; account.error = ''; account.success = ''; loadPaymentMethods()"
+                                class="rounded-xl px-2 py-2 transition"
+                                :class="account.tab === 'billing' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'">
+                            Pagos y plan
+                        </button>
+                        <button type="button" @click="account.tab = account.securitySub || 'password'; account.error = ''; account.success = ''"
+                                class="rounded-xl px-2 py-2 transition"
+                                :class="['password', 'email', 'recovery'].includes(account.tab) ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'">
+                            Seguridad
+                        </button>
+                    </div>
+
+                    <!-- Sub-pestañas de Seguridad (ID: Contraseña / Cambiar correo / Respaldo) -->
+                    <div x-show="isStaffRole || ['password', 'email', 'recovery'].includes(account.tab)" class="mt-3 grid grid-cols-3 gap-1.5 rounded-xl bg-slate-50 p-1 text-[11px] font-bold border border-slate-100">
+                        <button type="button" @click="account.tab = 'password'; account.securitySub = 'password'; account.error = ''; account.success = ''"
+                                class="rounded-lg px-2 py-1.5 transition"
+                                :class="account.tab === 'password' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'">
                             Contraseña
                         </button>
-                        <button type="button" @click="account.tab = 'email'; account.error = ''; account.success = ''"
-                                class="rounded-xl px-2 py-2 transition"
-                                :class="account.tab === 'email' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'">
+                        <button type="button" @click="account.tab = 'email'; account.securitySub = 'email'; account.error = ''; account.success = ''"
+                                class="rounded-lg px-2 py-1.5 transition"
+                                :class="account.tab === 'email' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'">
                             Cambiar correo
                         </button>
-                        <button type="button" @click="account.tab = 'recovery'; account.error = ''; account.success = ''; account.recovery.recoveryEmail = authUser?.recoveryEmail || account.recovery.recoveryEmail"
-                                class="rounded-xl px-2 py-2 transition"
-                                :class="account.tab === 'recovery' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'">
+                        <button type="button" @click="account.tab = 'recovery'; account.securitySub = 'recovery'; account.error = ''; account.success = ''; account.recovery.recoveryEmail = authUser?.recoveryEmail || account.recovery.recoveryEmail"
+                                class="rounded-lg px-2 py-1.5 transition"
+                                :class="account.tab === 'recovery' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'">
                             Correo respaldo
                         </button>
                     </div>
 
                     <div x-show="account.error" class="mt-4 rounded-2xl bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700" x-text="account.error"></div>
                     <div x-show="account.success" class="mt-4 rounded-2xl bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800" x-text="account.success"></div>
+
+                    <!-- TAB PERFIL: Datos del negocio, titular y contacto + Editar datos -->
+                    <div x-show="!isStaffRole && account.tab === 'profile'" class="mt-4 space-y-4">
+                        <div x-show="!account.profileEditing" class="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-3 text-xs">
+                            <div class="grid gap-3 sm:grid-cols-2">
+                                <div>
+                                    <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Nombre del negocio</p>
+                                    <p class="mt-0.5 text-sm font-bold text-slate-900" x-text="settings.name || '—'"></p>
+                                </div>
+                                <div>
+                                    <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Nombre del dueño</p>
+                                    <p class="mt-0.5 text-sm font-bold text-slate-900" x-text="settings.owner_name || authUser?.name || '—'"></p>
+                                </div>
+                                <div>
+                                    <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Correo de la cuenta</p>
+                                    <p class="mt-0.5 text-sm font-semibold text-slate-800 break-all" x-text="settings.owner_email || authUser?.email || '—'"></p>
+                                </div>
+                                <div>
+                                    <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Teléfono / WhatsApp</p>
+                                    <p class="mt-0.5 text-sm font-semibold text-slate-800" x-text="settings.owner_phone || settings.whatsapp_number || 'Sin registrar'"></p>
+                                </div>
+                            </div>
+                            <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 pt-3">
+                                <button type="button" @click="account.tab = 'email'; account.securitySub = 'email'"
+                                        class="text-xs font-semibold text-brand-ink hover:underline">
+                                    Cambiar correo (con código) →
+                                </button>
+                                <button type="button" @click="account.profile = { name: settings.name || '', owner_name: settings.owner_name || authUser?.name || '', owner_phone: settings.owner_phone || settings.whatsapp_number || '' }; account.profileEditing = true"
+                                        class="btn-primary py-2 px-4 text-xs">
+                                    Editar datos
+                                </button>
+                            </div>
+                        </div>
+
+                        <form x-show="account.profileEditing" class="space-y-3" @submit.prevent="saveAccountProfile()">
+                            <div>
+                                <label class="label">Nombre del negocio</label>
+                                <input type="text" class="input" x-model="account.profile.name" required maxlength="120">
+                            </div>
+                            <div class="grid gap-3 sm:grid-cols-2">
+                                <div>
+                                    <label class="label">Nombre del dueño</label>
+                                    <input type="text" class="input" x-model="account.profile.owner_name" maxlength="120" placeholder="Tu nombre completo">
+                                </div>
+                                <div>
+                                    <label class="label">Teléfono / WhatsApp</label>
+                                    <input type="tel" class="input" x-model="account.profile.owner_phone" maxlength="30" placeholder="5215512345678">
+                                </div>
+                            </div>
+                            <div class="flex justify-end gap-2 pt-1">
+                                <button type="button" @click="account.profileEditing = false" class="btn-light py-2 text-xs">Cancelar</button>
+                                <button type="submit" class="btn-primary py-2 text-xs" :disabled="account.saving" x-text="account.saving ? 'Guardando…' : 'Guardar cambios'"></button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- TAB PAGOS Y PLAN: 1) Datos bancarios (desvincular MP con OTP) · 2) Suscripción · 3) Métodos de pago -->
+                    <div x-show="!isStaffRole && account.tab === 'billing'" class="mt-4 space-y-4">
+                        <!-- 1. Datos bancarios (Mercado Pago - Desvinculación segura con código por correo) -->
+                        <div class="rounded-2xl border border-slate-200 p-4 space-y-3">
+                            <div class="flex flex-wrap items-start justify-between gap-2">
+                                <div>
+                                    <div class="flex items-center gap-2">
+                                        <h3 class="text-sm font-extrabold text-slate-900">Datos bancarios (Mercado Pago)</h3>
+                                        <span x-show="settings.mp_connected" class="badge bg-emerald-100 text-emerald-700">Vinculada</span>
+                                        <span x-show="!settings.mp_connected" class="badge bg-slate-100 text-slate-500">Sin vincular</span>
+                                    </div>
+                                    <p class="mt-0.5 text-xs text-slate-500" x-show="settings.mp_connected">
+                                        Cuenta conectada para cobrar citas y productos (ID: <span class="font-mono font-semibold text-slate-700" x-text="settings.mp_user_id || 'MP'"></span>).
+                                    </p>
+                                    <p class="mt-0.5 text-xs text-slate-500" x-show="!settings.mp_connected">
+                                        Vincula tu cuenta de Mercado Pago desde Configuración para recibir cobros en línea.
+                                    </p>
+                                </div>
+                                <button type="button" x-show="!settings.mp_connected" @click="closeModal(); nav('settings')"
+                                        class="btn-light py-1.5 px-3 text-xs">
+                                    Ir a vincular
+                                </button>
+                            </div>
+
+                            <!-- Flujo seguro de desvinculación con código por correo -->
+                            <div x-show="settings.mp_connected" class="border-t border-slate-100 pt-3">
+                                <div x-show="account.mpDisconnect.step === 0" class="flex flex-wrap items-center justify-between gap-2">
+                                    <p class="text-[11px] text-slate-500">Por seguridad, para desvincular tu cuenta enviaremos un código de 6 dígitos a tu correo.</p>
+                                    <button type="button" @click="requestMpDisconnectCode()" :disabled="account.mpDisconnect.busy"
+                                            class="btn-xs ring-rose-200 text-rose-600 hover:bg-rose-50">
+                                        <span x-text="account.mpDisconnect.busy ? 'Enviando código…' : 'Desvincular cuenta'"></span>
+                                    </button>
+                                </div>
+                                <form x-show="account.mpDisconnect.step === 1" @submit.prevent="confirmMpDisconnectCode()" class="space-y-2.5">
+                                    <p class="text-xs text-slate-600">
+                                        Ingresa el código de 6 dígitos enviado a <strong x-text="account.mpDisconnect.sentEmail"></strong>:
+                                    </p>
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <input type="text" inputmode="numeric" maxlength="6" x-model="account.mpDisconnect.code"
+                                               placeholder="000000" required
+                                               class="input w-36 text-center font-mono text-base font-extrabold tracking-widest">
+                                        <button type="submit" :disabled="account.mpDisconnect.busy"
+                                                class="rounded-xl bg-rose-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-rose-700 transition">
+                                            <span x-text="account.mpDisconnect.busy ? 'Verificando…' : 'Confirmar desvinculación'"></span>
+                                        </button>
+                                        <button type="button" @click="account.mpDisconnect.step = 0" class="btn-light py-2 text-xs">Cancelar</button>
+                                    </div>
+                                </form>
+                            </div>
+
+                            <div x-show="account.mpDisconnect.step === 2" class="rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900 space-y-1.5">
+                                <p class="font-bold">Cuenta desvinculada de MiStudio.</p>
+                                <p>Si deseas revocar también el permiso desde tu panel de Mercado Pago:</p>
+                                <a :href="account.mpDisconnect.mpAppsUrl" target="_blank" rel="noopener noreferrer"
+                                   class="inline-flex items-center font-bold text-amber-950 underline">
+                                    Abrir Aplicaciones conectadas en Mercado Pago ↗
+                                </a>
+                            </div>
+                        </div>
+
+                        <!-- 2. Apartado de Suscripción (periodos separados: Cortesía X días + Y días de suscripción) -->
+                        <div class="rounded-2xl border border-slate-200 p-4 space-y-3">
+                            <div class="flex flex-wrap items-start justify-between gap-2">
+                                <div>
+                                    <h3 class="text-sm font-extrabold text-slate-900">Suscripción</h3>
+                                    <p class="mt-0.5 text-xs text-slate-500">
+                                        Plan: <strong class="text-slate-800" x-text="settings.subscription_info?.plan_label || 'MiStudio Plus'"></strong> ·
+                                        <span x-text="settings.subscription_info?.billing_label || ''"></span>
+                                    </p>
+                                </div>
+                                <a :href="settings.subscription_info?.renew_url || 'https://mistudio.style/?renew=1'"
+                                   target="_blank" rel="noopener noreferrer"
+                                   class="btn-primary py-1.5 px-3 text-xs">
+                                    Renovar / Cambiar plan ↗
+                                </a>
+                            </div>
+
+                            <div class="grid grid-cols-2 gap-2.5 text-center">
+                                <div class="rounded-xl bg-amber-50/80 border border-amber-200/70 p-2.5">
+                                    <p class="text-[10px] font-bold uppercase tracking-wider text-amber-700">Cortesía / Prueba</p>
+                                    <p class="mt-0.5 text-base font-extrabold text-amber-950"
+                                       x-text="(settings.subscription_info?.courtesy_days_left ?? 0) + ' días'"></p>
+                                </div>
+                                <div class="rounded-xl bg-emerald-50/80 border border-emerald-200/70 p-2.5">
+                                    <p class="text-[10px] font-bold uppercase tracking-wider text-emerald-700">Suscripción pagada</p>
+                                    <p class="mt-0.5 text-base font-extrabold text-emerald-950"
+                                       x-text="(settings.subscription_info?.paid_days_left ?? 0) + ' días'"></p>
+                                </div>
+                            </div>
+
+                            <p class="text-[11px] text-slate-500 flex flex-wrap items-center justify-between gap-2">
+                                <span>Próximo corte / vencimiento: <strong class="text-slate-700" x-text="settings.subscription_info?.expires_date_label || 'Sin vencimiento'"></strong></span>
+                                <span class="font-semibold text-slate-700"
+                                      x-text="'Total restante: ' + (settings.subscription_info?.days_left ?? '∞') + (settings.subscription_info?.days_left !== null ? ' días' : '')"></span>
+                            </p>
+                        </div>
+
+                        <!-- 3. Método de pago (cuenta guardada + agregar otra; no permite quitar la única cuenta) -->
+                        <div class="rounded-2xl border border-slate-200 p-4 space-y-3">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                    <h3 class="text-sm font-extrabold text-slate-900">Método de pago</h3>
+                                    <p class="mt-0.5 text-[11px] text-slate-500">Cuenta registrada para tu membresía. Para quitar un método debes agregar otro primero.</p>
+                                </div>
+                                <button type="button" @click="account.pmAddOpen = !account.pmAddOpen"
+                                        class="btn-light py-1.5 px-3 text-xs font-bold">
+                                    <span x-text="account.pmAddOpen ? 'Cerrar' : '+ Agregar otra cuenta'"></span>
+                                </button>
+                            </div>
+
+                            <div x-show="account.pmLoading" class="py-3 text-center text-xs text-slate-400">Cargando métodos de pago…</div>
+
+                            <div x-show="!account.pmLoading" class="space-y-2">
+                                <template x-for="pm in account.paymentMethods" :key="pm.id">
+                                    <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-xs">
+                                        <div class="min-w-0">
+                                            <div class="flex items-center gap-1.5">
+                                                <span class="font-bold text-slate-900 truncate" x-text="pm.label"></span>
+                                                <span x-show="pm.is_primary" class="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-700">Principal</span>
+                                            </div>
+                                            <p x-show="pm.account_hint" class="text-[11px] text-slate-500 truncate" x-text="pm.account_hint"></p>
+                                        </div>
+                                        <div class="flex items-center gap-1.5 shrink-0">
+                                            <button type="button" x-show="!pm.is_primary" @click="setPrimaryPaymentMethod(pm.id)" :disabled="account.pmBusy"
+                                                    class="btn-xs ring-slate-200 text-slate-700 hover:bg-white">
+                                                Hacer principal
+                                            </button>
+                                            <button type="button" @click="removePaymentMethod(pm)"
+                                                    :disabled="account.pmBusy || account.paymentMethods.length <= 1"
+                                                    :title="account.paymentMethods.length <= 1 ? 'Registra otra cuenta o tarjeta antes de quitar la actual' : 'Quitar método de pago'"
+                                                    class="btn-xs ring-rose-200 text-rose-600 hover:bg-rose-50 disabled:opacity-40 disabled:cursor-not-allowed">
+                                                Quitar
+                                            </button>
+                                        </div>
+                                    </div>
+                                </template>
+                            </div>
+
+                            <!-- Formulario inline para agregar otro método de pago -->
+                            <form x-show="account.pmAddOpen" @submit.prevent="submitAddPaymentMethod()"
+                                  class="rounded-xl border border-brand/30 bg-soft/40 p-3 space-y-2.5 text-xs">
+                                <div class="grid gap-2.5 sm:grid-cols-2">
+                                    <div>
+                                        <label class="label">Tipo de método</label>
+                                        <select class="input py-2 text-xs" x-model="account.pmForm.method_type">
+                                            <option value="mp_account">Cuenta Mercado Pago</option>
+                                            <option value="card">Tarjeta (Débito / Crédito)</option>
+                                            <option value="spei">Transferencia SPEI</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label class="label">Nombre / Etiqueta *</label>
+                                        <input type="text" class="input py-2 text-xs" x-model="account.pmForm.label" required placeholder="Ej. Tarjeta BBVA o MP Personal">
+                                    </div>
+                                </div>
+                                <div>
+                                    <label class="label">Referencia (correo MP o últimos 4 dígitos)</label>
+                                    <input type="text" class="input py-2 text-xs" x-model="account.pmForm.account_hint" placeholder="Ej. correo@ejemplo.com o •••• 4242">
+                                </div>
+                                <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                                    <label class="inline-flex items-center gap-1.5 text-[11px] text-slate-700 cursor-pointer">
+                                        <input type="checkbox" x-model="account.pmForm.set_primary" class="rounded border-slate-300 text-brand focus:ring-brand">
+                                        <span>Marcar como principal</span>
+                                    </label>
+                                    <button type="submit" :disabled="account.pmBusy" class="btn-primary py-1.5 px-3.5 text-xs">
+                                        <span x-text="account.pmBusy ? 'Guardando…' : 'Guardar método'"></span>
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
 
                     <!-- TAB 1: Cambiar contraseña + Cerrar todas las sesiones -->
                     <form x-show="account.tab === 'password'" class="mt-4 space-y-3.5" @submit.prevent="submitAccountPassword()">

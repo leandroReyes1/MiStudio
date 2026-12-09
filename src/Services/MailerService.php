@@ -361,6 +361,45 @@ HTML;
         $this->deliver($toEmail, $subject, $html);
     }
 
+    /**
+     * Código de verificación de 6 dígitos para desvincular Mercado Pago desde "Mi cuenta".
+     */
+    public function sendMpDisconnectCode(
+        string $toEmail,
+        string $ownerName,
+        string $businessName,
+        string $code,
+    ): void {
+        $subject = "Código de seguridad para desvincular Mercado Pago · {$businessName}";
+        $safeOwner = htmlspecialchars($ownerName !== '' ? $ownerName : $businessName, ENT_QUOTES, 'UTF-8');
+        $safeBiz = htmlspecialchars($businessName, ENT_QUOTES, 'UTF-8');
+        $safeCode = htmlspecialchars($code, ENT_QUOTES, 'UTF-8');
+
+        $html = <<<HTML
+<!doctype html><html lang="es"><body style="margin:0;padding:24px;background:#FAF8F5;font-family:'Plus Jakarta Sans',Arial,sans-serif;color:#1E1E1E;">
+  <div style="max-width:560px;margin:0 auto;background:#FFFFFF;border-radius:24px;overflow:hidden;border:1px solid #E5DFD5;">
+    <div style="background:#1E1E1E;padding:28px;color:#FAF8F5;">
+      <span style="font-size:24px;font-weight:400;">Mi</span><span style="font-size:24px;font-weight:700;color:#C5A880;">Studio</span>
+      <p style="margin:6px 0 0;font-size:12px;color:#C5A880;letter-spacing:1px;text-transform:uppercase;">Verificación de seguridad</p>
+    </div>
+    <div style="padding:30px;">
+      <h1 style="margin:0 0 12px;font-size:21px;">Hola, {$safeOwner}</h1>
+      <p style="margin:0 0 16px;font-size:14px;line-height:1.65;color:#4B5563;">
+        Recibimos una solicitud para <strong>desvincular la cuenta de Mercado Pago</strong> de tu estudio <strong>{$safeBiz}</strong>. Ingresa el siguiente código en tu panel para confirmar (expira en 15 minutos):
+      </p>
+      <div style="margin:22px 0;text-align:center;">
+        <span style="display:inline-block;background:#FAF8F5;border:2px solid #C5A880;border-radius:16px;padding:14px 30px;font-family:monospace;font-size:28px;font-weight:800;letter-spacing:8px;color:#1E1E1E;">{$safeCode}</span>
+      </div>
+      <p style="margin:0;font-size:12px;color:#6B7280;">Si tú no solicitaste esta desvinculación, ignora este correo y te recomendamos cambiar tu contraseña.</p>
+      <p style="margin:22px 0 0;font-size:11px;color:#9CA3AF;">Operado tecnológicamente por Desarrollo Tecnológico de Antequera S.A.S. de C.V. (Nagual Tech Studio).</p>
+    </div>
+  </div>
+</body></html>
+HTML;
+
+        $this->deliver($toEmail, $subject, $html);
+    }
+
     private function deliver(string $to, string $subject, string $html): void
     {
         $to = $this->sanitizeHeader($to);
