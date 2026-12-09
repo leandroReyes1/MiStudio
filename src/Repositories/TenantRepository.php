@@ -386,6 +386,8 @@ final class TenantRepository extends Repository
 
     public function deleteById(int $tenantId): void
     {
+        // `appointments` tiene ON DELETE RESTRICT para proteger historial, así que se limpia explícitamente al eliminar el estudio.
+        $this->run('DELETE FROM appointments WHERE tenant_id = :tid', ['tid' => $tenantId]);
         $this->run('DELETE FROM tenants WHERE id = :tid', ['tid' => $tenantId]);
     }
 
