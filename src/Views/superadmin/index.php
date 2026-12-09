@@ -262,6 +262,10 @@ $assetVer = (string) ($appConfig['appVersion'] ?? '1');
                             </div>
 
                             <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-white/10">
+                                <button type="button" @click="openRecordPayment(sub)"
+                                        class="rounded-xl border border-emerald-500/35 bg-emerald-500/15 hover:bg-emerald-500/25 px-3 py-2 text-xs font-semibold text-emerald-300 transition">
+                                    Pagado
+                                </button>
                                 <button type="button" @click="openManage(sub)"
                                         class="flex-1 rounded-xl bg-[#C5A880] hover:bg-[#d2b894] px-3 py-2 text-xs font-semibold text-[#111113] transition">
                                     Gestionar
@@ -342,6 +346,11 @@ $assetVer = (string) ($appConfig['appVersion'] ?? '1');
                                         </td>
                                         <td class="px-5 py-4 align-top text-right">
                                             <div class="inline-flex items-center gap-1.5">
+                                                <button type="button" @click="openRecordPayment(sub)"
+                                                        class="rounded-xl border border-emerald-500/35 bg-emerald-500/15 hover:bg-emerald-500/25 px-2.5 py-1.5 text-xs font-semibold text-emerald-300 transition"
+                                                        title="Registrar pago externo (efectivo o transferencia) y extender vigencia">
+                                                    Pagado
+                                                </button>
                                                 <button type="button" @click="openManage(sub)"
                                                         class="rounded-xl bg-[#C5A880] hover:bg-[#d2b894] px-3 py-1.5 text-xs font-semibold text-[#111113] transition">
                                                     Gestionar
@@ -511,29 +520,72 @@ $assetVer = (string) ($appConfig['appVersion'] ?? '1');
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                         <label class="block text-xs font-medium text-zinc-300 mb-1">Tipo de alta</label>
-                        <select x-model="createForm.status"
+                        <select x-model="createForm.status" @change="onCreateStatusChange()"
                                 class="w-full rounded-xl border border-white/10 bg-[#0E0E12] px-3.5 py-2.5 text-sm text-white focus:border-[#C5A880] focus:ring-[#C5A880]">
                             <option value="courtesy">Cortesía / Prueba</option>
-                            <option value="active">Activo (pago externo)</option>
+                            <option value="active">Activo (pago externo / efectivo)</option>
                         </select>
                     </div>
                     <div>
                         <label class="block text-xs font-medium text-zinc-300 mb-1">Periodo / Vigencia</label>
-                        <select x-model="createForm.period"
+                        <select x-model="createForm.period" @change="onCreatePeriodChange()"
                                 class="w-full rounded-xl border border-white/10 bg-[#0E0E12] px-3.5 py-2.5 text-sm text-white focus:border-[#C5A880] focus:ring-[#C5A880]">
-                            <option value="15d">15 días (Prueba / Cortesía)</option>
+                            <option value="trial" x-show="Number(planTrialDays) > 0" x-text="'Prueba configurada (' + planTrialDays + ' días)'"></option>
+                            <option value="days">Personalizar días…</option>
                             <option value="1m">1 Mes</option>
                             <option value="3m">3 Meses</option>
                             <option value="12m">1 Año</option>
-                            <option value="custom">Fecha personalizada</option>
+                            <option value="custom">Fecha exacta</option>
                             <option value="unlimited">Sin vencimiento</option>
                         </select>
                     </div>
                 </div>
+
+                <!-- Días personalizados -->
+                <div x-show="createForm.period === 'days'" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-medium text-zinc-300 mb-1">¿Cuántos días dar? *</label>
+                        <input type="number" min="1" max="365" step="1" x-model.number="createForm.custom_days" :required="createForm.period === 'days'"
+                               class="w-full rounded-xl border border-white/10 bg-[#0E0E12] px-3.5 py-2.5 text-sm font-bold text-white focus:border-[#C5A880] focus:ring-[#C5A880]">
+                    </div>
+                </div>
+
+                <!-- Fecha exacta -->
                 <div x-show="createForm.period === 'custom'">
                     <label class="block text-xs font-medium text-zinc-300 mb-1">Fecha de vencimiento *</label>
                     <input type="date" x-model="createForm.expires_at" :required="createForm.period === 'custom'"
                            class="w-full rounded-xl border border-white/10 bg-[#0E0E12] px-3.5 py-2.5 text-sm text-white focus:border-[#C5A880] focus:ring-[#C5A880]">
+                </div>
+
+                <!-- Opciones exclusivas de Pago externo (efectivo / transferencia): días de prueba extra + monto -->
+                <div x-show="createForm.status === 'active'" class="rounded-2xl border border-emerald-500/25 bg-emerald-500/5 p-3.5 space-y-3">
+                    <div x-show="['1m', '3m', '12m'].includes(createForm.period)" class="flex flex-wrap items-center justify-between gap-2">
+                        <label class="inline-flex items-center gap-2 text-xs text-zinc-200 cursor-pointer">
+                            <input type="checkbox" x-model="createForm.include_trial_days" class="rounded border-white/20 bg-[#0E0E12] text-[#C5A880] focus:ring-[#C5A880]">
+                            <span>Sumar días de prueba gratis de regalo (mes + prueba)</span>
+                        </label>
+                        <div x-show="createForm.include_trial_days" class="flex items-center gap-1.5">
+                            <input type="number" min="0" max="90" step="1" x-model.number="createForm.bonus_trial_days"
+                                   class="w-16 rounded-lg border border-white/15 bg-[#0E0E12] px-2 py-1 text-center text-xs font-bold text-white">
+                            <span class="text-[11px] text-zinc-400">días</span>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-[11px] font-medium text-zinc-300 mb-1">Monto recibido (MXN)</label>
+                            <input type="number" min="0" max="100000" step="0.01" x-model="createForm.payment_amount" placeholder="0.00"
+                                   class="w-full rounded-xl border border-white/10 bg-[#0E0E12] px-3 py-2 text-sm font-bold text-white focus:border-[#C5A880] focus:ring-[#C5A880]">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-medium text-zinc-300 mb-1">Forma de pago</label>
+                            <select x-model="createForm.payment_method"
+                                    class="w-full rounded-xl border border-white/10 bg-[#0E0E12] px-3 py-2 text-sm text-white focus:border-[#C5A880] focus:ring-[#C5A880]">
+                                <option value="external_cash">Efectivo</option>
+                                <option value="external_transfer">Transferencia directa</option>
+                                <option value="external_other">Otro pago externo</option>
+                            </select>
+                        </div>
+                    </div>
                 </div>
 
                 <div class="pt-2 flex flex-col-reverse sm:flex-row gap-2.5 sm:justify-end">
@@ -628,6 +680,77 @@ $assetVer = (string) ($appConfig['appVersion'] ?? '1');
                     <button type="submit" :disabled="manageBusy"
                             class="rounded-xl bg-[#C5A880] hover:bg-[#d2b894] px-5 py-2.5 text-sm font-semibold text-[#111113] transition disabled:opacity-60">
                         <span x-text="manageBusy ? 'Guardando cambios…' : 'Guardar cambios'"></span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ================= MODAL: REGISTRAR PAGO EXTERNO ("PAGADO") ================= -->
+    <div x-show="payModalOpen" x-cloak class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 p-0 sm:p-4 backdrop-blur-sm"
+         @keydown.escape.window="payModalOpen = false">
+        <div class="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl border border-white/10 bg-[#15151A] p-5 sm:p-6 shadow-2xl space-y-4">
+            <div class="flex items-start justify-between gap-2">
+                <div>
+                    <h3 class="text-base font-bold text-white">Registrar pago externo</h3>
+                    <p class="text-xs text-zinc-400">
+                        <span class="text-zinc-200 font-semibold" x-text="payModalTarget?.name"></span> · Vence: <span x-text="formatDate(payModalTarget?.subscription_expires_at)"></span>
+                    </p>
+                </div>
+                <button type="button" @click="payModalOpen = false" class="rounded-xl p-2 text-zinc-400 hover:bg-white/5 hover:text-white">✕</button>
+            </div>
+
+            <form @submit.prevent="submitRecordPayment()" class="space-y-3.5">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-medium text-zinc-300 mb-1">Periodo pagado</label>
+                        <select x-model="payModalForm.period" @change="onPayModalPeriodChange()"
+                                class="w-full rounded-xl border border-white/10 bg-[#0E0E12] px-3 py-2.5 text-sm text-white focus:border-[#C5A880] focus:ring-[#C5A880]">
+                            <option value="1m">1 Mes</option>
+                            <option value="3m">3 Meses</option>
+                            <option value="12m">1 Año</option>
+                            <option value="days">Días personalizados…</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-zinc-300 mb-1">Forma de pago</label>
+                        <select x-model="payModalForm.method"
+                                class="w-full rounded-xl border border-white/10 bg-[#0E0E12] px-3 py-2.5 text-sm text-white focus:border-[#C5A880] focus:ring-[#C5A880]">
+                            <option value="external_cash">Efectivo</option>
+                            <option value="external_transfer">Transferencia directa</option>
+                            <option value="external_other">Otro</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div x-show="payModalForm.period === 'days'">
+                    <label class="block text-xs font-medium text-zinc-300 mb-1">¿Cuántos días sumar?</label>
+                    <input type="number" min="1" max="365" step="1" x-model.number="payModalForm.custom_days"
+                           class="w-full rounded-xl border border-white/10 bg-[#0E0E12] px-3.5 py-2.5 text-sm font-bold text-white focus:border-[#C5A880] focus:ring-[#C5A880]">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-medium text-zinc-300 mb-1">Monto recibido (MXN)</label>
+                    <input type="number" min="0" max="100000" step="0.01" x-model="payModalForm.amount" placeholder="0.00"
+                           class="w-full rounded-xl border border-white/10 bg-[#0E0E12] px-3.5 py-2.5 text-sm font-bold text-white focus:border-[#C5A880] focus:ring-[#C5A880]">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-medium text-zinc-300 mb-1">Nota (opcional)</label>
+                    <input type="text" x-model="payModalForm.note" placeholder="Ej. Pagó en efectivo"
+                           class="w-full rounded-xl border border-white/10 bg-[#0E0E12] px-3.5 py-2.5 text-sm text-white focus:border-[#C5A880] focus:ring-[#C5A880]">
+                </div>
+
+                <p class="text-[11px] text-zinc-400 leading-relaxed">
+                    Suma el periodo a su vigencia actual (o desde hoy si ya venció), activa su estudio en MiStudio e ID si estaba pausado, y registra el ingreso en tus totales.
+                </p>
+
+                <div class="flex flex-col-reverse sm:flex-row gap-2.5 sm:justify-end pt-1">
+                    <button type="button" @click="payModalOpen = false"
+                            class="rounded-xl border border-white/10 px-4 py-2.5 text-sm font-medium text-zinc-300 hover:bg-white/5">Cancelar</button>
+                    <button type="submit" :disabled="payModalBusy"
+                            class="rounded-xl bg-emerald-500 hover:bg-emerald-400 px-5 py-2.5 text-sm font-semibold text-[#0E0E12] transition disabled:opacity-60">
+                        <span x-text="payModalBusy ? 'Registrando…' : 'Confirmar pago'"></span>
                     </button>
                 </div>
             </form>

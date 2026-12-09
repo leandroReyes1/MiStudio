@@ -79,8 +79,25 @@ function superAdminApp() {
             recovery_email: '',
             owner_phone: '',
             status: 'courtesy',
-            period: '15d',
+            period: 'trial',
+            custom_days: 15,
+            include_trial_days: true,
+            bonus_trial_days: 15,
+            payment_amount: '',
+            payment_method: 'external_cash',
             expires_at: '',
+        },
+
+        // Modal: Registrar pago externo (acción "Pagado")
+        payModalOpen: false,
+        payModalBusy: false,
+        payModalTarget: null,
+        payModalForm: {
+            period: '1m',
+            custom_days: 30,
+            method: 'external_cash',
+            amount: '',
+            note: '',
         },
 
         // Modal: Gestionar suscripción
@@ -208,8 +225,16 @@ function superAdminApp() {
             this.loadOverview();
         },
 
+        planAmountForPeriod(period) {
+            const slugMap = { '1m': 'mistudio-plus-1m', '3m': 'mistudio-plus-3m', '12m': 'mistudio-plus-12m' };
+            const slug = slugMap[period];
+            const found = slug ? this.plans.find((p) => p.slug === slug) : null;
+            return found ? Number(found.transaction_amount).toFixed(2) : '';
+        },
+
         openCreate() {
             this.createResult = null;
+            const tDays = Math.max(0, Number(this.planTrialDays) || 15);
             this.createForm = {
                 business_name: '',
                 owner_name: '',
@@ -217,10 +242,37 @@ function superAdminApp() {
                 recovery_email: '',
                 owner_phone: '',
                 status: 'courtesy',
-                period: '15d',
+                period: tDays > 0 ? 'trial' : 'days',
+                custom_days: tDays > 0 ? tDays : 15,
+                include_trial_days: tDays > 0,
+                bonus_trial_days: tDays,
+                payment_amount: this.planAmountForPeriod('1m'),
+                payment_method: 'external_cash',
                 expires_at: '',
             };
             this.createOpen = true;
+        },
+
+        onCreateStatusChange() {
+            const tDays = Math.max(0, Number(this.planTrialDays) || 0);
+            if (this.createForm.status === 'active') {
+                if (this.createForm.period === 'trial' || this.createForm.period === '15d') {
+                    this.createForm.period = '1m';
+                }
+                this.createForm.include_trial_days = tDays > 0;
+                this.createForm.bonus_trial_days = tDays;
+                this.createForm.payment_amount = this.planAmountForPeriod(this.createForm.period) || this.createForm.payment_amount;
+            } else {
+                this.createForm.period = tDays > 0 ? 'trial' : 'days';
+                this.createForm.custom_days = tDays > 0 ? tDays : 15;
+            }
+        },
+
+        onCreatePeriodChange() {
+            if (this.createForm.status === 'active') {
+                const suggested = this.planAmountForPeriod(this.createForm.period);
+                if (suggested) this.createForm.payment_amount = suggested;
+            }
         },
 
         async submitCreate() {
@@ -231,6 +283,13 @@ function superAdminApp() {
                 if (!payload.recovery_email.trim()) delete payload.recovery_email;
                 if (!payload.owner_phone.trim()) delete payload.owner_phone;
                 if (payload.period !== 'custom') delete payload.expires_at;
+                if (payload.period !== 'days') delete payload.custom_days;
+                if (payload.status !== 'active') {
+                    delete payload.include_trial_days;
+                    delete payload.bonus_trial_days;
+                    delete payload.payment_amount;
+                    delete payload.payment_method;
+                }
                 const res = await api('POST', '/api/superadmin/subscribers', payload);
                 this.createResult = res;
                 this.notify('Suscriptor creado y correo de acceso enviado.');
@@ -239,6 +298,50 @@ function superAdminApp() {
                 this.notify(e.message || 'No se pudo crear el suscriptor.', 'error');
             } finally {
                 this.createBusy = false;
+            }
+        },
+
+        openRecordPayment(sub) {
+            this.payModalTarget = sub;
+            const defaultPeriod = sub.subscription_plan === 'mistudio-plus-3m'
+                ? '3m'
+                : (sub.subscription_plan === 'mistudio-plus-12m' ? '12m' : '1m');
+            this.payModalForm = {
+                period: defaultPeriod,
+                custom_days: 30,
+                method: 'external_cash',
+                amount: this.planAmountForPeriod(defaultPeriod),
+                note: '',
+            };
+            this.payModalOpen = true;
+        },
+
+        onPayModalPeriodChange() {
+            const suggested = this.planAmountForPeriod(this.payModalForm.period);
+            if (suggested) this.payModalForm.amount = suggested;
+        },
+
+        async submitRecordPayment() {
+            if (!this.payModalTarget || this.payModalBusy) return;
+            this.payModalBusy = true;
+            try {
+                const payload = {
+                    period: this.payModalForm.period,
+                    method: this.payModalForm.method,
+                    amount: this.payModalForm.amount === '' ? 0 : Number(this.payModalForm.amount),
+                    note: (this.payModalForm.note || '').trim() || undefined,
+                };
+                if (this.payModalForm.period === 'days') {
+                    payload.custom_days = Number(this.payModalForm.custom_days) || 30;
+                }
+                const res = await api('POST', `/api/superadmin/subscribers/${this.payModalTarget.id}/record-payment`, payload);
+                this.notify(`Pago registrado para "${this.payModalTarget.name}". Vigente hasta ${this.formatDate(res.expires_at)}.`);
+                this.payModalOpen = false;
+                await this.loadOverview();
+            } catch (e) {
+                this.notify(e.message || 'No se pudo registrar el pago.', 'error');
+            } finally {
+                this.payModalBusy = false;
             }
         },
 

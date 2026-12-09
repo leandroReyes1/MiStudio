@@ -181,13 +181,28 @@ final class SuperAdminService
         $ownerPhone = $v->string('owner_phone', max: 30);
         $recoveryEmail = $v->email('recovery_email');
         $status = $v->in('status', ['courtesy', 'active']) ?? 'courtesy';
-        $period = $v->in('period', ['15d', '1m', '3m', '12m', 'custom', 'unlimited']) ?? '15d';
+        $period = $v->in('period', ['trial', 'days', '15d', '1m', '3m', '12m', 'custom', 'unlimited']) ?? 'trial';
         $customExpires = $v->string('expires_at', max: 30);
+        $paymentMethod = $v->in('payment_method', ['external_cash', 'external_transfer', 'external_other']) ?? 'external_cash';
         $v->validate();
 
-        $expiresAt = $this->resolveExpirationInput($period, $customExpires, null);
+        $configuredTrial = $this->plans->getTrialDays();
+        $customDays = isset($input['custom_days']) && $input['custom_days'] !== '' ? (int) $input['custom_days'] : $configuredTrial;
+        if ($period === 'days' && ($customDays < 1 || $customDays > 365)) {
+            throw new ValidationException(['custom_days' => 'Ingresa entre 1 y 365 días.']);
+        }
+
+        $includeTrial = !empty($input['include_trial_days']);
+        $bonusTrialDays = 0;
+        if ($status === 'active' && $includeTrial && in_array($period, ['1m', '3m', '12m'], true)) {
+            $rawBonus = array_key_exists('bonus_trial_days', $input) && $input['bonus_trial_days'] !== ''
+                ? (int) $input['bonus_trial_days']
+                : $configuredTrial;
+            $bonusTrialDays = max(0, min(90, $rawBonus));
+        }
+
+        $expiresAt = $this->resolveExpirationInput($period, $customExpires, null, $period === 'trial' ? max(1, $configuredTrial ?: 15) : $customDays, $bonusTrialDays);
         $planSlug = match ($period) {
-            '15d'   => $status === 'courtesy' ? 'courtesy' : 'mistudio-plus-1m',
             '1m'    => $status === 'courtesy' ? 'courtesy' : 'mistudio-plus-1m',
             '3m'    => $status === 'courtesy' ? 'courtesy' : 'mistudio-plus-3m',
             '12m'   => $status === 'courtesy' ? 'courtesy' : 'mistudio-plus-12m',
@@ -210,8 +225,29 @@ final class SuperAdminService
             if ($status === 'active') {
                 $this->tenants->updateSubscriptionStatus($tenantId, 'active', $expiresAt, $expiresAt, $planSlug);
                 $this->tenants->updateIsCourtesy($tenantId, false);
+                $this->tenants->clearTrialReminder($tenantId);
+                $this->tenants->clearRenewalReminders($tenantId);
+
+                $amount = isset($input['payment_amount']) && $input['payment_amount'] !== '' ? round((float) $input['payment_amount'], 2) : 0.0;
+                if ($amount > 0) {
+                    $this->payments->record([
+                        'tenant_id'      => $tenantId,
+                        'kind'           => 'subscription',
+                        'reference_id'   => $tenantId,
+                        'payment_method' => $paymentMethod,
+                        'amount'         => $amount,
+                        'currency'       => 'MXN',
+                        'status'         => 'approved',
+                        'raw_payload'    => (string) json_encode([
+                            'source'           => 'superadmin_create',
+                            'period'           => $period,
+                            'bonus_trial_days' => $bonusTrialDays,
+                        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                    ]);
+                }
             } elseif ($expiresAt !== null) {
                 $this->tenants->updateSubscriptionStatus($tenantId, 'courtesy', $expiresAt, $expiresAt, 'courtesy');
+                $this->tenants->updateIsCourtesy($tenantId, true);
             }
         }
 
@@ -219,6 +255,89 @@ final class SuperAdminService
             'subscription_status' => $status,
             'subscription_plan'   => $planSlug,
             'expires_at'          => $expiresAt,
+            'bonus_trial_days'    => $bonusTrialDays,
+        ];
+    }
+
+    /**
+     * Registra un pago externo (efectivo, transferencia directa, etc.) para un suscriptor existente:
+     * suma el periodo a su vigencia, lo activa en MiStudio y en ID, y registra el ingreso en historial.
+     *
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     */
+    public function recordExternalPayment(int $tenantId, array $input): array
+    {
+        $tenant = $this->tenants->findById($tenantId) ?? throw new NotFoundException('Suscriptor no encontrado.');
+
+        $v = new Validator($input);
+        $period = $v->in('period', ['1m', '3m', '12m', 'days']) ?? '1m';
+        $method = $v->in('method', ['external_cash', 'external_transfer', 'external_other']) ?? 'external_cash';
+        $note = $v->string('note', max: 200);
+        $v->validate();
+
+        $customDays = isset($input['custom_days']) && $input['custom_days'] !== '' ? (int) $input['custom_days'] : 30;
+        if ($period === 'days' && ($customDays < 1 || $customDays > 365)) {
+            throw new ValidationException(['custom_days' => 'Ingresa entre 1 y 365 días.']);
+        }
+
+        $amount = isset($input['amount']) && $input['amount'] !== '' ? round((float) $input['amount'], 2) : 0.0;
+        if ($amount < 0 || $amount > 100000) {
+            throw new ValidationException(['amount' => 'El monto debe estar entre $0 y $100,000 MXN.']);
+        }
+
+        $base = new DateTimeImmutable('now');
+        $currentExpiry = $tenant['subscription_expires_at'] ?: ($tenant['subscription_renews_at'] ?: null);
+        if (is_string($currentExpiry) && trim($currentExpiry) !== '') {
+            try {
+                $parsed = new DateTimeImmutable($currentExpiry);
+                if ($parsed > $base) {
+                    $base = $parsed;
+                }
+            } catch (\Throwable) {
+            }
+        }
+
+        $nextExpiry = match ($period) {
+            '1m'   => $base->modify('+1 month')->format('Y-m-d H:i:s'),
+            '3m'   => $base->modify('+3 months')->format('Y-m-d H:i:s'),
+            '12m'  => $base->modify('+12 months')->format('Y-m-d H:i:s'),
+            'days' => $base->modify("+{$customDays} days")->format('Y-m-d H:i:s'),
+        };
+
+        $planSlug = match ($period) {
+            '1m'   => 'mistudio-plus-1m',
+            '3m'   => 'mistudio-plus-3m',
+            '12m'  => 'mistudio-plus-12m',
+            default => (string) ($tenant['subscription_plan'] ?: 'mistudio-plus-1m'),
+        };
+
+        $syncRes = $this->onboarding->setTenantSubscriptionStatus($tenantId, 'active', $nextExpiry, $planSlug);
+        $this->tenants->updateIsCourtesy($tenantId, false);
+        $this->tenants->clearTrialReminder($tenantId);
+        $this->tenants->clearRenewalReminders($tenantId);
+
+        $this->payments->record([
+            'tenant_id'      => $tenantId,
+            'kind'           => 'subscription',
+            'reference_id'   => $tenantId,
+            'payment_method' => $method,
+            'amount'         => $amount,
+            'currency'       => 'MXN',
+            'status'         => 'approved',
+            'raw_payload'    => (string) json_encode([
+                'source'      => 'superadmin_record_payment',
+                'period'      => $period,
+                'custom_days' => $period === 'days' ? $customDays : null,
+                'note'        => $note,
+            ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+        ]);
+
+        return $syncRes + [
+            'expires_at'     => $nextExpiry,
+            'plan_slug'      => $planSlug,
+            'amount'         => $amount,
+            'payment_method' => $method,
         ];
     }
 
@@ -491,13 +610,23 @@ final class SuperAdminService
         ];
     }
 
-    private function resolveExpirationInput(string $period, ?string $customExpires, ?string $fallback): ?string
-    {
+    private function resolveExpirationInput(
+        string $period,
+        ?string $customExpires,
+        ?string $fallback,
+        int $daysCount = 15,
+        int $bonusTrialDays = 0,
+    ): ?string {
         if ($period === 'unlimited') {
             return null;
         }
         if ($period === '15d') {
             return (new DateTimeImmutable('+15 days'))->format('Y-m-d H:i:s');
+        }
+        if ($period === 'trial' || $period === 'days') {
+            $days = max(1, min(365, $daysCount));
+
+            return (new DateTimeImmutable("+{$days} days"))->format('Y-m-d H:i:s');
         }
         if ($period === 'custom') {
             if ($customExpires === null || trim($customExpires) === '') {
@@ -513,7 +642,12 @@ final class SuperAdminService
             default => 1,
         };
 
-        return (new DateTimeImmutable("+{$months} months"))->format('Y-m-d H:i:s');
+        $dt = new DateTimeImmutable("+{$months} months");
+        if ($bonusTrialDays > 0) {
+            $dt = $dt->modify("+{$bonusTrialDays} days");
+        }
+
+        return $dt->format('Y-m-d H:i:s');
     }
 
     private function normalizeDateInput(string $raw): string

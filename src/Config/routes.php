@@ -116,6 +116,7 @@ return static function (App $app): void {
         $group->get('/subscribers/{id:[0-9]+}', [SuperAdminController::class, 'subscriberDetail']);
         $group->post('/subscribers', [SuperAdminController::class, 'createSubscriber']);
         $group->patch('/subscribers/{id:[0-9]+}', [SuperAdminController::class, 'updateSubscription']);
+        $group->post('/subscribers/{id:[0-9]+}/record-payment', [SuperAdminController::class, 'recordExternalPayment']);
         $group->post('/plans/sync', [SuperAdminController::class, 'syncPlans']);
     })->add(SuperAdminAuthMiddleware::class);
 
