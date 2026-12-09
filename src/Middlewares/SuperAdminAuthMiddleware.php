@@ -146,18 +146,18 @@ final class SuperAdminAuthMiddleware implements MiddlewareInterface
      */
     private function buildSessionCookies(ServerRequestInterface $request, array $data): array
     {
-        $maxAge = 24 * 3600;
+        $maxAge = 12 * 3600;
         if (!empty($data['sessionExpiresAt'])) {
             try {
                 $diff = (new DateTimeImmutable((string) $data['sessionExpiresAt']))->getTimestamp() - time();
                 if ($diff > 60) {
-                    $maxAge = $diff;
+                    $maxAge = min(12 * 3600, $diff);
                 }
             } catch (\Throwable) {
-                // fallback a 24h
+                // fallback a 12h
             }
         } elseif (!empty($data['sessionHours'])) {
-            $maxAge = (int) floor(max(1, (float) $data['sessionHours']) * 3600);
+            $maxAge = min(12 * 3600, (int) floor(max(1, (float) $data['sessionHours']) * 3600));
         }
 
         $attrs = $this->cookieAttrs($request, $maxAge);

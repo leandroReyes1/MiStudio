@@ -58,6 +58,23 @@
             }
 
             if (response.status === 401 && APP.scope === 'admin' && APP.authSource === 'id') {
+                if (!options._retriedAfterRefresh && !String(path).includes('/auth/refresh')) {
+                    try {
+                        if (!window.__msRefreshPromise) {
+                            window.__msRefreshPromise = fetch(`${APP.basePath || ''}/api/auth/refresh`, {
+                                method: 'POST',
+                                credentials: 'same-origin',
+                                headers: { 'Accept': 'application/json' },
+                            }).then((r) => r.ok).catch(() => false).finally(() => {
+                                setTimeout(() => { window.__msRefreshPromise = null; }, 2000);
+                            });
+                        }
+                        const refreshed = await window.__msRefreshPromise;
+                        if (refreshed) {
+                            return this.request(method, path, { ...options, _retriedAfterRefresh: true });
+                        }
+                    } catch (_) {}
+                }
                 const base = APP.basePath || '';
                 const slug = APP.tenantSlug || '';
                 const onSub = Boolean(APP.useSubdomains && APP.baseDomain && window.location.hostname.toLowerCase().endsWith('.' + APP.baseDomain.toLowerCase()));

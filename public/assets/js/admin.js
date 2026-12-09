@@ -264,6 +264,21 @@ function admin() {
                 document.addEventListener('visibilitychange', () => {
                     if (!document.hidden) this.pollAdminAlerts({ silentInitial: false });
                 });
+
+                // Renovación proactiva de sesión cada 10 min (antes de que caduque el access token de 15 min de ID)
+                if (window.APP?.authSource === 'id') {
+                    const keepAlive = () => {
+                        if (window.__msRefreshPromise) return;
+                        window.__msRefreshPromise = fetch(`${window.APP?.basePath || ''}/api/auth/refresh`, {
+                            method: 'POST',
+                            credentials: 'same-origin',
+                            headers: { 'Accept': 'application/json' },
+                        }).catch(() => {}).finally(() => {
+                            setTimeout(() => { window.__msRefreshPromise = null; }, 2000);
+                        });
+                    };
+                    setInterval(keepAlive, 10 * 60 * 1000);
+                }
             } catch (error) {
                 this.notify(error.message, 'error');
             } finally {

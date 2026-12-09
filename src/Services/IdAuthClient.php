@@ -175,10 +175,52 @@ final class IdAuthClient
         return $this->call('/me', 'GET', null, $token);
     }
 
-    /** @return array{ok: bool, status: int, data: array<string, mixed>} */
+    /**
+     * Renueva sesión en ID con bloqueo single-flight + caché breve (30s) por refreshToken.
+     * Evita que peticiones paralelas del panel (agenda/chat/alertas) colisionen al rotar el
+     * refresh token cuando caduca el access token de 15 min y cierren la sesión por error.
+     *
+     * @return array{ok: bool, status: int, data: array<string, mixed>}
+     */
     public function refresh(string $refreshToken): array
     {
-        return $this->call('/refresh', 'POST', ['refreshToken' => $refreshToken]);
+        $key = hash('sha256', $refreshToken);
+        $lockDir = rtrim(sys_get_temp_dir(), '/\\') . DIRECTORY_SEPARATOR . 'mistudio_id_refresh';
+        if (!is_dir($lockDir)) {
+            @mkdir($lockDir, 0775, true);
+        }
+        $lockPath = $lockDir . DIRECTORY_SEPARATOR . $key . '.lock';
+        $cachePath = $lockDir . DIRECTORY_SEPARATOR . $key . '.json';
+
+        $fp = @fopen($lockPath, 'c+');
+        if ($fp !== false) {
+            @flock($fp, LOCK_EX);
+        }
+
+        try {
+            if (is_file($cachePath)) {
+                $age = time() - (int) @filemtime($cachePath);
+                if ($age >= 0 && $age <= 30) {
+                    $cached = json_decode((string) @file_get_contents($cachePath), true);
+                    if (is_array($cached) && !empty($cached['ok']) && !empty($cached['data']['token'])) {
+                        return $cached;
+                    }
+                }
+            }
+
+            $res = $this->call('/refresh', 'POST', ['refreshToken' => $refreshToken]);
+
+            if (!empty($res['ok']) && !empty($res['data']['token'])) {
+                @file_put_contents($cachePath, (string) json_encode($res, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), LOCK_EX);
+            }
+
+            return $res;
+        } finally {
+            if ($fp !== false) {
+                @flock($fp, LOCK_UN);
+                @fclose($fp);
+            }
+        }
     }
 
     /** @return array{ok: bool, status: int, data: array<string, mixed>} */

@@ -147,18 +147,18 @@ final class SuperAdminController extends Controller
     /** @param array<string, mixed> $data */
     private function attachControlCookies(Request $request, Response $response, array $data): Response
     {
-        $maxAge = 24 * 3600;
+        $maxAge = 12 * 3600;
         if (!empty($data['sessionExpiresAt'])) {
             try {
                 $diff = (new DateTimeImmutable((string) $data['sessionExpiresAt']))->getTimestamp() - time();
                 if ($diff > 60) {
-                    $maxAge = $diff;
+                    $maxAge = min(12 * 3600, $diff);
                 }
             } catch (\Throwable) {
-                // fallback 24h
+                // fallback 12h
             }
         } elseif (!empty($data['sessionHours'])) {
-            $maxAge = (int) floor(max(1, (float) $data['sessionHours']) * 3600);
+            $maxAge = min(12 * 3600, (int) floor(max(1, (float) $data['sessionHours']) * 3600));
         }
 
         $secure = ($this->isProd || $request->getUri()->getScheme() === 'https') ? '; Secure' : '';
