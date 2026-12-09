@@ -1263,7 +1263,12 @@ final class OnboardingService
         $isActive = in_array($status, ['active', 'courtesy'], true);
         $idSynced = false;
 
-        if ($this->idAuth->isConfigured() && !empty($tenant['external_owner_id'])) {
+        $ownerEmailLower = strtolower(trim((string) ($tenant['owner_email'] ?? '')));
+        $rawAdmins = (string) ($_ENV['SUPERADMIN_EMAILS'] ?? getenv('SUPERADMIN_EMAILS') ?: '');
+        $superAdminEmails = array_filter(array_map(static fn (string $e): string => strtolower(trim($e)), explode(',', $rawAdmins)));
+        $isProtectedSuperAdmin = $ownerEmailLower !== '' && in_array($ownerEmailLower, $superAdminEmails, true);
+
+        if ($this->idAuth->isConfigured() && !empty($tenant['external_owner_id']) && ($isActive || !$isProtectedSuperAdmin)) {
             $res = $this->idAuth->setUserStatus((string) $tenant['external_owner_id'], $isActive);
             if (!$res['ok']) {
                 throw new AppException(
