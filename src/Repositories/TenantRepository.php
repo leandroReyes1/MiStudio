@@ -292,6 +292,28 @@ final class TenantRepository extends Repository
         );
     }
 
+    /**
+     * Actualiza datos básicos del estudio/dueño desde MiStudio Control (acción Editar).
+     *
+     * @param array<string, mixed> $data
+     */
+    public function updateSuperAdminProfile(int $tenantId, array $data): void
+    {
+        $sets = [];
+        $params = ['tenant_id' => $tenantId];
+        $allowed = ['name', 'owner_name', 'owner_email', 'owner_phone', 'whatsapp_number'];
+        foreach ($allowed as $col) {
+            if (array_key_exists($col, $data)) {
+                $sets[] = "{$col} = :{$col}";
+                $params[$col] = $data[$col];
+            }
+        }
+        if ($sets === []) {
+            return;
+        }
+        $this->run('UPDATE tenants SET ' . implode(', ', $sets) . ' WHERE id = :tenant_id', $params);
+    }
+
     public function markTrialReminderSent(int $tenantId): void
     {
         $this->run(

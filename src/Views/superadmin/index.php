@@ -268,7 +268,7 @@ $assetVer = (string) ($appConfig['appVersion'] ?? '1');
                                 </button>
                                 <button type="button" @click="openManage(sub)"
                                         class="flex-1 rounded-xl bg-[#C5A880] hover:bg-[#d2b894] px-3 py-2 text-xs font-semibold text-[#111113] transition">
-                                    Gestionar
+                                    Editar
                                 </button>
                                 <button type="button" @click="openPayments(sub)"
                                         class="rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 px-3 py-2 text-xs font-medium text-zinc-200 transition">
@@ -353,7 +353,7 @@ $assetVer = (string) ($appConfig['appVersion'] ?? '1');
                                                 </button>
                                                 <button type="button" @click="openManage(sub)"
                                                         class="rounded-xl bg-[#C5A880] hover:bg-[#d2b894] px-3 py-1.5 text-xs font-semibold text-[#111113] transition">
-                                                    Gestionar
+                                                    Editar
                                                 </button>
                                                 <button type="button"
                                                         x-show="['active', 'courtesy'].includes(sub.subscription_status)"
@@ -600,61 +600,145 @@ $assetVer = (string) ($appConfig['appVersion'] ?? '1');
         </div>
     </div>
 
-    <!-- ================= MODAL: GESTIONAR SUSCRIPCIÓN ================= -->
+    <!-- ================= MODAL: EDITAR SUSCRIPTOR ================= -->
     <div x-show="manageOpen" x-cloak class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 p-0 sm:p-4 backdrop-blur-sm"
          @keydown.escape.window="manageOpen = false">
         <div class="w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl border border-white/10 bg-[#15151A] p-5 sm:p-6 shadow-2xl space-y-4">
             <div class="flex items-start justify-between gap-2">
                 <div class="min-w-0">
-                    <h3 class="text-base sm:text-lg font-bold text-white truncate" x-text="manageTarget?.name"></h3>
-                    <p class="text-xs text-zinc-400 truncate" x-text="(manageTarget?.owner_email || '') + ' · Vence: ' + formatDate(manageTarget?.subscription_expires_at)"></p>
+                    <h3 class="text-base sm:text-lg font-bold text-white truncate">Editar suscriptor</h3>
+                    <p class="text-xs text-zinc-400 truncate" x-text="(manageTarget?.slug || '') + '.mistudio.style · Vence: ' + formatDate(manageTarget?.subscription_expires_at)"></p>
                 </div>
                 <button type="button" @click="manageOpen = false" class="rounded-xl p-2 text-zinc-400 hover:bg-white/5 hover:text-white">✕</button>
             </div>
 
             <form @submit.prevent="submitManage()" class="space-y-4">
+                <!-- Datos del estudio y dueño -->
+                <div class="rounded-2xl border border-white/10 bg-[#0E0E12] p-3.5 space-y-3">
+                    <p class="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Datos del estudio y contacto</p>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-[11px] font-medium text-zinc-300 mb-1">Nombre del negocio</label>
+                            <input type="text" x-model="manageForm.name" required
+                                   class="w-full rounded-xl border border-white/10 bg-[#15151A] px-3 py-2 text-sm text-white focus:border-[#C5A880] focus:ring-[#C5A880]">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-medium text-zinc-300 mb-1">Nombre del dueño</label>
+                            <input type="text" x-model="manageForm.owner_name" required
+                                   class="w-full rounded-xl border border-white/10 bg-[#15151A] px-3 py-2 text-sm text-white focus:border-[#C5A880] focus:ring-[#C5A880]">
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-[11px] font-medium text-zinc-300 mb-1">Correo electrónico</label>
+                            <input type="email" x-model="manageForm.owner_email" required
+                                   class="w-full rounded-xl border border-white/10 bg-[#15151A] px-3 py-2 text-sm text-white focus:border-[#C5A880] focus:ring-[#C5A880]">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-medium text-zinc-300 mb-1">WhatsApp / Teléfono</label>
+                            <input type="tel" x-model="manageForm.owner_phone"
+                                   class="w-full rounded-xl border border-white/10 bg-[#15151A] px-3 py-2 text-sm text-white focus:border-[#C5A880] focus:ring-[#C5A880]">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Estado y membresía -->
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                         <label class="block text-xs font-medium text-zinc-300 mb-1">Estado de suscripción</label>
                         <select x-model="manageForm.status"
                                 class="w-full rounded-xl border border-white/10 bg-[#0E0E12] px-3.5 py-2.5 text-sm text-white focus:border-[#C5A880] focus:ring-[#C5A880]">
                             <option value="active">Activo (con acceso)</option>
-                            <option value="courtesy">Cortesía (con acceso)</option>
+                            <option value="courtesy">Cortesía / Prueba (con acceso)</option>
                             <option value="past_due">Pago vencido (bloqueado)</option>
                             <option value="suspended">Suspendido (bloqueado)</option>
                             <option value="cancelled">Cancelado (bloqueado)</option>
                         </select>
                     </div>
                     <div>
-                        <label class="block text-xs font-medium text-zinc-300 mb-1">Plan asignado</label>
+                        <label class="block text-xs font-medium text-zinc-300 mb-1">Membresía / Plan</label>
                         <select x-model="manageForm.plan_slug"
                                 class="w-full rounded-xl border border-white/10 bg-[#0E0E12] px-3.5 py-2.5 text-sm text-white focus:border-[#C5A880] focus:ring-[#C5A880]">
                             <option value="mistudio-plus-1m">MiStudio Plus · 1 Mes</option>
                             <option value="mistudio-plus-3m">MiStudio Plus · 3 Meses</option>
                             <option value="mistudio-plus-12m">MiStudio Plus · 1 Año</option>
-                            <option value="courtesy">Cortesía</option>
+                            <option value="courtesy">Cortesía / Prueba</option>
                         </select>
                     </div>
                 </div>
 
-                <!-- Extensión rápida de periodo -->
-                <div class="rounded-2xl border border-white/10 bg-[#0E0E12] p-3.5 space-y-2.5">
-                    <p class="text-xs font-medium text-zinc-300">Extender periodo automáticamente</p>
-                    <div class="grid grid-cols-3 gap-2">
-                        <template x-for="m in [1, 3, 12]" :key="m">
-                            <button type="button" @click="applyQuickExtend(m)"
-                                    class="rounded-xl border px-2.5 py-2 text-xs font-semibold transition"
-                                    :class="manageForm.extend_months === String(m)
-                                        ? 'bg-[#C5A880]/20 border-[#C5A880] text-[#E8D5B7]'
-                                        : 'border-white/10 bg-[#15151A] text-zinc-300 hover:border-white/25'">
-                                <span x-text="'+' + (m === 12 ? '1 Año' : (m === 1 ? '1 Mes' : m + ' Meses'))"></span>
-                            </button>
-                        </template>
+                <!-- Extender días de prueba/cortesía o meses de corte -->
+                <div class="rounded-2xl border border-white/10 bg-[#0E0E12] p-3.5 space-y-3">
+                    <div class="space-y-1.5">
+                        <p class="text-xs font-medium text-zinc-300">Sumar meses al periodo (extiende la fecha de corte)</p>
+                        <div class="grid grid-cols-4 gap-1.5">
+                            <template x-for="m in [1, 3, 6, 12]" :key="'em-' + m">
+                                <button type="button" @click="applyQuickExtend(m)"
+                                        class="rounded-xl border px-2 py-1.5 text-xs font-semibold transition"
+                                        :class="manageForm.extend_months === String(m)
+                                            ? 'bg-[#C5A880]/20 border-[#C5A880] text-[#E8D5B7]'
+                                            : 'border-white/10 bg-[#15151A] text-zinc-300 hover:border-white/25'">
+                                    <span x-text="'+' + (m === 12 ? '1 Año' : (m === 1 ? '1 Mes' : m + 'm'))"></span>
+                                </button>
+                            </template>
+                        </div>
+                        <div class="flex items-center gap-2 pt-1">
+                            <input type="number" min="1" max="36" step="1" x-model="manageForm.extend_months" @input="manageForm.extend_days = ''"
+                                   placeholder="Otros meses…"
+                                   class="w-32 rounded-xl border border-white/10 bg-[#15151A] px-3 py-1.5 text-xs text-white focus:border-[#C5A880] focus:ring-[#C5A880]">
+                            <span class="text-[11px] text-zinc-500">Se suma a su vencimiento actual.</span>
+                        </div>
                     </div>
-                    <div class="pt-1">
-                        <label class="block text-[11px] text-zinc-400 mb-1">O define fecha exacta de vencimiento</label>
-                        <input type="date" x-model="manageForm.expires_at" @input="manageForm.extend_months = ''"
+
+                    <div class="border-t border-white/10 pt-2.5 space-y-1.5">
+                        <p class="text-xs font-medium text-zinc-300">O sumar días extra (expande prueba / cortesía)</p>
+                        <div class="grid grid-cols-4 gap-1.5">
+                            <template x-for="d in [5, 10, 15, 30]" :key="'ed-' + d">
+                                <button type="button" @click="applyQuickDays(d)"
+                                        class="rounded-xl border px-2 py-1.5 text-xs font-semibold transition"
+                                        :class="manageForm.extend_days === String(d)
+                                            ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
+                                            : 'border-white/10 bg-[#15151A] text-zinc-300 hover:border-white/25'">
+                                    <span x-text="'+' + d + 'd'"></span>
+                                </button>
+                            </template>
+                        </div>
+                        <div class="flex items-center gap-2 pt-1">
+                            <input type="number" min="1" max="365" step="1" x-model="manageForm.extend_days" @input="manageForm.extend_months = ''"
+                                   placeholder="Otros días…"
+                                   class="w-32 rounded-xl border border-white/10 bg-[#15151A] px-3 py-1.5 text-xs text-white focus:border-[#C5A880] focus:ring-[#C5A880]">
+                            <span class="text-[11px] text-zinc-500">Si es cortesía, se cobra al vencer los nuevos días.</span>
+                        </div>
+                    </div>
+
+                    <div class="border-t border-white/10 pt-2.5">
+                        <label class="block text-[11px] text-zinc-400 mb-1">O define una fecha exacta de vencimiento</label>
+                        <input type="date" x-model="manageForm.expires_at" @input="manageForm.extend_months = ''; manageForm.extend_days = ''"
                                class="w-full rounded-xl border border-white/10 bg-[#15151A] px-3 py-2 text-sm text-white focus:border-[#C5A880] focus:ring-[#C5A880]">
+                    </div>
+
+                    <!-- Opcional: registrar pago en efectivo/transferencia al extender -->
+                    <div x-show="manageForm.extend_months || manageForm.extend_days" class="border-t border-white/10 pt-2.5 space-y-2.5">
+                        <label class="inline-flex items-center gap-2 text-xs text-emerald-300 cursor-pointer">
+                            <input type="checkbox" x-model="manageForm.record_payment" class="rounded border-white/20 bg-[#15151A] text-emerald-500 focus:ring-emerald-500">
+                            <span>Registrar también este pago externo en mis ingresos</span>
+                        </label>
+                        <div x-show="manageForm.record_payment" class="grid grid-cols-2 gap-2.5">
+                            <div>
+                                <label class="block text-[11px] text-zinc-400 mb-1">Monto (MXN)</label>
+                                <input type="number" min="0" max="100000" step="0.01" x-model="manageForm.payment_amount" placeholder="0.00"
+                                       class="w-full rounded-xl border border-white/10 bg-[#15151A] px-3 py-1.5 text-sm font-bold text-white">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] text-zinc-400 mb-1">Método</label>
+                                <select x-model="manageForm.payment_method"
+                                        class="w-full rounded-xl border border-white/10 bg-[#15151A] px-2.5 py-1.5 text-xs text-white">
+                                    <option value="external_cash">Efectivo</option>
+                                    <option value="external_transfer">Transferencia</option>
+                                    <option value="external_other">Otro</option>
+                                </select>
+                            </div>
+                        </div>
                     </div>
                 </div>
 

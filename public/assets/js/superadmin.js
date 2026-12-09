@@ -105,10 +105,18 @@ function superAdminApp() {
         manageBusy: false,
         manageTarget: null,
         manageForm: {
+            name: '',
+            owner_name: '',
+            owner_email: '',
+            owner_phone: '',
             status: 'active',
             plan_slug: 'mistudio-plus-1m',
             extend_months: '',
+            extend_days: '',
             expires_at: '',
+            record_payment: false,
+            payment_amount: '',
+            payment_method: 'external_cash',
             cancel_mp: false,
         },
 
@@ -349,10 +357,18 @@ function superAdminApp() {
             this.manageTarget = sub;
             const rawDate = (sub.subscription_expires_at || '').slice(0, 10);
             this.manageForm = {
+                name: sub.name || '',
+                owner_name: sub.owner_name || '',
+                owner_email: sub.owner_email || '',
+                owner_phone: sub.owner_phone || '',
                 status: sub.subscription_status || 'active',
                 plan_slug: sub.subscription_plan || 'mistudio-plus-1m',
                 extend_months: '',
+                extend_days: '',
                 expires_at: rawDate,
+                record_payment: false,
+                payment_amount: '',
+                payment_method: 'external_cash',
                 cancel_mp: false,
             };
             this.manageOpen = true;
@@ -360,12 +376,25 @@ function superAdminApp() {
 
         applyQuickExtend(months) {
             this.manageForm.extend_months = String(months);
+            this.manageForm.extend_days = '';
             if (['suspended', 'cancelled', 'past_due', 'pending_payment'].includes(this.manageForm.status)) {
                 this.manageForm.status = 'active';
             }
-            if (months === 1) this.manageForm.plan_slug = 'mistudio-plus-1m';
-            if (months === 3) this.manageForm.plan_slug = 'mistudio-plus-3m';
-            if (months === 12) this.manageForm.plan_slug = 'mistudio-plus-12m';
+            if (months === 1) {
+                this.manageForm.plan_slug = 'mistudio-plus-1m';
+                this.manageForm.payment_amount = this.planAmountForPeriod('1m');
+            } else if (months === 3) {
+                this.manageForm.plan_slug = 'mistudio-plus-3m';
+                this.manageForm.payment_amount = this.planAmountForPeriod('3m');
+            } else if (months === 12) {
+                this.manageForm.plan_slug = 'mistudio-plus-12m';
+                this.manageForm.payment_amount = this.planAmountForPeriod('12m');
+            }
+        },
+
+        applyQuickDays(days) {
+            this.manageForm.extend_days = String(days);
+            this.manageForm.extend_months = '';
         },
 
         async submitManage() {
@@ -373,14 +402,25 @@ function superAdminApp() {
             this.manageBusy = true;
             try {
                 const payload = {
+                    name: (this.manageForm.name || '').trim(),
+                    owner_name: (this.manageForm.owner_name || '').trim(),
+                    owner_email: (this.manageForm.owner_email || '').trim(),
+                    owner_phone: (this.manageForm.owner_phone || '').trim(),
                     status: this.manageForm.status,
                     plan_slug: this.manageForm.plan_slug,
                     cancel_mp: Boolean(this.manageForm.cancel_mp),
                 };
                 if (this.manageForm.extend_months) {
                     payload.extend_months = Number(this.manageForm.extend_months);
+                } else if (this.manageForm.extend_days) {
+                    payload.extend_days = Number(this.manageForm.extend_days);
                 } else if (this.manageForm.expires_at) {
                     payload.expires_at = this.manageForm.expires_at;
+                }
+                if (this.manageForm.record_payment && (this.manageForm.extend_months || this.manageForm.extend_days)) {
+                    payload.record_payment = true;
+                    payload.payment_amount = this.manageForm.payment_amount === '' ? 0 : Number(this.manageForm.payment_amount);
+                    payload.payment_method = this.manageForm.payment_method || 'external_cash';
                 }
                 const res = await api('PATCH', `/api/superadmin/subscribers/${this.manageTarget.id}`, payload);
                 let msg = 'Suscripción actualizada correctamente.';

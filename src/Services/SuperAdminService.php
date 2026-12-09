@@ -355,20 +355,55 @@ final class SuperAdminService
         $v = new Validator($input);
         $status = $v->in('status', self::VALID_STATUSES) ?? (string) $tenant['subscription_status'];
         $planSlug = $v->string('plan_slug', max: 64);
+        $name = array_key_exists('name', $input) ? $v->string('name', min: 2, max: 120) : null;
+        $ownerName = array_key_exists('owner_name', $input) ? $v->string('owner_name', min: 2, max: 120) : null;
+        $ownerEmail = array_key_exists('owner_email', $input) && trim((string) $input['owner_email']) !== ''
+            ? $v->email('owner_email')
+            : null;
+        $ownerPhone = array_key_exists('owner_phone', $input) ? $v->string('owner_phone', max: 30) : null;
         $extendMonths = isset($input['extend_months']) && $input['extend_months'] !== '' && $input['extend_months'] !== null
             ? (int) $input['extend_months']
             : null;
+        $extendDays = isset($input['extend_days']) && $input['extend_days'] !== '' && $input['extend_days'] !== null
+            ? (int) $input['extend_days']
+            : null;
         $customExpires = $v->string('expires_at', max: 30);
+        $paymentMethod = $v->in('payment_method', ['external_cash', 'external_transfer', 'external_other']) ?? 'external_cash';
         $v->validate();
 
         if ($extendMonths !== null && ($extendMonths < 1 || $extendMonths > 36)) {
             throw new ValidationException(['extend_months' => 'Los meses a extender deben estar entre 1 y 36.']);
         }
+        if ($extendDays !== null && ($extendDays < 1 || $extendDays > 365)) {
+            throw new ValidationException(['extend_days' => 'Los días a extender deben estar entre 1 y 365.']);
+        }
+
+        // Actualiza datos editables del negocio / dueño si fueron enviados
+        $profileUpdates = [];
+        if ($name !== null && $name !== '') {
+            $profileUpdates['name'] = $name;
+        }
+        if ($ownerName !== null && $ownerName !== '') {
+            $profileUpdates['owner_name'] = $ownerName;
+        }
+        if ($ownerEmail !== null && $ownerEmail !== '') {
+            $profileUpdates['owner_email'] = strtolower(trim($ownerEmail));
+        }
+        if (array_key_exists('owner_phone', $input)) {
+            $cleanPhone = $ownerPhone !== null ? trim($ownerPhone) : '';
+            $profileUpdates['owner_phone'] = $cleanPhone !== '' ? $cleanPhone : null;
+            if ($cleanPhone !== '') {
+                $profileUpdates['whatsapp_number'] = $cleanPhone;
+            }
+        }
+        if ($profileUpdates !== []) {
+            $this->tenants->updateSuperAdminProfile($tenantId, $profileUpdates);
+        }
 
         $currentExpiry = $tenant['subscription_expires_at'] ?: ($tenant['subscription_renews_at'] ?: null);
         $nextExpiry = null;
 
-        if ($extendMonths !== null) {
+        if ($extendMonths !== null || $extendDays !== null) {
             $base = new DateTimeImmutable('now');
             if (is_string($currentExpiry) && trim($currentExpiry) !== '') {
                 try {
@@ -380,7 +415,13 @@ final class SuperAdminService
                     // usa ahora
                 }
             }
-            $nextExpiry = $base->modify("+{$extendMonths} months")->format('Y-m-d H:i:s');
+            if ($extendMonths !== null) {
+                $base = $base->modify("+{$extendMonths} months");
+            }
+            if ($extendDays !== null) {
+                $base = $base->modify("+{$extendDays} days");
+            }
+            $nextExpiry = $base->format('Y-m-d H:i:s');
         } elseif ($customExpires !== null && trim($customExpires) !== '') {
             $nextExpiry = $this->normalizeDateInput($customExpires);
         }
@@ -454,6 +495,31 @@ final class SuperAdminService
             $this->tenants->updateIsCourtesy($tenantId, true);
         } elseif ($status === 'active') {
             $this->tenants->updateIsCourtesy($tenantId, false);
+        }
+
+        if ($nextExpiry !== null) {
+            $this->tenants->clearTrialReminder($tenantId);
+            $this->tenants->clearRenewalReminders($tenantId);
+        }
+
+        if (!empty($input['record_payment'])) {
+            $amount = isset($input['payment_amount']) && $input['payment_amount'] !== '' ? round((float) $input['payment_amount'], 2) : 0.0;
+            if ($amount > 0 && $amount <= 100000) {
+                $this->payments->record([
+                    'tenant_id'      => $tenantId,
+                    'kind'           => 'subscription',
+                    'reference_id'   => $tenantId,
+                    'payment_method' => $paymentMethod,
+                    'amount'         => $amount,
+                    'currency'       => 'MXN',
+                    'status'         => 'approved',
+                    'raw_payload'    => (string) json_encode([
+                        'source'        => 'superadmin_edit',
+                        'extend_months' => $extendMonths,
+                        'extend_days'   => $extendDays,
+                    ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                ]);
+            }
         }
 
         $updated = $this->tenants->findById($tenantId);
