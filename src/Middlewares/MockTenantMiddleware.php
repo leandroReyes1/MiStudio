@@ -78,6 +78,31 @@ final class MockTenantMiddleware implements MiddlewareInterface
             }
         }
 
+        // Modo origen único (TENANT_USE_SUBDOMAINS=false): si alguien entra por un enlace antiguo con subdominio
+        // (ej. barber.mistudio.style/admin/), redirigir a https://mistudio.style/barber/admin/ para que
+        // la PWA instalada funcione 100% en un solo origen sin mostrar la barra negra del navegador.
+        $useSubdomains = (bool) ($this->config['use_subdomains'] ?? true);
+        if (
+            !$useSubdomains
+            && !$isControlHost
+            && $baseDomain !== ''
+            && str_ends_with($host, '.' . $baseDomain)
+            && strtoupper($request->getMethod()) === 'GET'
+            && !str_starts_with($path, '/api/')
+            && !str_starts_with($path, '/auth/')
+        ) {
+            $subLabels = explode('.', substr($host, 0, -strlen('.' . $baseDomain)));
+            $subSlug = strtolower(trim((string) end($subLabels)));
+            if ($subSlug !== '' && !in_array($subSlug, $this->config['reserved_subdomains'] ?? [], true)) {
+                $scheme = $request->getUri()->getScheme() ?: 'https';
+                $cleanPath = $path === '/' ? '' : $path;
+                $qs = $request->getUri()->getQuery();
+                $target = "{$scheme}://{$baseDomain}/{$subSlug}{$cleanPath}" . ($qs !== '' ? ('?' . $qs) : '');
+
+                return $this->responseFactory->createResponse(302)->withHeader('Location', $target);
+            }
+        }
+
         foreach (self::PLATFORM_PREFIXES as $prefix) {
             if ($path === $prefix || str_starts_with($path, $prefix . '/')) {
                 return $handler->handle($request);

@@ -1388,7 +1388,12 @@ final class OnboardingService
                         $slug,
                     ));
                 } else {
-                    $this->tenants->updateSubscriptionStatus($tenantId, 'suspended');
+                    // Limpia el estudio recién insertado para no dejar suscriptores huérfanos en estado suspendido
+                    try {
+                        $this->tenants->deleteById($tenantId);
+                    } catch (\Throwable) {
+                        $this->tenants->updateSubscriptionStatus($tenantId, 'suspended');
+                    }
                     throw new AppException(
                         $errMsg,
                         $prov['status'] >= 400 ? $prov['status'] : 502,

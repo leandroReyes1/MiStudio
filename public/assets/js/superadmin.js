@@ -72,6 +72,7 @@ function superAdminApp() {
         createOpen: false,
         createBusy: false,
         createResult: null,
+        createError: '',
         createForm: {
             business_name: '',
             owner_name: '',
@@ -244,6 +245,7 @@ function superAdminApp() {
 
         openCreate() {
             this.createResult = null;
+            this.createError = '';
             const tDays = Math.max(0, Number(this.planTrialDays) || 15);
             this.createForm = {
                 business_name: '',
@@ -288,6 +290,7 @@ function superAdminApp() {
         async submitCreate() {
             if (this.createBusy) return;
             this.createBusy = true;
+            this.createError = '';
             try {
                 const payload = { ...this.createForm };
                 if (!payload.recovery_email.trim()) delete payload.recovery_email;
@@ -305,7 +308,9 @@ function superAdminApp() {
                 this.notify('Suscriptor creado y correo de acceso enviado.');
                 await this.loadOverview();
             } catch (e) {
-                this.notify(e.message || 'No se pudo crear el suscriptor.', 'error');
+                const msg = e.message || 'No se pudo crear el suscriptor.';
+                this.createError = msg;
+                this.notify(msg, 'error');
             } finally {
                 this.createBusy = false;
             }

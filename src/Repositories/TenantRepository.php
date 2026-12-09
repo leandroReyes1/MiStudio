@@ -384,6 +384,11 @@ final class TenantRepository extends Repository
         );
     }
 
+    public function deleteById(int $tenantId): void
+    {
+        $this->run('DELETE FROM tenants WHERE id = :tid', ['tid' => $tenantId]);
+    }
+
     /** Último método de pago registrado en onboarding o transacciones para este estudio. */
     public function findLatestPaymentMethodType(int $tenantId): ?string
     {

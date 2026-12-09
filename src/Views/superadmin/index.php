@@ -19,7 +19,7 @@ $assetVer = (string) ($appConfig['appVersion'] ?? '1');
 
     <!-- Toast flotante -->
     <div x-show="toast.show" x-cloak x-transition
-         class="fixed bottom-4 right-4 left-4 sm:left-auto z-50 max-w-md rounded-2xl border px-4 py-3 text-sm font-medium shadow-2xl backdrop-blur-xl"
+         class="fixed bottom-4 right-4 left-4 sm:left-auto z-[80] max-w-md rounded-2xl border px-4 py-3 text-sm font-medium shadow-2xl backdrop-blur-xl"
          :class="toast.type === 'error' ? 'bg-rose-950/90 border-rose-500/40 text-rose-100' : 'bg-[#18181D]/95 border-[#C5A880]/40 text-zinc-100'">
         <div class="flex items-start gap-2.5">
             <span class="mt-0.5 inline-block h-2 w-2 shrink-0 rounded-full"
@@ -488,6 +488,7 @@ $assetVer = (string) ($appConfig['appVersion'] ?? '1');
             </div>
 
             <form x-show="!createResult" @submit.prevent="submitCreate()" class="space-y-3.5">
+                <div x-show="createError" x-cloak class="rounded-xl border border-rose-500/40 bg-rose-500/15 px-3.5 py-2.5 text-xs font-medium text-rose-200" x-text="createError"></div>
                 <div>
                     <label class="block text-xs font-medium text-zinc-300 mb-1">Nombre del negocio *</label>
                     <input type="text" x-model="createForm.business_name" required placeholder="Ej. Studio Bella"

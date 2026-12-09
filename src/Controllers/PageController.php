@@ -333,8 +333,9 @@ final class PageController extends Controller
             ['src' => $icon512, 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'maskable'],
         ];
 
+        $manifestId = $isAdminPwa ? "{$prefix}/app/admin" : "{$prefix}/app/client";
         $manifest = [
-            'id'                          => $startUrl,
+            'id'                          => $manifestId,
             'name'                        => $name,
             'short_name'                  => $shortName,
             'description'                 => $description,
