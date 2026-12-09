@@ -1305,6 +1305,31 @@ function admin() {
             this.loadApptSlots();
         },
 
+        get today() {
+            const d = new Date();
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        },
+
+        get apptDays() {
+            const list = [];
+            const base = new Date();
+            base.setHours(12, 0, 0, 0);
+            for (let i = 0; i < 60; i++) {
+                const d = new Date(base.getTime() + i * 86400000);
+                const y = d.getFullYear();
+                const m = String(d.getMonth() + 1).padStart(2, '0');
+                const day = String(d.getDate()).padStart(2, '0');
+                list.push(`${y}-${m}-${day}`);
+            }
+            return list;
+        },
+
+        selectApptDate(day) {
+            this.apptForm.date = day;
+            this.apptForm.start_time = '';
+            this.loadApptSlots();
+        },
+
         async loadApptSlots() {
             const f = this.apptForm;
             this.apptSlots = [];
@@ -1312,9 +1337,12 @@ function admin() {
             this.apptSlotsLoading = true;
             try {
                 const response = await Api.get('/api/public/availability', { date: f.date, service_id: f.service_id, staff_id: f.staff_id });
-                this.apptSlots = response.data.slots;
+                this.apptSlots = response.data.slots || [];
+                if (f.start_time && !this.apptSlots.some((s) => s.start === f.start_time)) {
+                    f.start_time = '';
+                }
             } catch (_) {
-                this.apptSlots = []; // Fechas pasadas: el admin puede capturar la hora manualmente.
+                this.apptSlots = [];
             } finally {
                 this.apptSlotsLoading = false;
             }

@@ -2548,7 +2548,7 @@
                             </div>
                             <p class="field-error" x-show="errors.service_id" x-text="errors.service_id"></p>
                         </div>
-                        <div x-data="{ open: false }" @click.outside="open = false">
+                        <div class="sm:col-span-2" x-data="{ open: false }" @click.outside="open = false">
                             <label class="label" x-text="staffLabel"></label>
                             <div class="relative">
                                 <button type="button" @click="open = !open" class="dropdown-trigger">
@@ -2576,25 +2576,49 @@
                             </div>
                             <p class="field-error" x-show="errors.staff_id" x-text="errors.staff_id"></p>
                         </div>
-                        <div>
-                            <label class="label">Fecha</label>
-                            <input type="date" class="input" x-model="apptForm.date" @change="loadApptSlots()">
-                            <p class="field-error" x-show="errors.date" x-text="errors.date"></p>
-                        </div>
+
+                        <!-- Fila horizontal de fechas (misma estructura que agendar cita en cliente) -->
                         <div class="sm:col-span-2">
-                            <label class="label">Hora</label>
-                            <div class="flex items-center gap-2">
-                                <input type="time" class="input w-36" x-model="apptForm.start_time" step="300">
-                                <span class="text-xs text-slate-400" x-show="apptSlotsLoading">Buscando horarios…</span>
-                            </div>
-                            <div x-show="apptSlots.length" class="no-scrollbar mt-2 flex gap-1.5 overflow-x-auto pb-1">
-                                <template x-for="slot in apptSlots" :key="slot.start">
-                                    <button type="button" class="shrink-0 rounded-lg px-2.5 py-1 text-xs font-semibold ring-1 transition"
-                                            :class="apptForm.start_time === slot.start ? 'bg-brand text-brand-contrast ring-brand' : 'ring-slate-200 hover:bg-slate-50'"
-                                            @click="apptForm.start_time = slot.start" x-text="slot.start"></button>
+                            <label class="label">Elige la fecha</label>
+                            <div class="no-scrollbar flex gap-2 overflow-x-auto pb-2">
+                                <template x-for="day in apptDays" :key="day">
+                                    <button type="button" @click="selectApptDate(day)"
+                                            class="flex w-16 shrink-0 flex-col items-center rounded-2xl border py-2.5 transition"
+                                            :class="apptForm.date === day ? 'border-brand bg-brand text-brand-contrast shadow-md' : 'border-slate-200 bg-white hover:border-brand/50'">
+                                        <span class="text-[11px] font-semibold uppercase opacity-85" x-text="day === today ? 'Hoy' : Fmt.weekdayShort(day)"></span>
+                                        <span class="text-xl font-extrabold leading-tight my-0.5" x-text="Number(day.slice(8))"></span>
+                                        <span class="text-[11px] opacity-85" x-text="Fmt.monthShort(day)"></span>
+                                    </button>
                                 </template>
                             </div>
-                            <p x-show="!apptSlotsLoading && !apptSlots.length && apptForm.date" class="mt-1 text-xs text-slate-400">Sin horarios libres sugeridos; puedes capturar la hora manualmente.</p>
+                            <p class="field-error" x-show="errors.date" x-text="errors.date"></p>
+                        </div>
+
+                        <!-- Tabla de horarios libres (misma estructura que agendar cita en cliente) -->
+                        <div class="sm:col-span-2 border-t border-slate-100 pt-3">
+                            <div class="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                                <p class="text-sm font-bold text-slate-800" x-text="apptForm.date ? Fmt.dateLong(apptForm.date) : 'Selecciona una fecha'"></p>
+                                <span x-show="!apptSlotsLoading && apptSlots.length" class="text-xs text-slate-500" x-text="apptSlots.length + ' horario(s) disponible(s)'"></span>
+                            </div>
+
+                            <div x-show="apptSlotsLoading" class="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                                <template x-for="i in 8" :key="'as-' + i"><div class="h-10 animate-pulse rounded-xl bg-slate-100"></div></template>
+                            </div>
+
+                            <div x-show="!apptSlotsLoading && apptSlots.length" class="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-52 overflow-y-auto pr-0.5">
+                                <template x-for="slot in apptSlots" :key="slot.start">
+                                    <button type="button"
+                                            @click="apptForm.start_time = slot.start"
+                                            class="rounded-xl border py-2 text-xs sm:text-sm font-semibold transition active:scale-95"
+                                            :class="apptForm.start_time === slot.start ? 'border-brand bg-brand text-brand-contrast shadow-sm' : 'border-slate-200 bg-white text-slate-700 hover:border-brand hover:bg-soft/50'"
+                                            x-text="slot.start"></button>
+                                </template>
+                            </div>
+
+                            <div x-show="!apptSlotsLoading && !apptSlots.length" class="rounded-2xl bg-slate-50 p-4 text-center text-xs text-slate-500">
+                                <p class="font-bold text-slate-700" x-text="!apptForm.service_id ? 'Elige primero un servicio para ver horarios libres' : 'Sin horarios disponibles este día'"></p>
+                                <p x-show="apptForm.service_id" class="mt-0.5">Prueba seleccionando otra fecha u otro especialista.</p>
+                            </div>
                             <p class="field-error" x-show="errors.start_time" x-text="errors.start_time"></p>
                         </div>
 
