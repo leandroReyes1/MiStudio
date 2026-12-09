@@ -239,15 +239,17 @@ final class MockTenantMiddleware implements MiddlewareInterface
 
     private function tenantNotFound(ServerRequestInterface $request, ?string $slug): ResponseInterface
     {
-        $response = $this->responseFactory->createResponse(404);
+        $path = $request->getUri()->getPath();
         $message = $slug !== null
             ? sprintf('El negocio "%s" no existe.', $slug)
             : 'No se pudo identificar el negocio.';
 
-        $wantsJson = str_starts_with($request->getUri()->getPath(), '/api')
+        $wantsJson = str_starts_with($path, '/api')
+            || str_starts_with($path, '/auth')
             || str_contains($request->getHeaderLine('Accept'), 'application/json');
 
         if ($wantsJson) {
+            $response = $this->responseFactory->createResponse(404);
             $response->getBody()->write((string) json_encode(
                 ['error' => ['code' => 'TENANT_NOT_FOUND', 'message' => $message]],
                 JSON_UNESCAPED_UNICODE,
@@ -256,13 +258,11 @@ final class MockTenantMiddleware implements MiddlewareInterface
             return $response->withHeader('Content-Type', 'application/json; charset=utf-8');
         }
 
-        $safe = htmlspecialchars($message, ENT_QUOTES, 'UTF-8');
-        $response->getBody()->write(
-            '<!doctype html><html lang="es"><meta charset="utf-8"><title>Negocio no encontrado</title>'
-            . '<body style="font-family:system-ui;display:grid;place-items:center;height:100vh;margin:0;color:#334155">'
-            . "<div style=\"text-align:center\"><h1>404</h1><p>{$safe}</p></div></body></html>"
-        );
+        // Si el subdominio o ruta no existe en el navegador, redirigir limpiamente al inicio principal
+        $baseDomain = strtolower(ltrim((string) ($this->config['base_domain'] ?? ''), '.'));
+        $scheme = $request->getUri()->getScheme() ?: 'https';
+        $target = $baseDomain !== '' ? "{$scheme}://{$baseDomain}/" : '/';
 
-        return $response->withHeader('Content-Type', 'text/html; charset=utf-8');
+        return $this->responseFactory->createResponse(302)->withHeader('Location', $target);
     }
 }

@@ -38,6 +38,23 @@ final class JsonExceptionMiddleware implements MiddlewareInterface
             ));
 
             return $response->withHeader('Content-Type', 'application/json; charset=utf-8');
+        } catch (\Slim\Exception\HttpNotFoundException $e) {
+            $path = $request->getUri()->getPath();
+            $wantsJson = str_starts_with($path, '/api')
+                || str_starts_with($path, '/auth')
+                || str_contains($request->getHeaderLine('Accept'), 'application/json');
+
+            if (!$wantsJson && strtoupper($request->getMethod()) === 'GET') {
+                return $this->responseFactory->createResponse(302)->withHeader('Location', '/');
+            }
+
+            $response = $this->responseFactory->createResponse(404);
+            $response->getBody()->write((string) json_encode(
+                ['error' => ['code' => 'NOT_FOUND', 'message' => 'Recurso no encontrado.']],
+                JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES,
+            ));
+
+            return $response->withHeader('Content-Type', 'application/json; charset=utf-8');
         } catch (\PDOException $e) {
             // Errores de base de datos (ej. migración pendiente): se registran en el log y se responde JSON amigable
             error_log(sprintf(
