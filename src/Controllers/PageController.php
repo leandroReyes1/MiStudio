@@ -299,11 +299,12 @@ final class PageController extends Controller
             $slug = (string) $tenant['slug'];
             if ($onTenantSubdomain) {
                 $startUrl = $isAdminPwa ? "{$prefix}/admin/" : ($prefix !== '' ? "{$prefix}/" : '/');
-                $scope = $startUrl;
+                // Scope en raíz "/" para que /admin/, /login, /forgot-password y /change-password
+                // permanezcan en modo app nativa (standalone) sin mostrar la barra negra de Chrome.
+                $scope = $prefix !== '' ? "{$prefix}/" : '/';
             } else {
                 $startUrl = $isAdminPwa ? "{$prefix}/{$slug}/admin/" : "{$prefix}/{$slug}";
-                // La app Cliente conserva scope raíz "/" para poder cambiar entre estudios sin barra de Chrome.
-                $scope = $isAdminPwa ? "{$prefix}/{$slug}/admin/" : ($prefix !== '' ? "{$prefix}/" : '/');
+                $scope = $prefix !== '' ? "{$prefix}/" : '/';
             }
             $rawName = (string) $tenant['name'];
             $description = $isAdminPwa
