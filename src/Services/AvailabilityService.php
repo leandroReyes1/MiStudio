@@ -370,7 +370,6 @@ final class AvailabilityService
     public function earliestStart(string $date): int
     {
         $now = $this->now();
-        $this->appointments->syncTimeStatuses($tenantId);
         if ($date !== $now->format('Y-m-d')) {
             return 0;
         }
