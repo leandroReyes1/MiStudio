@@ -27,14 +27,14 @@
 
 <div class="mx-auto w-full max-w-md">
     <div class="mb-6 flex justify-center">
-        <a href="<?= $e($basePath) ?>/" class="focus:outline-none">
+        <div>
             <?php
             $logoVariant = 'dark';
             $logoSize = 'lg';
             $logoIcon = true;
             include __DIR__ . '/../components/mistudio_logo.php';
             ?>
-        </a>
+        </div>
     </div>
 
     <div class="rounded-3xl bg-white p-7 sm:p-8 shadow-2xl ring-1 ring-[#C5A880]/25">
@@ -79,7 +79,7 @@
 
         <div class="mt-6 border-t border-slate-100 pt-4 text-center text-xs text-slate-500">
             ¿Aún no tienes tu estudio en MiStudio?
-            <a href="<?= $e($basePath) ?>/" class="font-bold text-brand-ink hover:underline">Únete ahora</a>
+            <a href="https://mistudio.style/#unirse" target="_blank" rel="noopener noreferrer" class="font-bold text-brand-ink hover:underline">Únete ahora ↗</a>
         </div>
     </div>
 </div>
@@ -112,8 +112,17 @@
         if (e.persisted && form) form.reset();
     });
 
-    const showErr = (msg) => {
-        errBox.textContent = msg;
+    const showErr = (msg, extraHtml = '') => {
+        errBox.innerHTML = '';
+        const p = document.createElement('p');
+        p.textContent = msg;
+        errBox.appendChild(p);
+        if (extraHtml) {
+            const wrap = document.createElement('div');
+            wrap.className = 'mt-2.5 flex flex-wrap gap-2';
+            wrap.innerHTML = extraHtml;
+            errBox.appendChild(wrap);
+        }
         errBox.classList.remove('hidden');
     };
 
@@ -150,6 +159,18 @@
             if (!res.ok) {
                 if (res.status === 429) {
                     showErr(data.error || 'Demasiados intentos fallidos. Espera 15 minutos e intenta de nuevo.');
+                } else if (data.code === 'SUBSCRIPTION_EXPIRED' || res.status === 402) {
+                    const rUrl = data.renew_url || 'https://mistudio.style/?renew=1';
+                    showErr(
+                        data.error || 'Tu cuenta está suspendida por falta de pago. Renueva tu plan para reactivarla.',
+                        `<a href="${rUrl.replace(/"/g, '&quot;')}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center rounded-xl bg-[#1E1E1E] px-3 py-1.5 text-[11px] font-extrabold text-[#FAF8F5] hover:bg-[#C5A880] hover:text-[#121214] transition">Renovar / Suscribirme ↗</a>`
+                    );
+                } else if (data.code === 'ACCOUNT_SUSPENDED' || res.status === 403) {
+                    const sup = data.support_email || 'contacto@mistudio.style';
+                    showErr(
+                        data.error || ('Tu cuenta se encuentra suspendida. Comunícate a ' + sup + ' para valorar su reactivación.'),
+                        `<a href="mailto:${sup}?subject=${encodeURIComponent('Revisión de cuenta suspendida · MiStudio')}" class="inline-flex items-center rounded-xl bg-rose-700 px-3 py-1.5 text-[11px] font-extrabold text-white hover:bg-rose-800 transition">Escribir a ${sup} ✉</a>`
+                    );
                 } else if (res.status === 401) {
                     showErr(data.error || 'Credenciales inválidas o cuenta bloqueada temporalmente.');
                 } else {

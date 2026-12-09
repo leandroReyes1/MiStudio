@@ -118,6 +118,7 @@ function superAdminApp() {
             record_payment: false,
             payment_amount: '',
             payment_method: 'external_cash',
+            suspension_reason: '',
             cancel_mp: false,
         },
 
@@ -370,6 +371,7 @@ function superAdminApp() {
                 record_payment: false,
                 payment_amount: '',
                 payment_method: 'external_cash',
+                suspension_reason: sub.suspension_reason || '',
                 cancel_mp: false,
             };
             this.manageOpen = true;
@@ -432,6 +434,9 @@ function superAdminApp() {
                     plan_slug: this.manageForm.plan_slug,
                     cancel_mp: Boolean(this.manageForm.cancel_mp),
                 };
+                if (this.manageForm.status === 'suspended') {
+                    payload.suspension_reason = (this.manageForm.suspension_reason || '').trim();
+                }
                 if (this.manageForm.extend_months) {
                     payload.extend_months = Number(this.manageForm.extend_months);
                 } else if (this.manageForm.extend_days) {
@@ -473,11 +478,21 @@ function superAdminApp() {
                 extra = '\n\nSe habilitará su acceso y se reanudarán los cobros en Mercado Pago si estaban pausados.';
             }
             if (!window.confirm(`¿Confirmas ${label} la suscripción de "${sub.name}"?${extra}`)) return;
+            let suspensionReason = '';
+            if (targetStatus === 'suspended') {
+                const entered = window.prompt('Motivo de suspensión (opcional — se mostrará al dueño si intenta iniciar sesión):', '');
+                if (entered === null) return;
+                suspensionReason = entered.trim();
+            }
             try {
-                const res = await api('PATCH', `/api/superadmin/subscribers/${sub.id}`, {
+                const payload = {
                     status: targetStatus,
                     cancel_mp: targetStatus === 'cancelled' && Boolean(sub.mp_preapproval_id),
-                });
+                };
+                if (targetStatus === 'suspended' && suspensionReason) {
+                    payload.suspension_reason = suspensionReason;
+                }
+                const res = await api('PATCH', `/api/superadmin/subscribers/${sub.id}`, payload);
                 let msg = `Estado de "${sub.name}" actualizado a ${this.statusLabel(targetStatus)}.`;
                 if (res.mp_cancel_note) msg += ' ' + res.mp_cancel_note;
                 this.notify(msg);

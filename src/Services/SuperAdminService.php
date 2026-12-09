@@ -504,8 +504,13 @@ final class SuperAdminService
 
         if ($status === 'courtesy') {
             $this->tenants->updateIsCourtesy($tenantId, true);
+            $this->tenants->updateSuspensionReason($tenantId, null);
         } elseif ($status === 'active') {
             $this->tenants->updateIsCourtesy($tenantId, false);
+            $this->tenants->updateSuspensionReason($tenantId, null);
+        } elseif ($status === 'suspended' && array_key_exists('suspension_reason', $input)) {
+            $reasonRaw = is_string($input['suspension_reason']) ? trim($input['suspension_reason']) : '';
+            $this->tenants->updateSuspensionReason($tenantId, $reasonRaw !== '' ? $reasonRaw : null);
         }
 
         if ($nextExpiry !== null) {

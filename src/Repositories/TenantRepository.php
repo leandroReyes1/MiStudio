@@ -314,6 +314,34 @@ final class TenantRepository extends Repository
         $this->run('UPDATE tenants SET ' . implode(', ', $sets) . ' WHERE id = :tenant_id', $params);
     }
 
+    public function updateSuspensionReason(int $tenantId, ?string $reason): void
+    {
+        try {
+            $clean = $reason !== null ? trim($reason) : '';
+            $this->run(
+                'UPDATE tenants SET suspension_reason = :reason WHERE id = :tenant_id',
+                ['reason' => $clean !== '' ? mb_substr($clean, 0, 255) : null, 'tenant_id' => $tenantId],
+            );
+        } catch (\Throwable) {
+            // Si aún no se ejecuta 2026_12_suspension_reason.sql
+        }
+    }
+
+    public function getSuspensionReason(int $tenantId): ?string
+    {
+        try {
+            $row = $this->fetchOne(
+                'SELECT suspension_reason FROM tenants WHERE id = :tenant_id LIMIT 1',
+                ['tenant_id' => $tenantId],
+            );
+            $val = isset($row['suspension_reason']) ? trim((string) $row['suspension_reason']) : '';
+
+            return $val !== '' ? $val : null;
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
     public function markTrialReminderSent(int $tenantId): void
     {
         $this->run(

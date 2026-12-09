@@ -83,8 +83,9 @@ final class AuthController extends Controller
                 $sub = TenantSubscription::evaluate($fullTenant);
                 if (!$sub['allowed']) {
                     $this->idAuth->logout((string) ($data['refreshToken'] ?? ''), (string) ($data['token'] ?? ''));
+                    $suspReason = $this->tenants->getSuspensionReason((int) $fullTenant['id']);
 
-                    return $this->blockedLoginResponse($response, $sub['reason']);
+                    return $this->blockedLoginResponse($response, $sub['reason'], $fullTenant, $suspReason);
                 }
             }
         }
@@ -565,22 +566,42 @@ final class AuthController extends Controller
         return implode('; ', $parts);
     }
 
-    private function blockedLoginResponse(Response $response, string $reason): Response
+    /** @param array<string, mixed>|null $tenant */
+    private function blockedLoginResponse(Response $response, string $reason, ?array $tenant = null, ?string $suspensionReason = null): Response
     {
-        if ($reason === 'suspended') {
+        $ownerEmail = trim((string) ($tenant['owner_email'] ?? ''));
+        $renewUrl = 'https://mistudio.style/?renew=1' . ($ownerEmail !== '' ? '&email=' . rawurlencode($ownerEmail) : '');
+
+        // Si fue suspendido automáticamente por vencimiento de pago (sin motivo manual de Control), ofrecer renovación
+        $isExpiredByDate = false;
+        if ($tenant !== null && !empty($tenant['subscription_expires_at'])) {
+            try {
+                $isExpiredByDate = new \DateTimeImmutable((string) $tenant['subscription_expires_at']) < new \DateTimeImmutable('now');
+            } catch (\Throwable) {
+            }
+        }
+
+        if ($reason === 'suspended' && ($suspensionReason !== null || !$isExpiredByDate)) {
+            $msg = 'Tu cuenta se encuentra suspendida.';
+            if ($suspensionReason !== null && $suspensionReason !== '') {
+                $msg .= ' Motivo: ' . $suspensionReason . '.';
+            }
+            $msg .= ' Comunícate a ' . $this->supportEmail . ' para revisar tu caso y valorar la reactivación.';
+
             return $this->rawJson($response, [
-                'error'         => 'Tu cuenta fue suspendida por el administrador. Comunícate con soporte al correo ' . $this->supportEmail . '.',
-                'code'          => 'ACCOUNT_SUSPENDED',
-                'reason'        => 'suspended',
-                'support_email' => $this->supportEmail,
+                'error'             => $msg,
+                'code'              => 'ACCOUNT_SUSPENDED',
+                'reason'            => 'suspended',
+                'suspension_reason' => $suspensionReason,
+                'support_email'     => $this->supportEmail,
             ], 403);
         }
 
         return $this->rawJson($response, [
-            'error'     => 'Tu suscripción ha vencido o tiene un pago pendiente. Renueva tu plan en mistudio.style para reactivar tu panel.',
+            'error'     => 'Tu cuenta está suspendida por falta de pago. Suscríbete o renueva tu plan en mistudio.style para reactivar tu panel.',
             'code'      => 'SUBSCRIPTION_EXPIRED',
             'reason'    => 'expired',
-            'renew_url' => 'https://mistudio.style/#planes',
+            'renew_url' => $renewUrl,
         ], 402);
     }
 

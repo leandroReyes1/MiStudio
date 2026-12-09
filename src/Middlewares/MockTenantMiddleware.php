@@ -258,10 +258,24 @@ final class MockTenantMiddleware implements MiddlewareInterface
             return $response->withHeader('Content-Type', 'application/json; charset=utf-8');
         }
 
-        // Si el subdominio o ruta no existe en el navegador, redirigir limpiamente al inicio principal
+        // Si el subdominio o ruta no existe en el navegador:
+        // - Si venía a una ruta de Admin / Login (ej. PWA Admin instalada de un estudio eliminado),
+        //   mantenerlo en la pantalla de Iniciar sesión (/login) en lugar de abrir la landing pública.
+        // - Para cualquier otra ruta o subdominio público inexistente, redirigir al inicio principal.
         $baseDomain = strtolower(ltrim((string) ($this->config['base_domain'] ?? ''), '.'));
         $scheme = $request->getUri()->getScheme() ?: 'https';
-        $target = $baseDomain !== '' ? "{$scheme}://{$baseDomain}/" : '/';
+        $trimmedPath = rtrim($path, '/');
+        $isAdminOrLogin = $trimmedPath === '/admin'
+            || str_starts_with($trimmedPath, '/admin/')
+            || str_ends_with($trimmedPath, '/admin')
+            || $trimmedPath === '/login'
+            || str_ends_with($trimmedPath, '/login');
+
+        if ($isAdminOrLogin) {
+            $target = $baseDomain !== '' ? "{$scheme}://{$baseDomain}/login" : '/login';
+        } else {
+            $target = $baseDomain !== '' ? "{$scheme}://{$baseDomain}/" : '/';
+        }
 
         return $this->responseFactory->createResponse(302)->withHeader('Location', $target);
     }

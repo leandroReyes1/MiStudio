@@ -142,7 +142,7 @@ final class TenantSubscription
       </div>
       <div class="actions">
         <a class="btn-primary" href="mailto:{$safeSupport}?subject={$mailtoSubject}">Escribir a soporte</a>
-        <a class="btn-secondary" href="https://mistudio.style">Ir a MiStudio</a>
+        <a class="btn-secondary" href="/login">Volver a iniciar sesión</a>
       </div>
 HTML;
             } else {
@@ -154,20 +154,20 @@ HTML;
                 $mailtoSubject = rawurlencode("Renovación de suscripción · {$tenant['name']} ({$tenant['slug']})");
                 $actions = <<<HTML
       <div class="actions">
-        <a class="btn-primary" href="{$safeRenew}">Renovar mi plan</a>
-        <a class="btn-secondary" href="mailto:{$safeSupport}?subject={$mailtoSubject}">Contactar soporte ({$safeSupport})</a>
+        <a class="btn-primary" href="{$safeRenew}" target="_blank" rel="noopener noreferrer">Renovar mi plan ↗</a>
+        <a class="btn-secondary" href="/login">Volver a iniciar sesión</a>
       </div>
 HTML;
             }
         } else {
-            $pageTitle = "{$studioName} · Temporalmente inactivo";
-            $badge = 'MiStudio';
+            $pageTitle = "{$studioName} · Negocio suspendido";
+            $badge = 'Negocio suspendido';
             $badgeStyle = 'background:rgba(197,168,128,.12);border:1px solid rgba(197,168,128,.32);color:#E2CBA6;';
-            $heading = "{$studioName} no está disponible en este momento";
-            $body = 'El portal de reservas y tienda en línea de este estudio se encuentra temporalmente inactivo. Por favor intenta más tarde o comunícate directamente con el estudio.';
+            $heading = "{$studioName} se encuentra suspendido";
+            $body = 'El portal y el acceso de clientes de este estudio están suspendidos temporalmente. Si otro negocio te comparte su enlace activo de MiStudio, podrás entrar y usar tu misma cuenta con normalidad.';
             $actions = <<<HTML
       <div class="actions">
-        <a class="btn-secondary" href="https://mistudio.style">Conocer MiStudio</a>
+        <a class="btn-secondary" href="https://mistudio.style" target="_blank" rel="noopener noreferrer">Conocer MiStudio ↗</a>
       </div>
 HTML;
         }
