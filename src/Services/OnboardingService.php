@@ -770,7 +770,8 @@ final class OnboardingService
             if (!empty($reg['owner_recovery_email'])) {
                 $provPayload['recoveryEmail'] = (string) $reg['owner_recovery_email'];
             }
-            $prov = $this->idAuth->provisionUser($provPayload, "trial-reg-{$regId}");
+            $trialIdem = "trial-reg-{$regId}-" . substr(sha1(strtolower((string) $reg['owner_email']) . '|' . (string) $reg['slug']), 0, 12);
+            $prov = $this->idAuth->provisionUser($provPayload, $trialIdem);
             if (!$prov['ok']) {
                 $errMsg = (string) ($prov['data']['error'] ?? $prov['data']['message'] ?? 'Error aprovisionando cuenta en ID.');
                 $errCode = (string) ($prov['data']['code'] ?? 'ID_PROVISION_FAILED');
@@ -981,7 +982,7 @@ final class OnboardingService
                     throw new AppException($errMsg, $resStatus['status'] >= 400 ? $resStatus['status'] : 502, 'ID_REACTIVATE_FAILED');
                 }
             } else {
-                $eventId = $mpPaymentId ?? $mpPreapprovalId ?? "reg-{$regId}";
+                $eventId = $mpPaymentId ?? $mpPreapprovalId ?? ("reg-{$regId}-" . substr(sha1(strtolower((string) $reg['owner_email']) . '|' . (string) $reg['slug']), 0, 12));
                 $provPayload = [
                     'email'              => (string) $reg['owner_email'],
                     'name'               => (string) $reg['owner_name'],
@@ -1371,7 +1372,8 @@ final class OnboardingService
             if (is_string($rawRec) && filter_var(trim($rawRec), FILTER_VALIDATE_EMAIL) !== false) {
                 $provPayload['recoveryEmail'] = strtolower(trim($rawRec));
             }
-            $prov = $this->idAuth->provisionUser($provPayload, "comped-{$tenantId}");
+            $compedIdem = "comped-{$tenantId}-" . substr(sha1(strtolower($email) . '|' . $slug), 0, 12);
+            $prov = $this->idAuth->provisionUser($provPayload, $compedIdem);
 
             if (!$prov['ok']) {
                 $errMsg = (string) ($prov['data']['error'] ?? 'No se pudo aprovisionar la cuenta de cortesía en ID.');
