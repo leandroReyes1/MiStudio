@@ -1317,6 +1317,7 @@ function admin() {
                 client_notes: '',
                 custom_price: '',
                 payment_mode: 'paid',
+                payment_method: 'unpaid',
                 status: 'confirmed',
                 ignore_schedule: false,
             };
@@ -2580,6 +2581,19 @@ function admin() {
                 this.settings = data;
                 this.settingsForm.retouch_payment_days_before = data.retouch_payment_days_before;
                 this.notify(`Plazo de pago para retoques actualizado a ${days} día(s) antes.`);
+            } catch (error) {
+                this.notify(error.message, 'error');
+            }
+        },
+
+        async setScheduleSlotMode(mode) {
+            const next = mode === 'hourly' ? 'hourly' : 'free';
+            if ((this.settings.schedule_slot_mode || 'free') === next) return;
+            try {
+                const { data } = await Api.put('/api/admin/settings', { schedule_slot_mode: next });
+                this.settings = data;
+                this.settingsForm.schedule_slot_mode = data.schedule_slot_mode;
+                this.notify(next === 'hourly' ? 'Horarios cambiados a Modo Fijo (por hora exacta).' : 'Horarios cambiados a Modo Libre (dinámico).');
             } catch (error) {
                 this.notify(error.message, 'error');
             }

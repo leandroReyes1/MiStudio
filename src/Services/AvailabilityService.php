@@ -83,12 +83,15 @@ final class AvailabilityService
             }
         }
 
+        $step = $this->slotIntervalForTenant($tenantId);
+
         return [
-            'date'          => $date,
-            'day_of_week'   => self::dayOfWeek($date),
-            'staff_id'      => $staffId,
-            'slot_interval' => $this->policy->slotInterval,
-            'closure'       => $closure,
+            'date'               => $date,
+            'day_of_week'        => self::dayOfWeek($date),
+            'staff_id'           => $staffId,
+            'slot_interval'      => $step,
+            'schedule_slot_mode' => $step === 60 ? 'hourly' : 'free',
+            'closure'            => $closure,
             'service'       => [
                 'id'               => $service['id'],
                 'name'             => $service['name'],
@@ -285,7 +288,7 @@ final class AvailabilityService
     public function freeSlots(int $tenantId, string $date, int $blockMinutes, array $staffIds, int $earliestStart = 0): array
     {
         ['intervals' => $intervals, 'load' => $load] = $this->freeIntervalsByStaff($tenantId, $date, $staffIds);
-        $step = $this->policy->slotInterval;
+        $step = $this->slotIntervalForTenant($tenantId);
         $slots = [];
 
         foreach ($intervals as $staffId => $ranges) {
@@ -304,6 +307,14 @@ final class AvailabilityService
         unset($ids);
 
         return $slots;
+    }
+
+    /** Intervalo de slots del negocio: 60 min en modo fijo por hora, o policy->slotInterval (15 min) en modo libre. */
+    private function slotIntervalForTenant(int $tenantId): int
+    {
+        $tenant = $this->tenants->findById($tenantId);
+
+        return (($tenant['schedule_slot_mode'] ?? 'free') === 'hourly') ? 60 : $this->policy->slotInterval;
     }
 
     /**

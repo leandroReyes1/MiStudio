@@ -12,13 +12,13 @@ final class AppointmentRepository extends Repository
     private const WRITABLE = [
         'client_id', 'staff_id', 'service_id', 'is_retouch', 'appointment_date', 'start_time', 'end_time',
         'buffer_minutes', 'total_price', 'status', 'client_notes', 'client_email',
-        'payment_status', 'deposit_amount', 'payment_due_at', 'mp_payment_id',
+        'payment_status', 'payment_method', 'deposit_amount', 'payment_due_at', 'mp_payment_id',
     ];
 
     /** Los JOIN usan las llaves compuestas: imposible mezclar datos de otro tenant. */
     private const SELECT = 'SELECT a.id, a.client_id, a.staff_id, a.service_id, a.is_retouch, a.appointment_date,
             a.start_time, a.end_time, a.buffer_minutes, a.total_price, a.status, a.client_notes,
-            a.client_email, a.payment_status, a.deposit_amount, a.payment_due_at, a.mp_payment_id,
+            a.client_email, a.payment_status, a.payment_method, a.deposit_amount, a.payment_due_at, a.mp_payment_id,
             a.created_at, a.updated_at,
             c.name AS client_name, c.phone AS client_phone, c.technical_notes AS client_technical_notes,
             c.no_show_count AS client_no_show_count,
@@ -345,6 +345,7 @@ final class AppointmentRepository extends Repository
         $row['total_price'] = (float) $row['total_price'];
         $row['deposit_amount'] = (float) ($row['deposit_amount'] ?? 0);
         $row['payment_status'] = (string) ($row['payment_status'] ?? 'unpaid');
+        $row['payment_method'] = isset($row['payment_method']) && $row['payment_method'] !== '' ? (string) $row['payment_method'] : null;
         $row['payment_due_at'] = isset($row['payment_due_at']) && $row['payment_due_at'] !== '' ? (string) $row['payment_due_at'] : null;
         $row['client_no_show_count'] = (int) $row['client_no_show_count'];
 

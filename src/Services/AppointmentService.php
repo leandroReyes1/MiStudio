@@ -377,6 +377,7 @@ final class AppointmentService
             ? $v->decimal('custom_price', required: false, min: 0, max: 99999999.99)
             : null;
         $paymentMode = $isAdmin ? ($v->in('payment_mode', ['paid', 'unpaid']) ?? 'paid') : null;
+        $manualPaymentMethod = $isAdmin ? $v->in('payment_method', ['external', 'transfer', 'unpaid']) : null;
 
         $clientId = $isAdmin ? $v->int('client_id', min: 1) : null;
         $clientName = $clientPhone = null;
@@ -470,11 +471,13 @@ final class AppointmentService
 
         $depositAmount = 0.0;
         $paymentStatus = 'unpaid';
+        $paymentMethod = null;
         $paymentDueAt = null;
         if ($isAdmin && $isRetouch) {
             if ($paymentMode === 'paid') {
                 $status = 'confirmed';
                 $paymentStatus = 'paid';
+                $paymentMethod = ($manualPaymentMethod === 'transfer') ? 'transfer' : 'external';
                 $depositAmount = $effectivePrice;
             } else {
                 $status = 'pending';
@@ -488,6 +491,10 @@ final class AppointmentService
                 $daysBefore = max(0, min(30, (int) ($tenant['retouch_payment_days_before'] ?? 1)));
                 $paymentDueAt = self::computeRetouchDueAt($date, Time::fromMinutes($start), $daysBefore);
             }
+        } elseif ($isAdmin && in_array($manualPaymentMethod, ['external', 'transfer'], true)) {
+            $paymentStatus = 'paid';
+            $paymentMethod = $manualPaymentMethod;
+            $depositAmount = $effectivePrice;
         } elseif (!$isAdmin && $tenant !== null && !empty($tenant['deposit_enabled']) && !empty($tenant['mp_public_key']) && $effectivePrice > 0) {
             $pct = max(10, min(100, (int) ($tenant['deposit_percent'] ?? 50)));
             $depositAmount = round($effectivePrice * ($pct / 100), 2);
@@ -496,7 +503,7 @@ final class AppointmentService
 
         $appointmentId = $this->transaction->run(function () use (
             $tenantId, $candidates, $explicit, $ignoreSchedule, $dayOfWeek, $date, $start, $end, $blockEnd,
-            $service, $isRetouch, $effectivePrice, $status, $notes, $clientEmail, $depositAmount, $paymentStatus, $paymentDueAt,
+            $service, $isRetouch, $effectivePrice, $status, $notes, $clientEmail, $depositAmount, $paymentStatus, $paymentMethod, $paymentDueAt,
             $clientId, $clientName, $clientPhone,
         ): int {
             foreach ($candidates as $candidateId) {
@@ -540,6 +547,7 @@ final class AppointmentService
                     'client_notes'     => $notes,
                     'client_email'     => $clientEmail,
                     'payment_status'   => $paymentStatus,
+                    'payment_method'   => $paymentMethod,
                     'deposit_amount'   => $depositAmount,
                     'payment_due_at'   => $paymentDueAt,
                 ]);

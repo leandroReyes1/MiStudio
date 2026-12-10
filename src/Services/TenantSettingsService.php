@@ -69,6 +69,7 @@ final class TenantSettingsService
             'enable_retouch'              => (bool) ($tenant['enable_retouch'] ?? false),
             'retouch_payment_days_before' => max(0, min(30, (int) ($tenant['retouch_payment_days_before'] ?? 1))),
             'auto_confirm_appointments'   => (bool) ($tenant['auto_confirm_appointments'] ?? false),
+            'schedule_slot_mode'          => ($tenant['schedule_slot_mode'] ?? 'free') === 'hourly' ? 'hourly' : 'free',
             'chat_retention_days'       => self::normalizeRetentionDays($tenant['chat_retention_days'] ?? 7),
             'mp_enabled'                => !empty($tenant['mp_public_key']) && !empty($tenant['mp_connected_at']),
             'mp_public_key'             => !empty($tenant['mp_connected_at']) ? ($tenant['mp_public_key'] ?? null) : null,
@@ -110,6 +111,7 @@ final class TenantSettingsService
         $tenant['enable_retouch'] = (bool) ($tenant['enable_retouch'] ?? false);
         $tenant['retouch_payment_days_before'] = max(0, min(30, (int) ($tenant['retouch_payment_days_before'] ?? 1)));
         $tenant['auto_confirm_appointments'] = (bool) ($tenant['auto_confirm_appointments'] ?? false);
+        $tenant['schedule_slot_mode'] = ($tenant['schedule_slot_mode'] ?? 'free') === 'hourly' ? 'hourly' : 'free';
         $tenant['chat_retention_days'] = self::normalizeRetentionDays($tenant['chat_retention_days'] ?? 7);
         $tenant['has_seen_welcome'] = (bool) ($tenant['has_seen_welcome'] ?? false);
         $tenant['is_courtesy'] = (bool) ($tenant['is_courtesy'] ?? false);
@@ -396,6 +398,7 @@ final class TenantSettingsService
             'enable_retouch'              => $v->bool('enable_retouch', default: false),
             'retouch_payment_days_before' => $v->int('retouch_payment_days_before', min: 0, max: 30) ?? 1,
             'auto_confirm_appointments'   => $v->bool('auto_confirm_appointments', default: false),
+            'schedule_slot_mode'          => $v->in('schedule_slot_mode', ['free', 'hourly']) ?? 'free',
             'chat_retention_days'       => $this->retentionDays($v, $merged),
             'deposit_enabled'           => $v->bool('deposit_enabled', default: false),
             'deposit_percent'           => $v->int('deposit_percent', min: 10, max: 100) ?? 50,
