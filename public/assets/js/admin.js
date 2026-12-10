@@ -2586,19 +2586,6 @@ function admin() {
             }
         },
 
-        async setScheduleSlotMode(mode) {
-            const next = mode === 'hourly' ? 'hourly' : 'free';
-            if ((this.settings.schedule_slot_mode || 'free') === next) return;
-            try {
-                const { data } = await Api.put('/api/admin/settings', { schedule_slot_mode: next });
-                this.settings = data;
-                this.settingsForm.schedule_slot_mode = data.schedule_slot_mode;
-                this.notify(next === 'hourly' ? 'Horarios cambiados a Modo Fijo (por hora exacta).' : 'Horarios cambiados a Modo Libre (dinámico).');
-            } catch (error) {
-                this.notify(error.message, 'error');
-            }
-        },
-
         async setAutoConfirm(enabled) {
             if (Boolean(this.settings.auto_confirm_appointments) === Boolean(enabled)) return;
             try {

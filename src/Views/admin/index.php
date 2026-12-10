@@ -1690,40 +1690,6 @@
                                 <button type="button" class="btn-xs shrink-0 ring-slate-200 text-slate-600 hover:bg-slate-50" @click="applyDefaultBusinessHours()">Lunes a Sábado 9–19</button>
                             </div>
 
-                            <!-- Modo de horarios: Libre vs Fijo por hora -->
-                            <div class="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2.5">
-                                <div>
-                                    <p class="text-xs font-bold text-slate-900">Modo de asignación de horarios</p>
-                                    <p class="text-[11px] text-slate-500">Elige cómo se muestran los horarios disponibles al agendar citas.</p>
-                                </div>
-                                <div class="grid gap-2.5 sm:grid-cols-2">
-                                    <button type="button" @click="setScheduleSlotMode('free')"
-                                            class="flex items-start gap-2.5 rounded-xl border bg-white p-3 text-left transition"
-                                            :class="(settings.schedule_slot_mode || 'free') === 'free' ? 'border-brand ring-2 ring-brand/20 bg-soft/40' : 'border-slate-200 hover:bg-slate-50'">
-                                        <span class="mt-0.5 h-3.5 w-3.5 shrink-0 rounded-full border-2 flex items-center justify-center"
-                                              :class="(settings.schedule_slot_mode || 'free') === 'free' ? 'border-brand' : 'border-slate-300'">
-                                            <span x-show="(settings.schedule_slot_mode || 'free') === 'free'" class="h-1.5 w-1.5 rounded-full bg-brand"></span>
-                                        </span>
-                                        <span class="min-w-0">
-                                            <span class="block text-xs font-bold text-slate-900">Modo Libre (dinámico)</span>
-                                            <span class="mt-0.5 block text-[11px] text-slate-500">Se ajusta al tiempo exacto de cada servicio (ej. 13:00, 13:15, 13:30, 13:45).</span>
-                                        </span>
-                                    </button>
-                                    <button type="button" @click="setScheduleSlotMode('hourly')"
-                                            class="flex items-start gap-2.5 rounded-xl border bg-white p-3 text-left transition"
-                                            :class="settings.schedule_slot_mode === 'hourly' ? 'border-brand ring-2 ring-brand/20 bg-soft/40' : 'border-slate-200 hover:bg-slate-50'">
-                                        <span class="mt-0.5 h-3.5 w-3.5 shrink-0 rounded-full border-2 flex items-center justify-center"
-                                              :class="settings.schedule_slot_mode === 'hourly' ? 'border-brand' : 'border-slate-300'">
-                                            <span x-show="settings.schedule_slot_mode === 'hourly'" class="h-1.5 w-1.5 rounded-full bg-brand"></span>
-                                        </span>
-                                        <span class="min-w-0">
-                                            <span class="block text-xs font-bold text-slate-900">Modo Fijo (por hora exacta)</span>
-                                            <span class="mt-0.5 block text-[11px] text-slate-500">Solo muestra horas en punto (10:00, 11:00, 12:00…). Si dura 2 h ocupa 2 bloques completos.</span>
-                                        </span>
-                                    </button>
-                                </div>
-                            </div>
-
                         <div class="divide-y divide-slate-100 rounded-2xl border border-slate-200">
                             <template x-for="day in businessScheduleDays" :key="day.day_of_week">
                                 <div class="p-3 space-y-2.5">
