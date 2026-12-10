@@ -2562,13 +2562,13 @@
 
             <!-- ---------------------------------------------------- Nueva cita / Retoque -->
             <template x-if="modal === 'appointment'">
-                <form class="p-6" @submit.prevent="saveAppointment()">
+                <form class="w-full max-w-full overflow-x-hidden p-4 sm:p-6" @submit.prevent="saveAppointment()">
                     <div class="flex items-center gap-2">
                         <h2 class="text-lg font-bold text-slate-900" x-text="apptForm.is_retouch ? 'Agendar retoque' : 'Nueva cita manual'"></h2>
                         <span x-show="apptForm.is_retouch" class="badge bg-amber-100 text-amber-800">Retoque</span>
                     </div>
-                    <div class="mt-5 grid gap-4 sm:grid-cols-2">
-                        <div class="sm:col-span-2" x-data="{ open: false }" @click.outside="open = false">
+                    <div class="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        <div class="min-w-0 sm:col-span-2" x-data="{ open: false }" @click.outside="open = false">
                             <label class="label" x-text="apptForm.is_retouch ? 'Servicio al que se le hará retoque' : 'Servicio'"></label>
                             <div class="relative">
                                 <button type="button" @click="open = !open" class="dropdown-trigger">
@@ -2596,7 +2596,7 @@
                             </div>
                             <p class="field-error" x-show="errors.service_id" x-text="errors.service_id"></p>
                         </div>
-                        <div class="sm:col-span-2" x-data="{ open: false }" @click.outside="open = false">
+                        <div class="min-w-0 sm:col-span-2" x-data="{ open: false }" @click.outside="open = false">
                             <label class="label" x-text="staffLabel"></label>
                             <div class="relative">
                                 <button type="button" @click="open = !open" class="dropdown-trigger">
@@ -2626,9 +2626,9 @@
                         </div>
 
                         <!-- Fila horizontal de fechas (misma estructura que agendar cita en cliente) -->
-                        <div class="sm:col-span-2">
+                        <div class="min-w-0 max-w-full sm:col-span-2">
                             <label class="label">Elige la fecha</label>
-                            <div class="no-scrollbar flex gap-2 overflow-x-auto pb-2">
+                            <div class="no-scrollbar flex w-full max-w-full gap-2 overflow-x-auto pb-2">
                                 <template x-for="day in apptDays" :key="day">
                                     <button type="button" @click="selectApptDate(day)"
                                             class="flex w-16 shrink-0 flex-col items-center rounded-2xl border py-2.5 transition"
@@ -2643,7 +2643,7 @@
                         </div>
 
                         <!-- Tabla de horarios libres (misma estructura que agendar cita en cliente) -->
-                        <div class="sm:col-span-2 border-t border-slate-100 pt-3">
+                        <div class="min-w-0 sm:col-span-2 border-t border-slate-100 pt-3">
                             <div class="mb-2.5 flex flex-wrap items-center justify-between gap-2">
                                 <p class="text-sm font-bold text-slate-800" x-text="apptForm.date ? Fmt.dateLong(apptForm.date) : 'Selecciona una fecha'"></p>
                                 <span x-show="!apptSlotsLoading && apptSlots.length" class="text-xs text-slate-500" x-text="apptSlots.length + ' horario(s) disponible(s)'"></span>
