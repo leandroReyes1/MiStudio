@@ -172,6 +172,14 @@ function admin() {
         products: { items: [], loading: false },
         orders: { q: '', status: '', items: [], summary: {}, loading: false },
         promotions: { items: [], loading: false, tab: 'upload', uploading: false, title: '', description: '', media_url: '', link_url: '', file: null, preview: null, fileIsVideo: false },
+        promoSubTab: 'ads', // 'ads' | 'loyalty' | 'memberships'
+        loyaltyCards: [],
+        loyaltyLoading: false,
+        loyaltyForm: {},
+        qrScan: { loading: false, busy: false, manualToken: '', cameraError: null, result: null, _scanner: null },
+        membershipsList: [],
+        membershipsLoading: false,
+        membershipForm: {},
 
         modal: null,
         saving: false,
@@ -757,7 +765,11 @@ function admin() {
             if (this.section === 'clients') this.loadClients();
             if (this.section === 'products') this.loadProducts();
             if (this.section === 'orders') this.loadOrders();
-            if (this.section === 'promotions') this.loadPromotions();
+            if (this.section === 'promotions') {
+                this.loadPromotions();
+                if (this.promoSubTab === 'loyalty') this.loadLoyaltyCards();
+                if (this.promoSubTab === 'memberships') this.loadMemberships();
+            }
             if (this.section === 'gallery') this.loadGallery();
             if (this.section === 'settings') {
                 this.resetSettingsForm();
@@ -926,6 +938,37 @@ function admin() {
                 const { data } = await Api.put('/api/admin/settings', { deposit_enabled: next });
                 this.settings = data;
                 this.notify(next ? 'Cobro de anticipo activado para citas en línea.' : 'Anticipo en citas desactivado.');
+            } catch (error) {
+                this.notify(error.message, 'error');
+            }
+        },
+
+        async togglePaymentMethod(key) {
+            const next = !this.settings[key];
+            try {
+                const { data } = await Api.put('/api/admin/settings', { [key]: next });
+                this.settings = data;
+                this.settingsForm[key] = data[key];
+                const labels = {
+                    accept_online_card: 'Pago con tarjeta en línea',
+                    accept_cash: 'Pago en efectivo en sucursal',
+                    accept_transfer: 'Pago por transferencia bancaria',
+                };
+                this.notify(`${labels[key] || 'Método de pago'} ${next ? 'activado' : 'desactivado'}.`);
+            } catch (error) {
+                this.notify(error.message, 'error');
+            }
+        },
+
+        async saveTransferDetails() {
+            try {
+                const { data } = await Api.put('/api/admin/settings', {
+                    transfer_bank: this.settingsForm.transfer_bank || '',
+                    transfer_clabe: this.settingsForm.transfer_clabe || '',
+                    transfer_holder: this.settingsForm.transfer_holder || '',
+                });
+                this.settings = data;
+                this.notify('Datos bancarios de transferencia guardados.');
             } catch (error) {
                 this.notify(error.message, 'error');
             }
@@ -2790,6 +2833,292 @@ function admin() {
                 this.notify(error.message, 'error');
             } finally {
                 this.promotions.loading = false;
+            }
+        },
+
+        switchPromoSubTab(tab) {
+            this.promoSubTab = tab;
+            if (tab === 'ads') this.loadPromotions();
+            if (tab === 'loyalty') this.loadLoyaltyCards();
+            if (tab === 'memberships') this.loadMemberships();
+        },
+
+        // ============================================================ Tarjetas de Lealtad & QR
+        async loadLoyaltyCards() {
+            this.loyaltyLoading = true;
+            try {
+                this.loyaltyCards = (await Api.get('/api/admin/loyalty-cards')).data || [];
+            } catch (error) {
+                this.notify(error.message, 'error');
+            } finally {
+                this.loyaltyLoading = false;
+            }
+        },
+
+        openLoyaltyCard(card = null) {
+            this.errors = {};
+            this.loyaltyForm = card ? {
+                ...card,
+                unlimited_redemptions: card.max_redemptions === null || card.max_redemptions === undefined,
+            } : {
+                id: null,
+                service_id: this.activeServices[0]?.id ?? '',
+                title: '',
+                stamps_required: 5,
+                reward_description: '',
+                unlimited_redemptions: true,
+                max_redemptions: null,
+                validation_mode: 'auto',
+                stamp_icon_type: 'check',
+                stamp_icon_value: null,
+                is_active: true,
+            };
+            this.modal = 'loyalty_card';
+        },
+
+        async uploadLoyaltyStampIcon(event) {
+            const file = event.target?.files?.[0];
+            if (!file) return;
+            try {
+                const { data } = await Api.upload('/api/admin/loyalty-cards/icon', file);
+                this.loyaltyForm.stamp_icon_value = data.url;
+                this.notify('Ícono de sello subido.');
+            } catch (error) {
+                this.notify(error.message, 'error');
+            }
+        },
+
+        async saveLoyaltyCard() {
+            this.saving = true;
+            this.errors = {};
+            try {
+                const f = this.loyaltyForm;
+                const payload = {
+                    service_id: f.service_id,
+                    title: f.title,
+                    stamps_required: f.stamps_required,
+                    reward_description: f.reward_description,
+                    unlimited_redemptions: Boolean(f.unlimited_redemptions),
+                    max_redemptions: f.unlimited_redemptions ? null : f.max_redemptions,
+                    validation_mode: f.validation_mode,
+                    stamp_icon_type: f.stamp_icon_type,
+                    stamp_icon_value: f.stamp_icon_value,
+                    is_active: Boolean(f.is_active),
+                };
+                if (f.id) await Api.put(`/api/admin/loyalty-cards/${f.id}`, payload);
+                else await Api.post('/api/admin/loyalty-cards', payload);
+                await this.loadLoyaltyCards();
+                this.closeModal();
+                this.notify(f.id ? 'Tarjeta de lealtad actualizada.' : 'Tarjeta de lealtad creada.');
+            } catch (error) {
+                this.handleError(error);
+            } finally {
+                this.saving = false;
+            }
+        },
+
+        async toggleLoyaltyCard(card) {
+            try {
+                await Api.put(`/api/admin/loyalty-cards/${card.id}`, { is_active: !card.is_active });
+                await this.loadLoyaltyCards();
+            } catch (error) {
+                this.notify(error.message, 'error');
+            }
+        },
+
+        async deleteLoyaltyCard(card) {
+            if (!confirm(`¿Eliminar la tarjeta "${card.title}" y todo su progreso?`)) return;
+            try {
+                await Api.del(`/api/admin/loyalty-cards/${card.id}`);
+                await this.loadLoyaltyCards();
+                this.notify('Tarjeta eliminada.');
+            } catch (error) {
+                this.notify(error.message, 'error');
+            }
+        },
+
+        async openQrScanner() {
+            this.qrScan = { loading: false, busy: false, manualToken: '', cameraError: null, result: null, _scanner: null };
+            this.modal = 'loyalty_scanner';
+            this.$nextTick(() => this.startQrCamera());
+        },
+
+        async closeQrScanner() {
+            await this.stopQrCamera();
+            this.closeModal();
+        },
+
+        async stopQrCamera() {
+            if (this.qrScan._scanner) {
+                try { await this.qrScan._scanner.stop(); } catch (_) {}
+                try { this.qrScan._scanner.clear(); } catch (_) {}
+                this.qrScan._scanner = null;
+            }
+        },
+
+        ensureHtml5QrcodeScript() {
+            if (window.Html5Qrcode) return Promise.resolve(true);
+            return new Promise((resolve) => {
+                const existing = document.getElementById('html5-qrcode-script');
+                if (existing) {
+                    existing.addEventListener('load', () => resolve(Boolean(window.Html5Qrcode)), { once: true });
+                    return;
+                }
+                const s = document.createElement('script');
+                s.id = 'html5-qrcode-script';
+                s.src = 'https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js';
+                s.async = true;
+                s.onload = () => resolve(Boolean(window.Html5Qrcode));
+                s.onerror = () => resolve(false);
+                document.head.appendChild(s);
+            });
+        },
+
+        async startQrCamera() {
+            await this.stopQrCamera();
+            this.qrScan.cameraError = null;
+            const ready = await this.ensureHtml5QrcodeScript();
+            if (!ready || !window.Html5Qrcode) {
+                this.qrScan.cameraError = 'No se pudo cargar el lector de cámara. Puedes pegar el código manualmente abajo.';
+                return;
+            }
+            const el = document.getElementById('loyalty-qr-reader');
+            if (!el) return;
+            try {
+                const scanner = new window.Html5Qrcode('loyalty-qr-reader');
+                this.qrScan._scanner = scanner;
+                await scanner.start(
+                    { facingMode: 'environment' },
+                    { fps: 10, qrbox: { width: 220, height: 220 } },
+                    (decodedText) => {
+                        this.stopQrCamera();
+                        this.inspectQrToken(decodedText);
+                    },
+                    () => {},
+                );
+            } catch (err) {
+                this.qrScan.cameraError = 'No se pudo acceder a la cámara (revisa permisos del navegador). Puedes ingresar el código manualmente.';
+            }
+        },
+
+        async inspectQrToken(token) {
+            const clean = String(token || '').trim();
+            if (!clean) return;
+            this.qrScan.loading = true;
+            try {
+                const { data } = await Api.post('/api/admin/loyalty/scan', { qr_token: clean });
+                this.qrScan.result = data;
+            } catch (error) {
+                this.notify(error.message || 'QR no encontrado.', 'error');
+            } finally {
+                this.qrScan.loading = false;
+            }
+        },
+
+        async confirmQrStamp() {
+            if (!this.qrScan.result?.qr_token || this.qrScan.busy) return;
+            this.qrScan.busy = true;
+            try {
+                const { data } = await Api.post('/api/admin/loyalty/stamp', { qr_token: this.qrScan.result.qr_token });
+                this.qrScan.result = data;
+                this.notify(data.ready_to_redeem ? '¡Tarjeta completa! Ya está lista para canjear.' : 'Sello validado correctamente.');
+            } catch (error) {
+                this.notify(error.message, 'error');
+            } finally {
+                this.qrScan.busy = false;
+            }
+        },
+
+        async confirmQrRedeem() {
+            if (!this.qrScan.result?.qr_token || this.qrScan.busy) return;
+            this.qrScan.busy = true;
+            try {
+                const { data } = await Api.post('/api/admin/loyalty/redeem', { qr_token: this.qrScan.result.qr_token });
+                this.qrScan.result = data;
+                this.notify('¡Canje confirmado! La tarjeta se actualizó correctamente.');
+            } catch (error) {
+                this.notify(error.message, 'error');
+            } finally {
+                this.qrScan.busy = false;
+            }
+        },
+
+        resetQrScanner() {
+            this.qrScan.result = null;
+            this.qrScan.manualToken = '';
+            this.$nextTick(() => this.startQrCamera());
+        },
+
+        // ============================================================ Membresías
+        async loadMemberships() {
+            this.membershipsLoading = true;
+            try {
+                this.membershipsList = (await Api.get('/api/admin/memberships')).data || [];
+            } catch (error) {
+                this.notify(error.message, 'error');
+            } finally {
+                this.membershipsLoading = false;
+            }
+        },
+
+        openMembership(m = null) {
+            this.errors = {};
+            this.membershipForm = m ? { ...m } : {
+                id: null,
+                service_id: this.activeServices[0]?.id ?? '',
+                name: '',
+                description: '',
+                sessions_count: 4,
+                price: '',
+                validity_days: 30,
+                is_active: true,
+            };
+            this.modal = 'membership';
+        },
+
+        async saveMembership() {
+            this.saving = true;
+            this.errors = {};
+            try {
+                const f = this.membershipForm;
+                const payload = {
+                    service_id: f.service_id,
+                    name: f.name,
+                    description: f.description,
+                    sessions_count: f.sessions_count,
+                    price: f.price,
+                    validity_days: f.validity_days,
+                    is_active: Boolean(f.is_active),
+                };
+                if (f.id) await Api.put(`/api/admin/memberships/${f.id}`, payload);
+                else await Api.post('/api/admin/memberships', payload);
+                await this.loadMemberships();
+                this.closeModal();
+                this.notify(f.id ? 'Membresía actualizada.' : 'Membresía creada.');
+            } catch (error) {
+                this.handleError(error);
+            } finally {
+                this.saving = false;
+            }
+        },
+
+        async toggleMembership(m) {
+            try {
+                await Api.put(`/api/admin/memberships/${m.id}`, { is_active: !m.is_active });
+                await this.loadMemberships();
+            } catch (error) {
+                this.notify(error.message, 'error');
+            }
+        },
+
+        async deleteMembership(m) {
+            if (!confirm(`¿Eliminar la membresía "${m.name}"?`)) return;
+            try {
+                await Api.del(`/api/admin/memberships/${m.id}`);
+                await this.loadMemberships();
+                this.notify('Membresía eliminada.');
+            } catch (error) {
+                this.notify(error.message, 'error');
             }
         },
 

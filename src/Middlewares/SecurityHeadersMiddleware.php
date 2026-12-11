@@ -70,7 +70,7 @@ final class SecurityHeadersMiddleware implements MiddlewareInterface
             ->withHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups')
             ->withHeader(
                 'Permissions-Policy',
-                'camera=(), geolocation=(), microphone=(self), payment=*'
+                'camera=(self), geolocation=(), microphone=(self), payment=*'
             );
 
         if ($isHttps) {

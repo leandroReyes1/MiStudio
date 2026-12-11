@@ -40,19 +40,17 @@
                 <button type="button" @click="scrollToSection('inicio')" class="rounded-xl px-3.5 py-2.5 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition">Inicio</button>
                 <button type="button" @click="scrollToSection('servicios')" class="rounded-xl px-3.5 py-2.5 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition">Servicios</button>
                 <button type="button" x-show="showProducts" @click="scrollToSection('productos')" class="rounded-xl px-3.5 py-2.5 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition">Productos</button>
+                <button type="button" x-show="config.enable_promotions" @click="openPromotionsHub()" class="rounded-xl px-3.5 py-2.5 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition">Promociones</button>
                 <button type="button" @click="scrollToSection('agendar')" class="ml-1 rounded-xl bg-brand px-5 py-2.5 text-brand-contrast shadow-sm hover:bg-brand-hover transition">Agendar cita</button>
             </nav>
 
-            <!-- Acciones derechas (Desktop): Carrito + Chat con el estudio + Cuenta cliente + Claro/Nocturno -->
+            <!-- Acciones derechas (Desktop): Promociones + Chat con el estudio + Cuenta cliente + Claro/Nocturno -->
             <div class="hidden md:flex items-center gap-1.5 sm:gap-2 text-xs">
-                <!-- Botón carrito (solo si Productos está habilitado) -->
-                <button type="button" x-show="showProducts" @click="openCart()"
+                <!-- Botón Promociones (en lugar del carrito, que ahora vive en Perfil) -->
+                <button type="button" x-show="config.enable_promotions" @click="openPromotionsHub()"
                         class="relative grid h-9 w-9 place-items-center rounded-full bg-slate-100 text-slate-700 hover:bg-soft hover:text-soft-contrast transition"
-                        title="Carrito de compras" aria-label="Carrito de compras">
-                    <svg class="h-[18px] w-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M16 11V7a4 4 0 0 0-8 0v4M5 9h14l1 12H4L5 9Z"/></svg>
-                    <span x-show="cartCount > 0"
-                          class="absolute -right-1 -top-1 grid min-w-[18px] h-[18px] place-items-center rounded-full bg-brand px-1 text-[10px] font-extrabold text-brand-contrast shadow-sm"
-                          x-text="cartCount > 99 ? '99+' : cartCount"></span>
+                        title="Promociones, Lealtad y Membresías" aria-label="Promociones">
+                    <svg class="h-[18px] w-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v13m0-13V6a2 2 0 1 1 2 2h-2Zm0 0V5.5A2.5 2.5 0 1 0 9.5 8H12Zm-7 4h14M5 12a2 2 0 1 1 0-4h14a2 2 0 1 1 0 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>
                 </button>
 
                 <!-- Botón chat directo con el estudio -->
@@ -884,9 +882,74 @@
                                     <span x-show="!(config.deposit_enabled && config.mp_enabled) && !config.auto_confirm_appointments">Confirmación por el local: enviaremos tu solicitud y te notificaremos en cuanto quede confirmada.</span>
                                 </div>
 
+                                <!-- Opción automática si el cliente tiene membresía activa para este servicio -->
+                                <div x-show="activeMembershipForSelectedService"
+                                     class="rounded-2xl border border-violet-300 bg-violet-50/70 p-3.5 space-y-2">
+                                    <label class="flex items-start gap-2.5 cursor-pointer">
+                                        <input type="checkbox" class="mt-0.5 rounded border-violet-300 text-brand focus:ring-brand" x-model="useMembershipCredit">
+                                        <span class="text-xs text-violet-900">
+                                            <strong class="block text-sm">Usar mi membresía activa (<span x-text="activeMembershipForSelectedService?.membership_name"></span>)</strong>
+                                            Te quedan <strong x-text="activeMembershipForSelectedService?.sessions_remaining"></strong> sesión(es) disponibles. Esta cita se confirmará sin costo adicional ($0).
+                                        </span>
+                                    </label>
+                                </div>
+
+                                <!-- Selección de método de pago (solo métodos habilitados por el dueño) -->
+                                <div x-show="!useMembershipCredit && hasAnyPaymentOption" class="space-y-2.5 rounded-2xl border border-slate-200 bg-slate-50/60 p-3.5">
+                                    <p class="text-xs font-bold uppercase tracking-wider text-slate-500">Elige cómo deseas pagar</p>
+
+                                    <!-- Opción 1: Tarjeta en línea (Mercado Pago) -->
+                                    <button type="button" x-show="config.accept_online_card && config.mp_enabled"
+                                            @click="bookingPaymentChoice = 'online_card'"
+                                            class="w-full rounded-xl border p-3 text-left transition"
+                                            :class="bookingPaymentChoice === 'online_card' ? 'border-brand bg-white ring-2 ring-brand/20' : 'border-slate-200 bg-white/70 hover:bg-white'">
+                                        <div class="flex items-center justify-between gap-2">
+                                            <span class="text-xs sm:text-sm font-bold text-slate-900">Pago con tarjeta en línea (Mercado Pago)</span>
+                                            <span class="badge bg-soft text-soft-contrast text-[10px]" x-text="config.deposit_enabled ? ('Anticipo ' + (config.deposit_percent || 50) + '% o total') : 'Pago seguro'"></span>
+                                        </div>
+                                        <p x-show="bookingPaymentChoice === 'online_card'" class="mt-1 text-[11px] text-slate-500">
+                                            <span x-show="config.deposit_enabled && selection.service">
+                                                Anticipo de <strong class="text-slate-800" x-text="Fmt.money(Math.round((Number(selection.service?.price || 0) * (Number(config.deposit_percent || 50) / 100)) * 100) / 100)"></strong> o pago completo (<span x-text="Fmt.money(selection.service?.price || 0)"></span>) con confirmación inmediata.
+                                            </span>
+                                            <span x-show="!config.deposit_enabled">Confirmación segura mediante Mercado Pago.</span>
+                                        </p>
+                                    </button>
+
+                                    <!-- Opción 2: Efectivo en sucursal -->
+                                    <button type="button" x-show="config.accept_cash"
+                                            @click="bookingPaymentChoice = 'cash_on_site'"
+                                            class="w-full rounded-xl border p-3 text-left transition"
+                                            :class="bookingPaymentChoice === 'cash_on_site' ? 'border-brand bg-white ring-2 ring-brand/20' : 'border-slate-200 bg-white/70 hover:bg-white'">
+                                        <div class="flex items-center justify-between gap-2">
+                                            <span class="text-xs sm:text-sm font-bold text-slate-900">Pago en efectivo en sucursal</span>
+                                            <span class="badge bg-amber-100 text-amber-800 text-[10px]">Al llegar</span>
+                                        </div>
+                                        <p x-show="bookingPaymentChoice === 'cash_on_site'" class="mt-1.5 rounded-lg bg-amber-50 p-2 text-[11px] text-amber-900">
+                                            Pagarás en efectivo directamente en el establecimiento. Recuerda asistir puntual: si no te presentas a tiempo, el estudio podrá cancelar o liberar tu turno según sus políticas internas.
+                                        </p>
+                                    </button>
+
+                                    <!-- Opción 3: Transferencia bancaria -->
+                                    <button type="button" x-show="config.accept_transfer"
+                                            @click="bookingPaymentChoice = 'transfer_on_site'"
+                                            class="w-full rounded-xl border p-3 text-left transition"
+                                            :class="bookingPaymentChoice === 'transfer_on_site' ? 'border-brand bg-white ring-2 ring-brand/20' : 'border-slate-200 bg-white/70 hover:bg-white'">
+                                        <div class="flex items-center justify-between gap-2">
+                                            <span class="text-xs sm:text-sm font-bold text-slate-900">Transferencia bancaria</span>
+                                            <span class="badge bg-sky-100 text-sky-800 text-[10px]">Directa</span>
+                                        </div>
+                                        <div x-show="bookingPaymentChoice === 'transfer_on_site'" class="mt-1.5 rounded-lg bg-sky-50 p-2.5 text-[11px] text-sky-900 space-y-0.5">
+                                            <p x-show="config.transfer_bank"><strong>Banco:</strong> <span x-text="config.transfer_bank"></span></p>
+                                            <p x-show="config.transfer_clabe"><strong>CLABE / Cuenta:</strong> <span class="font-mono select-all" x-text="config.transfer_clabe"></span></p>
+                                            <p x-show="config.transfer_holder"><strong>Titular:</strong> <span x-text="config.transfer_holder"></span></p>
+                                            <p class="pt-0.5 text-sky-800/80">Acuerda el comprobante directamente con el establecimiento.</p>
+                                        </div>
+                                    </button>
+                                </div>
+
                                 <button type="submit" class="btn-primary w-full py-3.5 text-base font-bold shadow-md" :disabled="submitting">
                                     <svg x-show="submitting" class="h-5 w-5 animate-spin" fill="none" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" class="opacity-25"/><path fill="currentColor" d="M4 12a8 8 0 0 1 8-8v3a5 5 0 0 0-5 5H4Z" class="opacity-75"/></svg>
-                                    <span x-text="submitting ? 'Preparando tu reserva…' : ((config.deposit_enabled && config.mp_enabled) ? 'Continuar al pago →' : (config.auto_confirm_appointments ? 'Confirmar y agendar cita' : 'Solicitar cita'))"></span>
+                                    <span x-text="submitting ? 'Preparando tu reserva…' : (useMembershipCredit ? 'Confirmar cita con membresía ($0)' : ((bookingPaymentChoice === 'online_card' && config.deposit_enabled && config.mp_enabled && config.accept_online_card) ? 'Continuar al pago →' : (config.auto_confirm_appointments ? 'Confirmar y agendar cita' : 'Solicitar cita')))"></span>
                                 </button>
                             </form>
                         </div>
@@ -1849,21 +1912,27 @@
                     </div>
                 </div>
 
-                <!-- Pestañas: Mis citas · Mis compras (ocultas cuando está editando perfil) -->
-                <div x-show="profileTab !== 'profile' && showProducts" class="mt-4 grid grid-cols-2 gap-1 rounded-2xl bg-slate-100 p-1 text-xs font-bold">
+                <!-- Pestañas: Mis citas · Mis compras · Carrito (ocultas cuando está editando perfil) -->
+                <div x-show="profileTab !== 'profile' && showProducts" class="mt-4 grid grid-cols-3 gap-1 rounded-2xl bg-slate-100 p-1 text-xs font-bold">
                     <button type="button" @click="switchProfileTab('appointments')"
-                            class="inline-flex items-center justify-center gap-1.5 rounded-xl py-2 px-2 transition"
+                            class="inline-flex items-center justify-center gap-1 rounded-xl py-2 px-1.5 transition"
                             :class="profileTab === 'appointments' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'">
                         <svg class="h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2Z"/></svg>
-                        <span>Mis citas</span>
+                        <span class="truncate">Citas</span>
                         <span x-show="upcomingAppointmentsCount > 0" class="rounded-full bg-brand px-1.5 py-0.5 text-[10px] font-extrabold text-brand-contrast" x-text="upcomingAppointmentsCount"></span>
                     </button>
                     <button type="button" @click="switchProfileTab('orders')"
-                            class="inline-flex items-center justify-center gap-1.5 rounded-xl py-2 px-2 transition"
+                            class="inline-flex items-center justify-center gap-1 rounded-xl py-2 px-1.5 transition"
                             :class="profileTab === 'orders' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'">
                         <svg class="h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2m-6 7h6m-6 4h4"/></svg>
-                        <span>Mis compras</span>
+                        <span class="truncate">Compras</span>
                         <span x-show="activeOrdersCount > 0" class="rounded-full bg-brand px-1.5 py-0.5 text-[10px] font-extrabold text-brand-contrast" x-text="activeOrdersCount"></span>
+                    </button>
+                    <button type="button" @click="profileModal = false; openCart()"
+                            class="inline-flex items-center justify-center gap-1 rounded-xl py-2 px-1.5 text-slate-600 hover:bg-white hover:text-slate-900 transition">
+                        <svg class="h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13 5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm-8 2a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z"/></svg>
+                        <span class="truncate">Carrito</span>
+                        <span x-show="cartCount > 0" class="rounded-full bg-brand px-1.5 py-0.5 text-[10px] font-extrabold text-brand-contrast" x-text="cartCount > 99 ? '99+' : cartCount"></span>
                     </button>
                 </div>
 
@@ -2317,11 +2386,276 @@
                     <p class="mt-1">Una vez que el pedido está <strong>Listo</strong>, enviado o entregado ya no puede cancelarse desde la app. El reembolso puede tardar de <strong>2 a 10 días hábiles</strong> en reflejarse según tu banco.</p>
                 </div>
 
+                <div class="rounded-2xl border border-slate-200 bg-slate-50 p-3 text-slate-700">
+                    <p class="font-extrabold text-slate-900">Pagos en efectivo y transferencia directa en sucursal</p>
+                    <p class="mt-1">Los pagos en efectivo o por transferencia directa en el local son acordados exclusivamente entre el cliente y el establecimiento. Si agendas con pago en efectivo y no te presentas puntualmente a tu cita, el establecimiento tiene derecho a cancelar o liberar el turno según sus políticas internas de tolerancia e inasistencias, sin responsabilidad alguna para MiStudio.</p>
+                </div>
+
                 <p>Los precios, horarios, disponibilidad, existencias y entrega de servicios o productos son responsabilidad exclusiva de cada negocio participante.</p>
                 <p><strong class="text-slate-800">Desarrollo Tecnológico de Antequera S.A.S. de C.V. (Nagual Tech Studio)</strong> provee y mantiene la infraestructura tecnológica de reservas, pagos y gestión.</p>
             </div>
 
             <button type="button" class="btn-primary mt-5 w-full py-2.5 text-xs" @click="legalModal = null">Entendido</button>
+        </div>
+    </div>
+
+    <!-- ============================================================ MODAL: PROMOCIONES (LEALTAD · MEMBRESÍAS · ANUNCIOS) -->
+    <div x-show="promoHubModal" x-cloak x-transition.opacity
+         class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#121214]/65 p-0 sm:p-4 backdrop-blur-sm"
+         @click.self="promoHubModal = false" @keydown.escape.window="promoHubModal = false">
+        <div class="flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl sm:rounded-3xl bg-white shadow-2xl">
+            <div class="shrink-0 border-b border-slate-100 p-4 sm:p-5">
+                <div class="flex items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-lg font-extrabold text-slate-900">Promociones y beneficios</h2>
+                        <p class="text-xs text-slate-500" x-text="config.name"></p>
+                    </div>
+                    <button type="button" @click="promoHubModal = false" class="grid h-8 w-8 place-items-center rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-600">✕</button>
+                </div>
+                <div class="mt-3 grid grid-cols-3 gap-1 rounded-2xl bg-slate-100 p-1 text-xs font-bold">
+                    <button type="button" @click="promoHubTab = 'loyalty'"
+                            class="rounded-xl py-2 px-2 transition"
+                            :class="promoHubTab === 'loyalty' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'">
+                        Tarjetas de Lealtad
+                    </button>
+                    <button type="button" @click="promoHubTab = 'memberships'"
+                            class="rounded-xl py-2 px-2 transition"
+                            :class="promoHubTab === 'memberships' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'">
+                        Membresías
+                    </button>
+                    <button type="button" @click="promoHubTab = 'ads'"
+                            class="rounded-xl py-2 px-2 transition"
+                            :class="promoHubTab === 'ads' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'">
+                        Anuncios
+                    </button>
+                </div>
+            </div>
+
+            <div class="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+                <!-- TAB 1: TARJETAS DE LEALTAD -->
+                <div x-show="promoHubTab === 'loyalty'" class="space-y-4">
+                    <div x-show="!client" class="rounded-2xl border border-brand/30 bg-soft/40 p-4 text-center space-y-2">
+                        <p class="text-sm font-bold text-slate-900">Inicia sesión para acumular sellos y ver tu QR</p>
+                        <p class="text-xs text-slate-600">Cada tarjeta genera un código QR personal sin caducidad para tus visitas.</p>
+                        <button type="button" @click="promoHubModal = false; openAuth('login')" class="btn-primary py-2 text-xs">Iniciar sesión / Crear cuenta</button>
+                    </div>
+
+                    <template x-for="card in loyaltyCards" :key="'cloy-' + card.id">
+                        <div class="rounded-3xl border border-slate-200 bg-gradient-to-br from-white to-slate-50 p-5 shadow-sm space-y-4">
+                            <div class="flex items-center justify-between gap-3">
+                                <div class="flex items-center gap-3 min-w-0">
+                                    <img x-show="config.logo_url" :src="config.logo_url" alt="" class="h-10 w-10 rounded-xl object-cover ring-1 ring-slate-200">
+                                    <span x-show="!config.logo_url" class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand text-brand-contrast font-extrabold text-sm" x-text="Fmt.initials(config.name || 'MS')"></span>
+                                    <div class="min-w-0">
+                                        <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400 truncate" x-text="config.name"></p>
+                                        <h3 class="text-base font-extrabold text-slate-900 truncate" x-text="card.title"></h3>
+                                    </div>
+                                </div>
+                                <span class="badge bg-soft text-soft-contrast shrink-0" x-text="card.service_name"></span>
+                            </div>
+
+                            <p class="rounded-xl bg-white px-3 py-2 text-xs text-slate-600 border border-slate-100">
+                                <strong class="text-slate-900">Recompensa:</strong> <span x-text="card.reward_description"></span>
+                            </p>
+
+                            <!-- Círculos de progreso -->
+                            <div class="flex flex-wrap items-center justify-center gap-2.5 py-2">
+                                <template x-for="n in card.stamps_required" :key="'st-' + card.id + '-' + n">
+                                    <div class="grid h-11 w-11 place-items-center rounded-full border-2 transition"
+                                         :class="(card.progress && n <= card.progress.current_stamps)
+                                             ? (card.stamp_icon_type === 'check' ? 'border-emerald-500 bg-emerald-500 text-white shadow-sm' : 'border-brand bg-soft text-brand shadow-sm')
+                                             : 'border-dashed border-slate-300 bg-white text-slate-300'">
+                                        <template x-if="card.progress && n <= card.progress.current_stamps">
+                                            <span>
+                                                <template x-if="card.stamp_icon_type === 'custom' && card.stamp_icon_value">
+                                                    <img :src="card.stamp_icon_value" alt="Sello" class="h-10 w-10 rounded-full object-cover">
+                                                </template>
+                                                <template x-if="card.stamp_icon_type === 'preset'">
+                                                    <span class="text-lg leading-none" x-text="loyaltyPresetGlyph(card.stamp_icon_value)"></span>
+                                                </template>
+                                                <template x-if="card.stamp_icon_type === 'check'">
+                                                    <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3"><path stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7"/></svg>
+                                                </template>
+                                            </span>
+                                        </template>
+                                        <span x-show="!card.progress || n > card.progress.current_stamps" class="text-xs font-bold" x-text="n"></span>
+                                    </div>
+                                </template>
+                            </div>
+
+                            <!-- Felicitación cuando está lista para canjear -->
+                            <div x-show="card.progress?.ready_to_redeem"
+                                 class="rounded-2xl border border-emerald-300 bg-emerald-50 p-3.5 text-center text-xs text-emerald-900">
+                                <p class="font-extrabold text-sm">¡Completaste tu tarjeta!</p>
+                                <p class="mt-0.5">Ya puedes pasar a canjear tu <strong x-text="card.reward_description"></strong> mostrando este código QR (sin fecha de caducidad).</p>
+                            </div>
+
+                            <!-- QR único del cliente para esta tarjeta -->
+                            <div x-show="card.progress?.qr_token" class="flex flex-col items-center gap-2 border-t border-slate-100 pt-4">
+                                <img :src="'https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=' + encodeURIComponent(card.progress?.qr_token || '')"
+                                     alt="QR de Lealtad" class="h-36 w-36 rounded-2xl border border-slate-200 bg-white p-2 shadow-xs">
+                                <span class="badge"
+                                      :class="card.progress?.ready_to_redeem ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-600'"
+                                      x-text="card.progress?.ready_to_redeem ? 'Listo para canjear · Sin caducidad' : ((card.progress?.current_stamps || 0) + ' de ' + card.stamps_required + ' sellos · ' + (card.validation_mode === 'auto' ? 'Se suma automáticamente' : 'Muestra este QR en sucursal'))"></span>
+                            </div>
+                        </div>
+                    </template>
+
+                    <div x-show="!loyaltyCards.length" class="rounded-2xl bg-slate-50 p-8 text-center text-sm text-slate-500">
+                        Este estudio aún no tiene tarjetas de lealtad activas.
+                    </div>
+                </div>
+
+                <!-- TAB 2: MEMBRESÍAS -->
+                <div x-show="promoHubTab === 'memberships'" class="space-y-4">
+                    <!-- Mis membresías compradas -->
+                    <div x-show="client && myMemberships.length" class="space-y-3">
+                        <p class="text-xs font-bold uppercase tracking-wider text-slate-400">Tus membresías</p>
+                        <template x-for="cm in myMemberships" :key="'mycm-' + cm.id">
+                            <div class="rounded-2xl border p-4 space-y-2.5"
+                                 :class="cm.status === 'active' ? 'border-violet-300 bg-violet-50/40' : 'border-slate-200 bg-slate-50 opacity-75'">
+                                <div class="flex items-start justify-between gap-2">
+                                    <div>
+                                        <span class="badge" :class="cm.status === 'active' ? 'bg-violet-600 text-white' : 'bg-slate-200 text-slate-600'"
+                                              x-text="cm.status === 'active' ? 'Activa' : (cm.status === 'exhausted' ? 'Sesiones completadas' : 'Vencida')"></span>
+                                        <h4 class="mt-1 font-extrabold text-slate-900" x-text="cm.membership_name"></h4>
+                                        <p class="text-xs text-slate-600" x-text="cm.service_name"></p>
+                                    </div>
+                                    <div class="text-right shrink-0">
+                                        <p class="text-sm font-extrabold text-violet-800" x-text="cm.sessions_remaining + ' de ' + cm.sessions_total + ' disponibles'"></p>
+                                        <p class="text-[11px] text-slate-500">Vence: <strong x-text="Fmt.dateShort((cm.expires_at || '').slice(0, 10))"></strong></p>
+                                    </div>
+                                </div>
+                                <div x-show="cm.status === 'active' && cm.sessions_remaining > 0" class="pt-1">
+                                    <button type="button" @click="openMembershipBooking(cm)" class="btn-primary w-full py-2 text-xs">
+                                        Agendar sesiones con mi membresía →
+                                    </button>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+
+                    <!-- Catálogo de membresías disponibles para comprar -->
+                    <div class="space-y-3">
+                        <p class="text-xs font-bold uppercase tracking-wider text-slate-400">Membresías disponibles</p>
+                        <template x-for="m in membershipsCatalog" :key="'catm-' + m.id">
+                            <div class="rounded-2xl border border-slate-200 bg-white p-4 space-y-2.5">
+                                <div class="flex items-start justify-between gap-2">
+                                    <div>
+                                        <span class="badge bg-violet-100 text-violet-800" x-text="m.sessions_count + ' sesiones · ' + m.validity_days + ' días de vigencia'"></span>
+                                        <h4 class="mt-1 font-extrabold text-slate-900" x-text="m.name"></h4>
+                                        <p class="text-xs text-slate-500">Incluye: <strong class="text-slate-700" x-text="m.service_name"></strong></p>
+                                    </div>
+                                    <p class="text-lg font-extrabold text-brand shrink-0" x-text="Fmt.money(m.price)"></p>
+                                </div>
+                                <p x-show="m.description" class="text-xs text-slate-500" x-text="m.description"></p>
+                                <button type="button" @click="buyMembership(m)" :disabled="membershipPaying"
+                                        class="btn-primary w-full py-2.5 text-xs">
+                                    <span x-text="client ? ('Comprar membresía · ' + Fmt.money(m.price)) : 'Inicia sesión para comprar'"></span>
+                                </button>
+                            </div>
+                        </template>
+                        <div x-show="!membershipsCatalog.length" class="rounded-2xl bg-slate-50 p-8 text-center text-sm text-slate-500">
+                            Este estudio aún no tiene membresías publicadas.
+                        </div>
+                    </div>
+
+                    <!-- Pago de membresía con Mercado Pago Brick -->
+                    <div x-show="pendingMembershipPurchase" class="rounded-2xl border border-brand/40 bg-white p-4 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <p class="text-sm font-extrabold text-slate-900" x-text="'Pagar: ' + (pendingMembershipPurchase?.membership_name || '')"></p>
+                            <button type="button" @click="cancelPendingMembershipPay()" class="text-xs font-semibold text-slate-400 hover:text-slate-700">Cancelar</button>
+                        </div>
+                        <div id="mp-membership-brick-container" class="min-h-[200px]"></div>
+                        <p x-show="mpBrickError" class="rounded-xl bg-rose-50 p-2.5 text-xs text-rose-700" x-text="mpBrickError"></p>
+                    </div>
+                </div>
+
+                <!-- TAB 3: ANUNCIOS VIGENTES -->
+                <div x-show="promoHubTab === 'ads'" class="space-y-3">
+                    <template x-for="promo in promotions" :key="'hub-p-' + promo.id">
+                        <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+                            <img x-show="promo.media_type === 'image'" :src="promo.media_url" :alt="promo.title || 'Anuncio'" class="w-full max-h-64 object-cover">
+                            <video x-show="promo.media_type === 'video'" :src="promo.media_url" controls class="w-full max-h-64 bg-black"></video>
+                            <div class="p-3.5">
+                                <p class="font-bold text-slate-900 text-sm" x-text="promo.title || 'Promoción'"></p>
+                                <p x-show="promo.description" class="mt-1 text-xs text-slate-500" x-text="promo.description"></p>
+                                <a x-show="promo.link_url || promo.media_type === 'link'" :href="promo.link_url || promo.media_url" target="_blank" rel="noopener" class="mt-2 inline-block text-xs font-bold text-brand hover:underline">Ver más →</a>
+                            </div>
+                        </div>
+                    </template>
+                    <div x-show="!promotions.length" class="rounded-2xl bg-slate-50 p-8 text-center text-sm text-slate-500">
+                        No hay anuncios vigentes en este momento.
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================================ MODAL: AGENDAR SESIONES DE MEMBRESÍA (1 O TODAS A LA VEZ) -->
+    <div x-show="membershipBookModal && activeBookingMembership" x-cloak x-transition.opacity
+         class="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-[#121214]/65 p-0 sm:p-4 backdrop-blur-sm"
+         @click.self="membershipBookModal = false">
+        <div class="w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-white p-5 sm:p-6 shadow-2xl space-y-4">
+            <div class="flex items-start justify-between gap-2">
+                <div>
+                    <span class="badge bg-violet-100 text-violet-800" x-text="(activeBookingMembership?.sessions_remaining || 0) + ' sesión(es) disponible(s)'"></span>
+                    <h3 class="mt-1 text-lg font-extrabold text-slate-900" x-text="activeBookingMembership?.membership_name"></h3>
+                    <p class="text-xs text-slate-500">Elige una o varias fechas dentro de tu vigencia (hasta <strong x-text="Fmt.dateShort((activeBookingMembership?.expires_at || '').slice(0, 10))"></strong>).</p>
+                </div>
+                <button type="button" @click="membershipBookModal = false" class="grid h-8 w-8 place-items-center rounded-xl text-slate-400 hover:bg-slate-100">✕</button>
+            </div>
+
+            <!-- Fila horizontal de fechas -->
+            <div>
+                <label class="label">Fecha</label>
+                <div class="no-scrollbar flex gap-2 overflow-x-auto pb-2">
+                    <template x-for="day in days" :key="'mbd-' + day">
+                        <button type="button" x-show="day <= (activeBookingMembership?.expires_at || '9999-12-31').slice(0, 10)"
+                                @click="selectMembershipBookDate(day)"
+                                class="flex w-16 shrink-0 flex-col items-center rounded-2xl border py-2.5 transition"
+                                :class="mbDate === day ? 'border-brand bg-brand text-brand-contrast shadow-md' : 'border-slate-200 bg-white hover:border-brand/50'">
+                            <span class="text-[11px] font-semibold uppercase opacity-85" x-text="day === today ? 'Hoy' : Fmt.weekdayShort(day)"></span>
+                            <span class="text-xl font-extrabold leading-tight my-0.5" x-text="Number(day.slice(8))"></span>
+                            <span class="text-[11px] opacity-85" x-text="Fmt.monthShort(day)"></span>
+                        </button>
+                    </template>
+                </div>
+            </div>
+
+            <!-- Horarios libres -->
+            <div>
+                <p class="text-xs font-bold text-slate-700 mb-2" x-text="mbDate ? Fmt.dateLong(mbDate) : ''"></p>
+                <div x-show="mbSlotsLoading" class="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                    <template x-for="i in 8" :key="'mbsl-' + i"><div class="h-9 animate-pulse rounded-xl bg-slate-100"></div></template>
+                </div>
+                <div x-show="!mbSlotsLoading && mbSlots.length" class="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-44 overflow-y-auto">
+                    <template x-for="slot in mbSlots" :key="'mbs-' + slot.start">
+                        <button type="button" @click="toggleMembershipQueuedSlot(mbDate, slot.start)"
+                                class="rounded-xl border py-2 text-xs font-semibold transition"
+                                :class="isMembershipSlotQueued(mbDate, slot.start) ? 'border-violet-600 bg-violet-600 text-white shadow-sm' : 'border-slate-200 bg-white text-slate-700 hover:border-brand'"
+                                x-text="slot.start"></button>
+                    </template>
+                </div>
+                <p x-show="!mbSlotsLoading && !mbSlots.length" class="rounded-xl bg-slate-50 p-3 text-center text-xs text-slate-500">Sin horarios libres este día.</p>
+            </div>
+
+            <!-- Sesiones seleccionadas en cola -->
+            <div x-show="mbQueue.length" class="rounded-2xl border border-violet-200 bg-violet-50/50 p-3 space-y-1.5">
+                <p class="text-xs font-bold text-violet-900" x-text="'Sesiones seleccionadas (' + mbQueue.length + ' / ' + (activeBookingMembership?.sessions_remaining || 0) + ')'"></p>
+                <template x-for="(item, idx) in mbQueue" :key="item.date + '_' + item.start_time">
+                    <div class="flex items-center justify-between rounded-xl bg-white px-3 py-1.5 text-xs">
+                        <span class="font-semibold text-slate-800" x-text="Fmt.dateShort(item.date) + ' · ' + item.start_time"></span>
+                        <button type="button" @click="mbQueue.splice(idx, 1)" class="text-rose-600 font-bold hover:underline">Quitar</button>
+                    </div>
+                </template>
+            </div>
+
+            <div class="flex justify-end gap-2 pt-2">
+                <button type="button" class="btn-light text-xs" @click="membershipBookModal = false">Cancelar</button>
+                <button type="button" class="btn-primary text-xs" :disabled="mbBooking || !mbQueue.length" @click="confirmMembershipBooking()"
+                        x-text="mbBooking ? 'Agendando…' : ('Confirmar ' + mbQueue.length + ' sesión(es) sin costo')"></button>
+            </div>
         </div>
     </div>
 
@@ -2482,21 +2816,18 @@
                 <span class="mt-1 text-[10px] font-extrabold leading-none text-brand">Agendar</span>
             </button>
 
-            <!-- Carrito (solo si Productos está activo) -->
-            <button type="button" x-show="showProducts" @click="openCart()"
+            <!-- Promociones (en lugar del carrito, que ahora vive en Perfil) -->
+            <button type="button" x-show="config.enable_promotions" @click="openPromotionsHub()"
                     class="relative flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl py-1 transition"
-                    :class="cartModal ? 'text-brand font-bold' : 'text-slate-500 hover:text-slate-900'"
-                    aria-label="Carrito de compras">
+                    :class="promoHubModal ? 'text-brand font-bold' : 'text-slate-500 hover:text-slate-900'"
+                    aria-label="Promociones">
                 <span class="relative">
-                    <svg class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13 5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm-8 2a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z"/></svg>
-                    <span x-show="cartCount > 0"
-                          class="absolute -right-2 -top-1.5 grid min-w-[16px] h-[16px] place-items-center rounded-full bg-brand px-1 text-[9px] font-extrabold text-brand-contrast shadow-sm"
-                          x-text="cartCount > 99 ? '99+' : cartCount"></span>
+                    <svg class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v13m0-13V6a2 2 0 1 1 2 2h-2Zm0 0V5.5A2.5 2.5 0 1 0 9.5 8H12Zm-7 4h14M5 12a2 2 0 1 1 0-4h14a2 2 0 1 1 0 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>
                 </span>
-                <span class="truncate text-[10px] leading-none">Carrito</span>
+                <span class="truncate text-[10px] leading-none">Promos</span>
             </button>
 
-            <!-- Perfil del usuario (al final) -->
+            <!-- Perfil del usuario (al final, con indicador de carrito si aplica) -->
             <button type="button" @click="mobileMenuOpen = true"
                     class="relative flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl py-1 transition"
                     :class="(mobileMenuOpen || profileModal) ? 'text-brand font-bold' : 'text-slate-500 hover:text-slate-900'"

@@ -16,7 +16,11 @@ final class ClientRepository extends Repository
               WHERE a2.tenant_id = c.tenant_id AND a2.client_id = c.id AND a2.status = 'completed') AS last_visit,
             (SELECT COUNT(*) FROM chat_messages cm
               WHERE cm.tenant_id = c.tenant_id AND cm.client_id = c.id AND cm.sender_type = 'client' AND cm.is_read = 0
-                AND cm.created_at >= DATE_SUB(NOW(), INTERVAL COALESCE((SELECT t.chat_retention_days FROM tenants t WHERE t.id = c.tenant_id), 7) DAY)) AS unread_chat_count
+                AND cm.created_at >= DATE_SUB(NOW(), INTERVAL COALESCE((SELECT t.chat_retention_days FROM tenants t WHERE t.id = c.tenant_id), 7) DAY)) AS unread_chat_count,
+            EXISTS(SELECT 1 FROM client_memberships cmem
+              WHERE cmem.tenant_id = c.tenant_id AND cmem.client_id = c.id
+                AND cmem.status = 'active' AND cmem.payment_status = 'paid'
+                AND cmem.expires_at >= NOW() AND cmem.sessions_used < cmem.sessions_total) AS has_active_membership
         FROM clients c";
 
     /** @return list<array<string, mixed>> */
@@ -200,6 +204,7 @@ final class ClientRepository extends Repository
         $row['no_show_count'] = (int) $row['no_show_count'];
         $row['appointments_count'] = (int) $row['appointments_count'];
         $row['unread_chat_count'] = (int) ($row['unread_chat_count'] ?? 0);
+        $row['has_active_membership'] = (bool) ($row['has_active_membership'] ?? false);
 
         return $row;
     }

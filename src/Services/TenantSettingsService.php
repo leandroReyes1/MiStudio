@@ -75,6 +75,12 @@ final class TenantSettingsService
             'mp_public_key'             => !empty($tenant['mp_connected_at']) ? ($tenant['mp_public_key'] ?? null) : null,
             'deposit_enabled'           => !empty($tenant['mp_connected_at']) && (bool) ($tenant['deposit_enabled'] ?? false),
             'deposit_percent'           => max(10, min(100, (int) ($tenant['deposit_percent'] ?? 50))),
+            'accept_online_card'        => !empty($tenant['mp_connected_at']) && (array_key_exists('accept_online_card', $tenant) ? (bool) $tenant['accept_online_card'] : true),
+            'accept_cash'               => (bool) ($tenant['accept_cash'] ?? false),
+            'accept_transfer'           => (bool) ($tenant['accept_transfer'] ?? false),
+            'transfer_bank'             => $tenant['transfer_bank'] ?? null,
+            'transfer_clabe'            => $tenant['transfer_clabe'] ?? null,
+            'transfer_holder'           => $tenant['transfer_holder'] ?? null,
             'google_client_id'          => ($_ENV['GOOGLE_CLIENT_ID'] ?? '') !== '' ? (string) $_ENV['GOOGLE_CLIENT_ID'] : null,
             'logo_url'           => $tenant['logo_url'],
             'booking_notice'     => $tenant['booking_notice'],
@@ -118,6 +124,12 @@ final class TenantSettingsService
         $tenant['mp_connected'] = !empty($tenant['mp_connected_at']);
         $tenant['deposit_enabled'] = (bool) ($tenant['deposit_enabled'] ?? false);
         $tenant['deposit_percent'] = max(10, min(100, (int) ($tenant['deposit_percent'] ?? 50)));
+        $tenant['accept_online_card'] = array_key_exists('accept_online_card', $tenant) ? (bool) $tenant['accept_online_card'] : true;
+        $tenant['accept_cash'] = (bool) ($tenant['accept_cash'] ?? false);
+        $tenant['accept_transfer'] = (bool) ($tenant['accept_transfer'] ?? false);
+        $tenant['transfer_bank'] = $tenant['transfer_bank'] ?? null;
+        $tenant['transfer_clabe'] = $tenant['transfer_clabe'] ?? null;
+        $tenant['transfer_holder'] = $tenant['transfer_holder'] ?? null;
         $tenant['business_schedules'] = $this->schedules->forTenant($tenantId);
         $tenant['closure'] = self::formatClosure($tenant);
         $tenant['subscription_info'] = $this->buildSubscriptionInfoAndNotify($tenant);
@@ -402,6 +414,12 @@ final class TenantSettingsService
             'chat_retention_days'       => $this->retentionDays($v, $merged),
             'deposit_enabled'           => $v->bool('deposit_enabled', default: false),
             'deposit_percent'           => $v->int('deposit_percent', min: 10, max: 100) ?? 50,
+            'accept_online_card'        => $v->bool('accept_online_card', default: true),
+            'accept_cash'               => $v->bool('accept_cash', default: false),
+            'accept_transfer'           => $v->bool('accept_transfer', default: false),
+            'transfer_bank'             => $v->string('transfer_bank', max: 100),
+            'transfer_clabe'            => $v->string('transfer_clabe', max: 64),
+            'transfer_holder'           => $v->string('transfer_holder', max: 120),
             'logo_url'                  => $this->imageUrl($v, $merged, 'logo_url'),
             'booking_notice'  => $v->string('booking_notice', max: 2000),
             'whatsapp_number' => $v->phone('whatsapp_number', countryCode: $this->policy->countryCode),

@@ -8,6 +8,8 @@ use App\Controllers\Admin\CallController as AdminCallController;
 use App\Controllers\Admin\ChatController as AdminChatController;
 use App\Controllers\Admin\ClientController;
 use App\Controllers\Admin\GalleryController;
+use App\Controllers\Admin\LoyaltyController;
+use App\Controllers\Admin\MembershipController;
 use App\Controllers\Admin\OrderController as AdminOrderController;
 use App\Controllers\Admin\ProductController;
 use App\Controllers\Admin\PromotionController;
@@ -21,6 +23,7 @@ use App\Controllers\PageController;
 use App\Controllers\SuperAdminController;
 use App\Controllers\Portal\BookingController;
 use App\Controllers\Portal\ClientAuthController;
+use App\Controllers\Portal\LoyaltyMembershipController;
 use App\Controllers\Portal\OrderController as PortalOrderController;
 use App\Controllers\Portal\PortalController;
 use App\Middlewares\OwnerAuthMiddleware;
@@ -155,6 +158,11 @@ return static function (App $app): void {
         $group->get('/gallery', [PortalController::class, 'gallery']);
         $group->get('/products', [PortalController::class, 'products']);
         $group->get('/promotions', [PortalController::class, 'promotions']);
+        $group->get('/loyalty-cards', [LoyaltyMembershipController::class, 'loyaltyCards']);
+        $group->get('/memberships', [LoyaltyMembershipController::class, 'memberships']);
+        $group->post('/memberships/{id:[0-9]+}/purchase', [LoyaltyMembershipController::class, 'purchaseMembership']);
+        $group->post('/client-memberships/{id:[0-9]+}/pay', [LoyaltyMembershipController::class, 'payMembership']);
+        $group->post('/client-memberships/{id:[0-9]+}/book', [LoyaltyMembershipController::class, 'bookMembershipSessions']);
         $group->post('/appointments', [BookingController::class, 'store']);
         $group->post('/appointments/{id:[0-9]+}/pay', [MercadoPagoController::class, 'payAppointment']);
         $group->post('/orders', [PortalOrderController::class, 'store']);
@@ -262,13 +270,27 @@ return static function (App $app): void {
             $m->delete('/products/{id:[0-9]+}/image', [ProductController::class, 'deleteImage']);
         })->add(new StaffPermissionMiddleware('products'));
 
-        // Módulo: Promociones (permiso 'promotions')
+        // Módulo: Promociones (permiso 'promotions') -> Anuncios + Tarjetas de Lealtad + Membresías
         $group->group('', function (RouteCollectorProxy $m): void {
             $m->get('/promotions', [PromotionController::class, 'index']);
             $m->post('/promotions', [PromotionController::class, 'storeLink']);
             $m->post('/promotions/upload', [PromotionController::class, 'upload']);
             $m->put('/promotions/{id:[0-9]+}', [PromotionController::class, 'update']);
             $m->delete('/promotions/{id:[0-9]+}', [PromotionController::class, 'destroy']);
+
+            $m->get('/loyalty-cards', [LoyaltyController::class, 'index']);
+            $m->post('/loyalty-cards', [LoyaltyController::class, 'store']);
+            $m->put('/loyalty-cards/{id:[0-9]+}', [LoyaltyController::class, 'update']);
+            $m->delete('/loyalty-cards/{id:[0-9]+}', [LoyaltyController::class, 'destroy']);
+            $m->post('/loyalty-cards/icon', [LoyaltyController::class, 'uploadIcon']);
+            $m->post('/loyalty/scan', [LoyaltyController::class, 'inspectQr']);
+            $m->post('/loyalty/stamp', [LoyaltyController::class, 'stampQr']);
+            $m->post('/loyalty/redeem', [LoyaltyController::class, 'redeemQr']);
+
+            $m->get('/memberships', [MembershipController::class, 'index']);
+            $m->post('/memberships', [MembershipController::class, 'store']);
+            $m->put('/memberships/{id:[0-9]+}', [MembershipController::class, 'update']);
+            $m->delete('/memberships/{id:[0-9]+}', [MembershipController::class, 'destroy']);
         })->add(new StaffPermissionMiddleware('promotions'));
 
         // Módulo: Galería de trabajos (permiso 'gallery')

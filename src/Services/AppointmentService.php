@@ -9,6 +9,7 @@ use App\Exceptions\NotFoundException;
 use App\Exceptions\ValidationException;
 use App\Repositories\AppointmentRepository;
 use App\Repositories\ClientRepository;
+use App\Repositories\MembershipRepository;
 use App\Repositories\ServiceRepository;
 use App\Repositories\StaffRepository;
 use App\Repositories\StaffScheduleRepository;
@@ -66,6 +67,8 @@ final class AppointmentService
         private readonly NotificationService $notifications,
         private readonly Transaction $transaction,
         private readonly BookingPolicy $policy,
+        private readonly ?MembershipRepository $memberships = null,
+        private readonly ?LoyaltyService $loyalty = null,
     ) {
     }
 
@@ -138,11 +141,13 @@ final class AppointmentService
             'start_time'     => $a['start_time'],
             'end_time'       => $a['end_time'],
             'is_retouch'     => (bool) ($a['is_retouch'] ?? false),
-            'total_price'    => $a['total_price'],
-            'deposit_amount' => $a['deposit_amount'],
-            'payment_status' => $a['payment_status'],
-            'payment_due_at' => $a['payment_due_at'] ?? null,
-            'requires_payment' => ($a['payment_status'] === 'pending' && $a['deposit_amount'] > 0),
+            'total_price'          => $a['total_price'],
+            'deposit_amount'       => $a['deposit_amount'],
+            'payment_status'       => $a['payment_status'],
+            'payment_method'       => $a['payment_method'] ?? null,
+            'client_membership_id' => $a['client_membership_id'] ?? null,
+            'payment_due_at'       => $a['payment_due_at'] ?? null,
+            'requires_payment'     => ($a['payment_status'] === 'pending' && $a['deposit_amount'] > 0),
             'client_notes'   => $a['client_notes'],
             'service'        => ['id' => $a['service_id'], 'name' => $a['service_name']],
             'staff'          => ['id' => $a['staff_id'], 'name' => $a['staff_name'], 'avatar_url' => $a['staff_avatar_url']],
@@ -220,6 +225,10 @@ final class AppointmentService
             } elseif ($from === 'no_show') {
                 $this->clients->decrementNoShow($tenantId, $appointment['client_id']);
             }
+
+            if ($to === 'cancelled' && !empty($appointment['client_membership_id']) && $this->memberships !== null) {
+                $this->memberships->refundSession($tenantId, (int) $appointment['client_membership_id']);
+            }
         });
 
         $updated = $this->get($tenantId, $id, sync: false);
@@ -229,6 +238,8 @@ final class AppointmentService
                 $this->notifications->notifyConfirmed($tenantId, $updated);
             } elseif ($to === 'cancelled' && in_array($previousStatus, ['pending', 'confirmed'], true)) {
                 $this->notifications->notifyCancelled($tenantId, $updated);
+            } elseif ($to === 'completed' && $this->loyalty !== null) {
+                $this->loyalty->awardAutoStampForAppointment($tenantId, $updated);
             }
         }
 
@@ -373,6 +384,8 @@ final class AppointmentService
         $notes = $v->string('client_notes', max: 500);
         $clientEmail = $v->email('client_email');
         $isRetouch = $v->bool('is_retouch', default: false);
+        $clientMembershipId = !$isAdmin ? $v->int('client_membership_id', min: 1) : null;
+        $paymentChoice = !$isAdmin ? ($v->in('payment_choice', ['online_card', 'cash_on_site', 'transfer_on_site']) ?? 'online_card') : null;
         $customPrice = ($isAdmin && isset($input['custom_price']) && $input['custom_price'] !== '')
             ? $v->decimal('custom_price', required: false, min: 0, max: 99999999.99)
             : null;
@@ -387,11 +400,30 @@ final class AppointmentService
         }
 
         $tenant = $this->tenants->findById($tenantId);
+        $acceptOnlineCard = !empty($tenant['mp_public_key']) && !empty($tenant['mp_connected_at'])
+            && (array_key_exists('accept_online_card', $tenant) ? !empty($tenant['accept_online_card']) : true);
+        $acceptCash = !empty($tenant['accept_cash']);
+        $acceptTransfer = !empty($tenant['accept_transfer']);
+
         if ($isAdmin) {
             $status = $v->in('status', self::BLOCKING) ?? 'confirmed';
         } else {
-            $requiresDeposit = !empty($tenant['deposit_enabled']) && !empty($tenant['mp_public_key']);
-            $status = (!$requiresDeposit && !empty($tenant['auto_confirm_appointments'])) ? 'confirmed' : 'pending';
+            if ($clientMembershipId !== null) {
+                $status = 'confirmed';
+            } elseif ($paymentChoice === 'cash_on_site') {
+                if (!$acceptCash) {
+                    throw new ValidationException(['payment_choice' => 'El pago en efectivo en sucursal no está habilitado en este estudio.']);
+                }
+                $status = !empty($tenant['auto_confirm_appointments']) ? 'confirmed' : 'pending';
+            } elseif ($paymentChoice === 'transfer_on_site') {
+                if (!$acceptTransfer) {
+                    throw new ValidationException(['payment_choice' => 'El pago por transferencia no está habilitado en este estudio.']);
+                }
+                $status = !empty($tenant['auto_confirm_appointments']) ? 'confirmed' : 'pending';
+            } else {
+                $requiresDeposit = $acceptOnlineCard && !empty($tenant['deposit_enabled']);
+                $status = (!$requiresDeposit && !empty($tenant['auto_confirm_appointments'])) ? 'confirmed' : 'pending';
+            }
         }
         $ignoreSchedule = $isAdmin && $v->bool('ignore_schedule');
         if ($ignoreSchedule && $staffId === null) {
@@ -495,17 +527,42 @@ final class AppointmentService
             $paymentStatus = 'paid';
             $paymentMethod = $manualPaymentMethod;
             $depositAmount = $effectivePrice;
-        } elseif (!$isAdmin && $tenant !== null && !empty($tenant['deposit_enabled']) && !empty($tenant['mp_public_key']) && $effectivePrice > 0) {
+        } elseif (!$isAdmin && $clientMembershipId !== null) {
+            $status = 'confirmed';
+            $paymentStatus = 'paid';
+            $paymentMethod = 'membership';
+            $depositAmount = 0.0;
+            $effectivePrice = 0.0;
+        } elseif (!$isAdmin && in_array($paymentChoice, ['cash_on_site', 'transfer_on_site'], true)) {
+            $paymentStatus = 'unpaid';
+            $paymentMethod = $paymentChoice;
+            $depositAmount = 0.0;
+        } elseif (!$isAdmin && $tenant !== null && $acceptOnlineCard && !empty($tenant['deposit_enabled']) && $effectivePrice > 0) {
             $pct = max(10, min(100, (int) ($tenant['deposit_percent'] ?? 50)));
             $depositAmount = round($effectivePrice * ($pct / 100), 2);
             $paymentStatus = 'pending';
+            $paymentMethod = 'online_card';
         }
 
         $appointmentId = $this->transaction->run(function () use (
             $tenantId, $candidates, $explicit, $ignoreSchedule, $dayOfWeek, $date, $start, $end, $blockEnd,
-            $service, $isRetouch, $effectivePrice, $status, $notes, $clientEmail, $depositAmount, $paymentStatus, $paymentMethod, $paymentDueAt,
+            $service, $isRetouch, $clientMembershipId, $effectivePrice, $status, $notes, $clientEmail, $depositAmount, $paymentStatus, $paymentMethod, $paymentDueAt,
             $clientId, $clientName, $clientPhone,
         ): int {
+            $resolvedClientId = $clientId ?? $this->clients->upsertByPhone($tenantId, $clientName, $clientPhone);
+
+            if ($clientMembershipId !== null && $this->memberships !== null) {
+                $cm = $this->memberships->findClientMembership($tenantId, $clientMembershipId);
+                if (
+                    $cm === null
+                    || (int) $cm['client_id'] !== $resolvedClientId
+                    || (int) $cm['service_id'] !== (int) $service['id']
+                    || !$this->memberships->consumeSession($tenantId, $clientMembershipId)
+                ) {
+                    throw new ConflictException('No tienes sesiones disponibles en esa membresía para este servicio.', 'MEMBERSHIP_UNAVAILABLE');
+                }
+            }
+
             foreach ($candidates as $candidateId) {
                 $member = $this->staff->lockForBooking($tenantId, $candidateId);
                 if ($member === null || !$member['is_active']) {
@@ -534,22 +591,23 @@ final class AppointmentService
                 }
 
                 return $this->appointments->create($tenantId, [
-                    'client_id'        => $clientId ?? $this->clients->upsertByPhone($tenantId, $clientName, $clientPhone),
-                    'staff_id'         => $candidateId,
-                    'service_id'       => $service['id'],
-                    'is_retouch'       => $isRetouch ? 1 : 0,
-                    'appointment_date' => $date,
-                    'start_time'       => Time::fromMinutes($start),
-                    'end_time'         => Time::fromMinutes($end),
-                    'buffer_minutes'   => $service['buffer_minutes'], // snapshot
-                    'total_price'      => $effectivePrice,            // snapshot
-                    'status'           => $status,
-                    'client_notes'     => $notes,
-                    'client_email'     => $clientEmail,
-                    'payment_status'   => $paymentStatus,
-                    'payment_method'   => $paymentMethod,
-                    'deposit_amount'   => $depositAmount,
-                    'payment_due_at'   => $paymentDueAt,
+                    'client_id'            => $resolvedClientId,
+                    'staff_id'             => $candidateId,
+                    'service_id'           => $service['id'],
+                    'client_membership_id' => $clientMembershipId,
+                    'is_retouch'           => $isRetouch ? 1 : 0,
+                    'appointment_date'     => $date,
+                    'start_time'           => Time::fromMinutes($start),
+                    'end_time'             => Time::fromMinutes($end),
+                    'buffer_minutes'       => $service['buffer_minutes'], // snapshot
+                    'total_price'          => $effectivePrice,            // snapshot
+                    'status'               => $status,
+                    'client_notes'         => $notes,
+                    'client_email'         => $clientEmail,
+                    'payment_status'       => $paymentStatus,
+                    'payment_method'       => $paymentMethod,
+                    'deposit_amount'       => $depositAmount,
+                    'payment_due_at'       => $paymentDueAt,
                 ]);
             }
 

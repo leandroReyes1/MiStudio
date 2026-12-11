@@ -14,6 +14,8 @@ use App\Repositories\AppointmentRepository;
 use App\Repositories\ClientRepository;
 use App\Repositories\GalleryRepository;
 use App\Repositories\GlobalUserRepository;
+use App\Repositories\LoyaltyRepository;
+use App\Repositories\MembershipRepository;
 use App\Repositories\NotificationRepository;
 use App\Repositories\OnboardingRepository;
 use App\Repositories\OrderRepository;
@@ -26,6 +28,7 @@ use App\Services\AppointmentService;
 use App\Services\ClientAuthService;
 use App\Services\ExternalAuthClient;
 use App\Services\IdAuthClient;
+use App\Services\LoyaltyService;
 use App\Services\MailerService;
 use App\Services\MercadoPagoClient;
 use App\Services\MercadoPagoService;
@@ -246,6 +249,14 @@ return [
         $c->get(StaffRepository::class),
         $c->get('settings')['paths']['public'],
         $c->get('settings')['app']['base_path'],
+    ),
+
+    LoyaltyService::class => static fn (ContainerInterface $c): LoyaltyService => new LoyaltyService(
+        $c->get(LoyaltyRepository::class),
+        $c->get(\App\Repositories\ServiceRepository::class),
+        $c->get(AppointmentRepository::class),
+        (string) ($c->get('settings')['paths']['public'] ?? ''),
+        (string) ($c->get('settings')['app']['base_path'] ?? ''),
     ),
 
     PageController::class => static fn (ContainerInterface $c): PageController => new PageController(

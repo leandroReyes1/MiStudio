@@ -59,6 +59,23 @@ function portal() {
         _carouselTouchX: null,
         products: [],
         promotions: [],
+        promoHubModal: false,
+        promoHubTab: 'loyalty', // 'loyalty' | 'memberships' | 'ads'
+        loyaltyCards: [],
+        membershipsCatalog: [],
+        myMemberships: [],
+        pendingMembershipPurchase: null,
+        membershipPaying: false,
+        _membershipBrick: null,
+        membershipBookModal: false,
+        activeBookingMembership: null,
+        mbDate: null,
+        mbSlots: [],
+        mbSlotsLoading: false,
+        mbQueue: [],
+        mbBooking: false,
+        useMembershipCredit: false,
+        bookingPaymentChoice: 'online_card', // 'online_card' | 'cash_on_site' | 'transfer_on_site'
         activePhoto: null,
 
         // Cuenta de cliente (null = modo invitado)
@@ -232,7 +249,9 @@ function portal() {
             }
             if (this.config.enable_promotions) {
                 extras.push(Api.get('/api/public/promotions').then((r) => { this.promotions = r.data || []; }).catch(() => {}));
+                extras.push(this.loadLoyaltyAndMemberships());
             }
+            this.syncDefaultPaymentChoice();
             if (extras.length) await Promise.all(extras);
 
             document.title = `Reserva tu cita · ${this.config.name}`;
@@ -542,6 +561,196 @@ function portal() {
 
         get canShowRetouch() {
             return Boolean(this.config?.enable_retouch && this.client && this.eligibleRetouchServices.length > 0);
+        },
+
+        get hasAnyPaymentOption() {
+            const card = Boolean(this.config?.accept_online_card && this.config?.mp_enabled);
+            return card || Boolean(this.config?.accept_cash) || Boolean(this.config?.accept_transfer);
+        },
+
+        get activeMembershipForSelectedService() {
+            if (!this.client || !this.selection?.service?.id || this.selection?.isRetouch) return null;
+            const sid = Number(this.selection.service.id);
+            return (this.myMemberships || []).find(
+                (m) => m.status === 'active' && Number(m.service_id) === sid && Number(m.sessions_remaining) > 0
+            ) || null;
+        },
+
+        syncDefaultPaymentChoice() {
+            if (this.config?.accept_online_card && this.config?.mp_enabled) {
+                this.bookingPaymentChoice = 'online_card';
+            } else if (this.config?.accept_cash) {
+                this.bookingPaymentChoice = 'cash_on_site';
+            } else if (this.config?.accept_transfer) {
+                this.bookingPaymentChoice = 'transfer_on_site';
+            } else {
+                this.bookingPaymentChoice = 'online_card';
+            }
+        },
+
+        loyaltyPresetGlyph(name) {
+            const map = { star: '★', heart: '♥', crown: '♛', sparkles: '✦', scissors: '✂', diamond: '◆', flower: '✿' };
+            return map[name] || '★';
+        },
+
+        async loadLoyaltyAndMemberships() {
+            try {
+                const [lRes, mRes] = await Promise.all([
+                    Api.get('/api/public/loyalty-cards').catch(() => ({ data: [] })),
+                    Api.get('/api/public/memberships').catch(() => ({ data: { catalog: [], mine: [] } })),
+                ]);
+                this.loyaltyCards = lRes.data || [];
+                this.membershipsCatalog = mRes.data?.catalog || [];
+                this.myMemberships = mRes.data?.mine || [];
+            } catch (_) {}
+        },
+
+        async openPromotionsHub(tab = 'loyalty') {
+            this.promoHubTab = tab;
+            this.promoHubModal = true;
+            await this.loadLoyaltyAndMemberships();
+        },
+
+        async buyMembership(plan) {
+            if (!this.client) {
+                this.promoHubModal = false;
+                this.openAuth('login');
+                return;
+            }
+            this.membershipPaying = true;
+            this.mpBrickError = null;
+            try {
+                const { data } = await Api.post(`/api/public/memberships/${plan.id}/purchase`, {});
+                this.pendingMembershipPurchase = data;
+                this.$nextTick(() => this.mountMembershipBrick(data));
+            } catch (error) {
+                this.notify(error.message || 'No se pudo iniciar la compra de la membresía.');
+            } finally {
+                this.membershipPaying = false;
+            }
+        },
+
+        cancelPendingMembershipPay() {
+            if (this._membershipBrick?.unmount) {
+                try { this._membershipBrick.unmount(); } catch (_) {}
+                this._membershipBrick = null;
+            }
+            this.pendingMembershipPurchase = null;
+            this.mpBrickError = null;
+        },
+
+        async mountMembershipBrick(cm) {
+            const pk = this.config?.mp_public_key;
+            const el = document.getElementById('mp-membership-brick-container');
+            if (!pk || !el || !window.MercadoPago) return;
+            if (this._membershipBrick?.unmount) {
+                try { this._membershipBrick.unmount(); } catch (_) {}
+            }
+            el.innerHTML = '';
+            try {
+                const mp = new window.MercadoPago(pk, { locale: 'es-MX' });
+                const builder = mp.bricks();
+                this._membershipBrick = await builder.create('cardPayment', 'mp-membership-brick-container', {
+                    initialization: { amount: Number(cm.price_paid || 0), payer: { email: this.client?.email || '' } },
+                    customization: { visual: { style: { theme: 'default' } } },
+                    callbacks: {
+                        onReady: () => {},
+                        onSubmit: (cardFormData) => new Promise((resolve) => {
+                            const body = {
+                                token: cardFormData.token,
+                                payment_method_id: cardFormData.payment_method_id,
+                                issuer_id: cardFormData.issuer_id ? String(cardFormData.issuer_id) : undefined,
+                                installments: Number(cardFormData.installments || 1),
+                                payer_email: cardFormData.payer?.email || this.client?.email || 'cliente@mistudio.style',
+                                device_id: typeof window.MP_DEVICE_SESSION_ID === 'string' ? window.MP_DEVICE_SESSION_ID.trim() : undefined,
+                            };
+                            Api.post(`/api/public/client-memberships/${cm.id}/pay`, body).then(({ data }) => {
+                                if (String(data?.status || '').toLowerCase() === 'approved') {
+                                    this.cancelPendingMembershipPay();
+                                    this.loadLoyaltyAndMemberships();
+                                    this.notify(data.status_message || '¡Membresía activada!');
+                                } else {
+                                    this.mpBrickError = data?.status_message || 'No se aprobó el pago. Intenta con otra tarjeta.';
+                                }
+                                resolve();
+                            }).catch((err) => {
+                                this.mpBrickError = err.message || 'Error procesando el pago.';
+                                resolve();
+                            });
+                        }),
+                        onError: () => {},
+                    },
+                });
+            } catch (e) {
+                this.mpBrickError = 'No se pudo cargar el formulario de pago.';
+            }
+        },
+
+        openMembershipBooking(cm) {
+            this.activeBookingMembership = cm;
+            this.mbQueue = [];
+            this.mbDate = this.defaultBookingDate();
+            this.membershipBookModal = true;
+            this.loadMembershipBookSlots();
+        },
+
+        selectMembershipBookDate(day) {
+            this.mbDate = day;
+            this.loadMembershipBookSlots();
+        },
+
+        async loadMembershipBookSlots() {
+            if (!this.activeBookingMembership || !this.mbDate) return;
+            this.mbSlotsLoading = true;
+            this.mbSlots = [];
+            try {
+                const res = await Api.get('/api/public/availability', {
+                    date: this.mbDate,
+                    service_id: this.activeBookingMembership.service_id,
+                });
+                this.mbSlots = res.data?.slots || [];
+            } catch (_) {
+                this.mbSlots = [];
+            } finally {
+                this.mbSlotsLoading = false;
+            }
+        },
+
+        isMembershipSlotQueued(date, startTime) {
+            return this.mbQueue.some((x) => x.date === date && x.start_time === startTime);
+        },
+
+        toggleMembershipQueuedSlot(date, startTime) {
+            const idx = this.mbQueue.findIndex((x) => x.date === date && x.start_time === startTime);
+            if (idx >= 0) {
+                this.mbQueue.splice(idx, 1);
+                return;
+            }
+            const max = Number(this.activeBookingMembership?.sessions_remaining || 0);
+            if (this.mbQueue.length >= max) {
+                this.notify(`Solo puedes seleccionar hasta ${max} sesión(es) disponible(s).`);
+                return;
+            }
+            this.mbQueue.push({ date, start_time: startTime });
+        },
+
+        async confirmMembershipBooking() {
+            if (!this.activeBookingMembership || !this.mbQueue.length || this.mbBooking) return;
+            this.mbBooking = true;
+            try {
+                const { data } = await Api.post(`/api/public/client-memberships/${this.activeBookingMembership.id}/book`, {
+                    sessions: this.mbQueue,
+                });
+                this.membershipBookModal = false;
+                this.mbQueue = [];
+                await this.loadLoyaltyAndMemberships();
+                await this.loadMyAppointments();
+                this.notify(`¡Listo! Se agendaron ${(data.appointments || []).length} sesión(es) con tu membresía.`);
+            } catch (error) {
+                this.notify(error.message || 'No se pudieron agendar las sesiones.');
+            } finally {
+                this.mbBooking = false;
+            }
         },
 
         bookStaffFromCatalog(member) {
@@ -1235,9 +1444,12 @@ function portal() {
 
             this.submitting = true;
             try {
+                const activeMem = this.useMembershipCredit ? this.activeMembershipForSelectedService : null;
                 const response = await Api.post('/api/public/appointments', {
                     service_id: this.selection.service.id,
                     is_retouch: Boolean(this.selection.isRetouch),
+                    client_membership_id: activeMem ? activeMem.id : undefined,
+                    payment_choice: activeMem ? undefined : this.bookingPaymentChoice,
                     staff_id: this.selection.staff?.id ?? null,
                     date: this.selection.date,
                     start_time: this.selection.slot.start,
