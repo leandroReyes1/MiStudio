@@ -1374,7 +1374,7 @@
                                         <strong>Recompensa:</strong> <span x-text="card.reward_description"></span>
                                     </p>
                                     <p class="mt-2 text-[11px] text-slate-500">
-                                        Límite por cliente: <strong x-text="card.max_redemptions ? (card.max_redemptions + ' canje(s)') : 'Sin límite (se reinicia al canjear)'"></strong>
+                                        Reinicio de tarjeta: <strong x-text="card.max_redemptions ? ('Puede llenarla hasta ' + card.max_redemptions + (card.max_redemptions === 1 ? ' vez' : ' veces')) : 'Puede volver a iniciarla de nuevo (sin límite)'"></strong>
                                     </p>
                                 </div>
                                 <div class="flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
@@ -3496,11 +3496,11 @@
                         <div class="sm:col-span-2 rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2.5">
                             <label class="flex items-center gap-2 text-sm font-semibold text-slate-800">
                                 <input type="checkbox" class="rounded border-slate-300 text-brand focus:ring-brand/30" x-model="loyaltyForm.unlimited_redemptions">
-                                Sin límite de canjes (se reinicia automáticamente al canjear)
+                                El cliente puede volver a iniciar su tarjeta de nuevo al canjearla (sin límite)
                             </label>
                             <div x-show="!loyaltyForm.unlimited_redemptions">
-                                <label class="label">Máximo de canjes por cliente</label>
-                                <input type="number" min="1" max="1000" class="input bg-white" x-model.number="loyaltyForm.max_redemptions" placeholder="Ej. 3">
+                                <label class="label">¿Cuántas veces puede completar y canjear esta tarjeta cada cliente?</label>
+                                <input type="number" min="1" max="1000" class="input bg-white" x-model.number="loyaltyForm.max_redemptions" placeholder="Ej. 1 (solo una vez), 2, 3…">
                             </div>
                         </div>
                         <div class="sm:col-span-2 rounded-2xl border border-slate-200 p-3.5 space-y-3">
