@@ -2455,25 +2455,21 @@
 
                             <!-- Círculos de progreso -->
                             <div class="flex flex-wrap items-center justify-center gap-2.5 py-2">
-                                <template x-for="n in card.stamps_required" :key="'st-' + card.id + '-' + n">
-                                    <div class="grid h-11 w-11 place-items-center rounded-full border-2 transition"
-                                         :class="(card.progress && n <= card.progress.current_stamps)
-                                             ? (card.stamp_icon_type === 'check' ? 'border-emerald-500 bg-emerald-500 text-white shadow-sm' : 'border-brand bg-soft text-brand shadow-sm')
-                                             : 'border-dashed border-slate-300 bg-white text-slate-300'">
-                                        <template x-if="card.progress && n <= card.progress.current_stamps">
-                                            <span>
-                                                <template x-if="card.stamp_icon_type === 'custom' && card.stamp_icon_value">
-                                                    <img :src="card.stamp_icon_value" alt="Sello" class="h-10 w-10 rounded-full object-cover">
-                                                </template>
-                                                <template x-if="card.stamp_icon_type === 'preset'">
-                                                    <span class="text-lg leading-none" x-text="loyaltyPresetGlyph(card.stamp_icon_value)"></span>
-                                                </template>
-                                                <template x-if="card.stamp_icon_type === 'check'">
-                                                    <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3"><path stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7"/></svg>
-                                                </template>
-                                            </span>
-                                        </template>
-                                        <span x-show="!card.progress || n > card.progress.current_stamps" class="text-xs font-bold" x-text="n"></span>
+                                <template x-for="n in Number(card.stamps_required || 5)" :key="'st-' + card.id + '-' + n">
+                                    <div class="grid h-11 w-11 place-items-center rounded-full border-2 transition overflow-hidden"
+                                         :class="(card.progress && n <= Number(card.progress.current_stamps || 0))
+                                             ? ((!card.stamp_icon_type || card.stamp_icon_type === 'check') ? 'border-emerald-500 bg-emerald-500 text-white shadow-sm' : (card.stamp_icon_type === 'custom' ? 'border-brand bg-white shadow-sm' : 'border-brand bg-soft text-brand shadow-sm'))
+                                             : 'border-dashed border-slate-300 bg-white text-slate-400'">
+                                        <img x-show="card.progress && n <= Number(card.progress.current_stamps || 0) && card.stamp_icon_type === 'custom' && card.stamp_icon_value"
+                                             :src="card.stamp_icon_value || ''" alt="Sello" class="h-full w-full object-cover">
+                                        <span x-show="card.progress && n <= Number(card.progress.current_stamps || 0) && card.stamp_icon_type === 'preset'"
+                                              class="text-lg leading-none font-bold" x-text="loyaltyPresetGlyph(card.stamp_icon_value)"></span>
+                                        <svg x-show="card.progress && n <= Number(card.progress.current_stamps || 0) && (!card.stamp_icon_type || card.stamp_icon_type === 'check')"
+                                             class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="#FFFFFF" stroke-width="3">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7"/>
+                                        </svg>
+                                        <span x-show="!card.progress || n > Number(card.progress.current_stamps || 0)"
+                                              class="text-xs font-bold" x-text="n"></span>
                                     </div>
                                 </template>
                             </div>

@@ -3496,9 +3496,12 @@
                             <label class="label">Estilo del sello al completarse cada servicio</label>
                             <div class="grid grid-cols-3 gap-2">
                                 <button type="button" @click="loyaltyForm.stamp_icon_type = 'check'"
-                                        class="rounded-xl border py-2 text-xs font-bold transition"
-                                        :class="loyaltyForm.stamp_icon_type === 'check' ? 'border-brand bg-soft text-soft-contrast' : 'border-slate-200 bg-white text-slate-600'">
-                                    ✓ Palomita verde
+                                        class="inline-flex items-center justify-center gap-1.5 rounded-xl border py-2 px-2 text-xs font-bold transition"
+                                        :class="loyaltyForm.stamp_icon_type === 'check' ? 'border-emerald-500 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-white text-slate-600'">
+                                    <span class="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-emerald-500 text-white">
+                                        <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="#FFFFFF" stroke-width="3"><path stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7"/></svg>
+                                    </span>
+                                    <span>Palomita verde</span>
                                 </button>
                                 <button type="button" @click="loyaltyForm.stamp_icon_type = 'preset'; if (!loyaltyForm.stamp_icon_value) loyaltyForm.stamp_icon_value = 'star'"
                                         class="rounded-xl border py-2 text-xs font-bold transition"
