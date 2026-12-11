@@ -14,6 +14,9 @@ use Psr\Http\Message\ServerRequestInterface as Request;
 /** Sirve las dos SPA ligeras (Alpine.js) que consumen la API. */
 final class PageController extends Controller
 {
+    /** Slugs de prueba/demo excluidos de sitemap.xml y marcados como noindex, nofollow. */
+    private const DEFAULT_NOINDEX_SLUGS = ['barber', 'demo', 'prueba', 'test', 'staging'];
+
     /** @param array<string, mixed> $settings */
     public function __construct(
         private readonly View $view,
@@ -132,8 +135,8 @@ final class PageController extends Controller
                 'og_type'     => 'website',
                 'site_name'   => 'MiStudio',
                 'image'       => $this->brandOgImage($request),
-                'image_width' => 1600,
-                'image_height'=> 1600,
+                'image_width' => 1200,
+                'image_height'=> 630,
                 'image_alt'   => 'MiStudio',
                 'favicon'     => null,
                 'json_ld'     => null,
@@ -252,8 +255,8 @@ final class PageController extends Controller
                 'og_type'      => 'website',
                 'site_name'    => 'MiStudio',
                 'image'        => $this->brandOgImage($request),
-                'image_width'  => 1600,
-                'image_height' => 1600,
+                'image_width'  => 1200,
+                'image_height' => 630,
                 'image_alt'    => 'MiStudio',
                 'favicon'      => null,
                 'json_ld'      => null,
@@ -563,6 +566,7 @@ final class PageController extends Controller
                 'Allow: /favicon-96x96.png',
                 'Allow: /favicon-192x192.png',
                 'Allow: /apple-touch-icon.png',
+                'Allow: /og-mistudio.png',
                 'Allow: /sitemap.xml',
                 'Disallow: /api/',
                 'Disallow: /admin',
@@ -580,6 +584,7 @@ final class PageController extends Controller
                 'Allow: /favicon-96x96.png',
                 'Allow: /favicon-192x192.png',
                 'Allow: /apple-touch-icon.png',
+                'Allow: /og-mistudio.png',
                 '',
                 'Sitemap: ' . $sitemapUrl,
                 '',
@@ -605,8 +610,9 @@ final class PageController extends Controller
             $tenant = $request->getAttribute('tenant');
 
             if (is_array($tenant)) {
+                $slug = strtolower(trim((string) ($tenant['slug'] ?? '')));
                 $sub = TenantSubscription::evaluate($tenant);
-                if ($sub['allowed']) {
+                if ($sub['allowed'] && !$this->isNoindexSlug($slug)) {
                     $urls[] = [
                         'loc'        => $origin . $basePath . '/',
                         'lastmod'    => $this->isoDate($tenant['updated_at'] ?? null) ?? $today,
@@ -628,7 +634,10 @@ final class PageController extends Controller
                     $baseDomain = strtolower(ltrim((string) ($this->settings['tenant']['base_domain'] ?? ''), '.'));
 
                     foreach ($this->tenants->listPublicForSitemap() as $row) {
-                        $slug = $row['slug'];
+                        $slug = strtolower(trim((string) ($row['slug'] ?? '')));
+                        if ($slug === '' || $this->isNoindexSlug($slug)) {
+                            continue;
+                        }
                         $loc = ($useSubdomains && $baseDomain !== '')
                             ? 'https://' . $slug . '.' . $baseDomain . '/'
                             : $origin . $basePath . '/' . rawurlencode($slug) . '/';
@@ -668,8 +677,8 @@ final class PageController extends Controller
         $basePath = rtrim((string) ($this->settings['app']['base_path'] ?? ''), '/');
         $canonical = $origin . $basePath . '/';
         $ogImage = $this->brandOgImage($request);
-        $title = 'MiStudio · Plataforma de citas en línea, pagos y tienda para tu estudio';
-        $description = 'Eleva tu salón de belleza, estudio de pestañas, uñas, spa o barbería con tu propia app y portal de citas 24/7, pagos en línea directos a tu cuenta, tienda de productos y chat privado.';
+        $title = 'MiStudio · Agenda online, cobros y app para negocios de belleza y estética';
+        $description = 'Plataforma todo en uno para salones de belleza, clínicas estéticas, estudios de uñas, pestañas, barberías y spas. Citas 24/7, cobros con Mercado Pago, tienda en línea y tu propia app instalable.';
 
         $favicon192 = $origin . $basePath . '/favicon-192x192.png';
         $jsonLd = [
@@ -678,60 +687,111 @@ final class PageController extends Controller
                 [
                     '@type'         => 'WebSite',
                     '@id'           => $canonical . '#website',
-                    'name'          => 'MiStudio',
-                    'alternateName' => 'MiStudio Style',
                     'url'           => $canonical,
+                    'name'          => 'MiStudio',
+                    'alternateName' => ['MiStudio Style', 'MiStudio Belleza y Estética'],
+                    'description'   => 'Plataforma todo en uno de agenda online, cobros con Mercado Pago, tienda y app instalable para negocios de belleza, estética y bienestar.',
                     'inLanguage'    => 'es-MX',
-                    'publisher'     => ['@id' => $canonical . '#organization'],
+                    'publisher'     => [
+                        '@id' => $canonical . '#organization',
+                    ],
                 ],
                 [
-                    '@type'         => 'Organization',
-                    '@id'           => $canonical . '#organization',
-                    'name'          => 'MiStudio',
-                    'alternateName' => 'MiStudio Style',
-                    'url'           => $canonical,
-                    'logo'          => [
+                    '@type'   => 'Organization',
+                    '@id'     => $canonical . '#organization',
+                    'name'    => 'MiStudio',
+                    'url'     => $canonical,
+                    'logo'    => [
                         '@type'  => 'ImageObject',
                         'url'    => $favicon192,
                         'width'  => 192,
                         'height' => 192,
                     ],
-                    'image'         => $ogImage,
-                    'email'         => 'contacto@mistudio.style',
-                    'legalName'     => 'Desarrollo Tecnológico de Antequera S.A.S. de C.V.',
+                    'founder' => [
+                        '@type' => 'Organization',
+                        'name'  => 'Nagual Tech Studio',
+                    ],
+                    'sameAs'  => [
+                        'https://www.instagram.com/mistudio.style/',
+                    ],
                 ],
                 [
                     '@type'               => 'SoftwareApplication',
-                    'name'                => 'MiStudio Plus',
+                    '@id'                 => $canonical . '#software',
+                    'name'                => 'MiStudio',
                     'applicationCategory' => 'BusinessApplication',
-                    'operatingSystem'     => 'Web, Android, iOS',
-                    'url'                 => $canonical,
-                    'image'               => $ogImage,
-                    'description'         => $description,
-                    'inLanguage'          => 'es-MX',
+                    'operatingSystem'     => 'Web, iOS, Android (PWA)',
+                    'description'         => 'Sistema de reservas 24/7, gestión de especialistas, cobros en línea con Mercado Pago, tienda de productos y aplicación web progresiva instalable para estudios de belleza, clínicas estéticas, barberías y spas.',
                     'offers'              => [
-                        '@type'         => 'Offer',
-                        'priceCurrency' => (string) ($this->settings['app']['currency'] ?? 'MXN'),
-                        'availability'  => 'https://schema.org/InStock',
+                        '@type'         => 'AggregateOffer',
+                        'priceCurrency' => 'MXN',
+                        'lowPrice'      => '274',
+                        'highPrice'     => '349',
+                        'offerCount'    => '3',
+                    ],
+                ],
+                [
+                    '@type'      => 'FAQPage',
+                    '@id'        => $canonical . '#faq',
+                    'mainEntity' => [
+                        [
+                            '@type'          => 'Question',
+                            'name'           => '¿Qué es MiStudio y para qué tipo de negocios funciona?',
+                            'acceptedAnswer' => [
+                                '@type' => 'Answer',
+                                'text'  => 'MiStudio es una plataforma todo en uno diseñada para negocios de belleza, estética y bienestar: salones de belleza, clínicas estéticas, estudios de uñas y pestañas, barberías, spas y cabinas de cuidado personal.',
+                            ],
+                        ],
+                        [
+                            '@type'          => 'Question',
+                            'name'           => '¿Cómo funcionan los cobros y anticipos en MiStudio?',
+                            'acceptedAnswer' => [
+                                '@type' => 'Answer',
+                                'text'  => 'MiStudio se integra directamente con Mercado Pago para que puedas cobrar anticipos o servicios completos en línea al momento de agendar, reduciendo cancelaciones de último minuto y plantones.',
+                            ],
+                        ],
+                        [
+                            '@type'          => 'Question',
+                            'name'           => '¿Mis clientes tienen que descargar una app pesada de la tienda?',
+                            'acceptedAnswer' => [
+                                '@type' => 'Answer',
+                                'text'  => 'No. Cada negocio obtiene su propio enlace personalizado (tunegocio.mistudio.style) que funciona como una aplicación web instalable (PWA) directamente en iPhone y Android con el ícono de tu marca.',
+                            ],
+                        ],
                     ],
                 ],
             ],
         ];
 
         return [
-            'title'        => $title,
-            'description'  => $description,
-            'keywords'     => 'sistema de citas en línea, agenda para salones de belleza, app para barberías, estudio de pestañas, agenda digital, reservas 24/7, cobros en línea, MiStudio',
-            'robots'       => 'index, follow, max-image-preview:large, max-snippet:-1',
-            'canonical'    => $canonical,
-            'og_type'      => 'website',
-            'site_name'    => 'MiStudio',
-            'image'        => $ogImage,
-            'image_width'  => 1600,
-            'image_height' => 1600,
-            'image_alt'    => 'MiStudio · Plataforma de citas y tienda para tu estudio',
-            'favicon'      => null,
-            'json_ld'      => $jsonLd,
+            'title'               => $title,
+            'description'         => $description,
+            'keywords'            => 'agenda online belleza, sistema de citas estética, software para salones de belleza, agenda para lashistas, agenda para uñas, citas 24/7 mercado pago, app para barberías, gestión de spa, MiStudio, MiStudio Style',
+            'author'              => 'Nagual Tech Studio',
+            'publisher'           => 'MiStudio',
+            'application_name'    => 'MiStudio',
+            'theme_color'         => '#161616',
+            'robots'              => 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
+            'googlebot'           => 'index, follow',
+            'canonical'           => $canonical,
+            'hreflangs'           => [
+                'es-MX' => $canonical,
+                'es'    => $canonical,
+            ],
+            'og_type'             => 'website',
+            'site_name'           => 'MiStudio',
+            'og_title'            => 'MiStudio · Tu estudio de belleza y estética en el celular de tus clientes',
+            'og_description'      => 'Automatiza tu agenda 24/7, cobra anticipos con Mercado Pago, vende productos en línea y ofrece tu propia app instalable. Todo desde un solo lugar.',
+            'image'               => $ogImage,
+            'image_width'         => 1200,
+            'image_height'        => 630,
+            'image_alt'           => 'MiStudio - Plataforma de citas y gestión para belleza y estética',
+            'twitter_site'        => '@mistudio.style',
+            'twitter_title'       => 'MiStudio · Agenda online y app para negocios de belleza y estética',
+            'twitter_description' => 'Citas 24/7, cobros con Mercado Pago, tienda online y tu propia app instalable para salones, clínicas estéticas, estudios de uñas, pestañas y spas.',
+            'twitter_image_alt'   => 'MiStudio - Infraestructura digital para belleza y estética',
+            'favicon'             => null,
+            'json_ld'             => $jsonLd,
         ];
     }
 
@@ -756,10 +816,10 @@ final class PageController extends Controller
                 : $origin . $basePath . '/' . rawurlencode($slug) . '/';
         }
 
-        // Imagen para compartir (WhatsApp / Facebook / X): logo del suscriptor en PNG 512x512 si subió uno, o logo de MiStudio
+        // Imagen para compartir (WhatsApp / Facebook / X): logo del suscriptor en PNG 512x512 si subió uno, o tarjeta OG de MiStudio
         $ogImage = $this->brandOgImage($request);
-        $ogW = 1600;
-        $ogH = 1600;
+        $ogW = 1200;
+        $ogH = 630;
         $favicon = null;
 
         $logoUrl = trim((string) ($tenant['logo_url'] ?? ''));
@@ -831,12 +891,16 @@ final class PageController extends Controller
             $jsonLd = $business;
         }
 
+        $isTestSlug = $this->isNoindexSlug($slug);
+        $indexable = $isPublicPortal && !$isTestSlug;
+
         return [
             'title'        => $title,
             'description'  => $description,
-            'keywords'     => $isPublicPortal ? "{$name}, citas en línea, reservar cita, agenda online, MiStudio" : null,
-            'robots'       => $isPublicPortal ? 'index, follow, max-image-preview:large, max-snippet:-1' : 'noindex, nofollow',
-            'canonical'    => $canonical,
+            'keywords'     => $indexable ? "{$name}, citas en línea, reservar cita, agenda online, MiStudio" : null,
+            'robots'       => $indexable ? 'index, follow, max-image-preview:large, max-snippet:-1' : 'noindex, nofollow',
+            'googlebot'    => $indexable ? 'index, follow' : 'noindex, nofollow',
+            'canonical'    => $indexable ? $canonical : null,
             'og_type'      => 'website',
             'site_name'    => $isPublicPortal ? $name : 'MiStudio',
             'image'        => $ogImage,
@@ -844,8 +908,28 @@ final class PageController extends Controller
             'image_height' => $ogH,
             'image_alt'    => $name,
             'favicon'      => $favicon,
-            'json_ld'      => $jsonLd,
+            'json_ld'      => $indexable ? $jsonLd : null,
         ];
+    }
+
+    private function isNoindexSlug(string $slug): bool
+    {
+        $clean = strtolower(trim($slug));
+        if ($clean === '') {
+            return false;
+        }
+
+        $configured = array_filter(array_map(
+            static fn (string $s): string => strtolower(trim($s)),
+            explode(',', (string) ($_ENV['SEO_NOINDEX_SLUGS'] ?? '')),
+        ));
+        $blocked = array_unique(array_merge(self::DEFAULT_NOINDEX_SLUGS, $configured));
+
+        if (in_array($clean, $blocked, true)) {
+            return true;
+        }
+
+        return preg_match('/^(barber|demo|prueba|test)(-[a-z0-9]+)?$/i', $clean) === 1;
     }
 
     private function brandOgImage(Request $request): string
@@ -853,7 +937,7 @@ final class PageController extends Controller
         $origin = $this->requestOrigin($request);
         $basePath = rtrim((string) ($this->settings['app']['base_path'] ?? ''), '/');
 
-        return $origin . $basePath . '/assets/brand/MiStudio-1-dorado-sobre-negro.png';
+        return $origin . $basePath . '/og-mistudio.png';
     }
 
     private function requestOrigin(Request $request): string

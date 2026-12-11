@@ -18,14 +18,26 @@
     $seoData = is_array($seo ?? null) ? $seo : [];
     $seoDesc = (string) ($seoData['description'] ?? 'MiStudio · Reservas de citas en línea, pagos y tienda para tu estudio.');
     $seoKeywords = $seoData['keywords'] ?? null;
+    $seoAuthor = $seoData['author'] ?? null;
+    $seoPublisher = $seoData['publisher'] ?? null;
+    $seoAppName = $seoData['application_name'] ?? null;
+    $seoThemeColor = (string) ($seoData['theme_color'] ?? '#161616');
     $seoRobots = (string) ($seoData['robots'] ?? 'index, follow');
+    $seoGooglebot = $seoData['googlebot'] ?? null;
     $seoCanonical = $seoData['canonical'] ?? null;
+    $seoHreflangs = is_array($seoData['hreflangs'] ?? null) ? $seoData['hreflangs'] : [];
     $seoSiteName = (string) ($seoData['site_name'] ?? 'MiStudio');
     $seoOgType = (string) ($seoData['og_type'] ?? 'website');
+    $seoOgTitle = (string) ($seoData['og_title'] ?? $title);
+    $seoOgDesc = (string) ($seoData['og_description'] ?? $seoDesc);
     $seoImage = $seoData['image'] ?? null;
-    $seoImageW = (int) ($seoData['image_width'] ?? 1600);
-    $seoImageH = (int) ($seoData['image_height'] ?? 1600);
+    $seoImageW = (int) ($seoData['image_width'] ?? 1200);
+    $seoImageH = (int) ($seoData['image_height'] ?? 630);
     $seoImageAlt = (string) ($seoData['image_alt'] ?? $title);
+    $seoTwitterSite = $seoData['twitter_site'] ?? null;
+    $seoTwitterTitle = (string) ($seoData['twitter_title'] ?? $title);
+    $seoTwitterDesc = (string) ($seoData['twitter_description'] ?? $seoDesc);
+    $seoTwitterImageAlt = (string) ($seoData['twitter_image_alt'] ?? $seoImageAlt);
     $seoJsonLd = $seoData['json_ld'] ?? null;
     $customFavicon = !empty($seoData['favicon']) ? (string) $seoData['favicon'] : null;
 ?>
@@ -33,20 +45,35 @@
 <?php if (is_string($seoKeywords) && $seoKeywords !== '') { ?>
 <meta name="keywords" content="<?= $e($seoKeywords) ?>">
 <?php } ?>
+<?php if (is_string($seoAuthor) && $seoAuthor !== '') { ?>
+<meta name="author" content="<?= $e($seoAuthor) ?>">
+<?php } ?>
+<?php if (is_string($seoPublisher) && $seoPublisher !== '') { ?>
+<meta name="publisher" content="<?= $e($seoPublisher) ?>">
+<?php } ?>
+<?php if (is_string($seoAppName) && $seoAppName !== '') { ?>
+<meta name="application-name" content="<?= $e($seoAppName) ?>">
+<?php } ?>
 <meta name="robots" content="<?= $e($seoRobots) ?>">
+<?php if (is_string($seoGooglebot) && $seoGooglebot !== '') { ?>
+<meta name="googlebot" content="<?= $e($seoGooglebot) ?>">
+<?php } ?>
 <?php if (is_string($seoCanonical) && $seoCanonical !== '') { ?>
 <link rel="canonical" href="<?= $e($seoCanonical) ?>">
 <?php } ?>
+<?php foreach ($seoHreflangs as $hl => $href) { ?>
+<link rel="alternate" hreflang="<?= $e((string) $hl) ?>" href="<?= $e((string) $href) ?>">
+<?php } ?>
 
 <!-- Open Graph (WhatsApp, Facebook, Instagram, LinkedIn, Telegram) -->
-<meta property="og:locale" content="es_MX">
 <meta property="og:type" content="<?= $e($seoOgType) ?>">
 <meta property="og:site_name" content="<?= $e($seoSiteName) ?>">
-<meta property="og:title" content="<?= $e($title) ?>">
-<meta property="og:description" content="<?= $e($seoDesc) ?>">
+<meta property="og:locale" content="es_MX">
 <?php if (is_string($seoCanonical) && $seoCanonical !== '') { ?>
 <meta property="og:url" content="<?= $e($seoCanonical) ?>">
 <?php } ?>
+<meta property="og:title" content="<?= $e($seoOgTitle) ?>">
+<meta property="og:description" content="<?= $e($seoOgDesc) ?>">
 <?php if (is_string($seoImage) && $seoImage !== '') { ?>
 <meta property="og:image" content="<?= $e($seoImage) ?>">
 <meta property="og:image:secure_url" content="<?= $e($seoImage) ?>">
@@ -56,20 +83,23 @@
 <meta property="og:image:alt" content="<?= $e($seoImageAlt) ?>">
 <?php } ?>
 
-<!-- Twitter / X Card -->
+<!-- Twitter / X Cards -->
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="<?= $e($title) ?>">
-<meta name="twitter:description" content="<?= $e($seoDesc) ?>">
+<?php if (is_string($seoTwitterSite) && $seoTwitterSite !== '') { ?>
+<meta name="twitter:site" content="<?= $e($seoTwitterSite) ?>">
+<?php } ?>
+<meta name="twitter:title" content="<?= $e($seoTwitterTitle) ?>">
+<meta name="twitter:description" content="<?= $e($seoTwitterDesc) ?>">
 <?php if (is_string($seoImage) && $seoImage !== '') { ?>
 <meta name="twitter:image" content="<?= $e($seoImage) ?>">
-<meta name="twitter:image:alt" content="<?= $e($seoImageAlt) ?>">
+<meta name="twitter:image:alt" content="<?= $e($seoTwitterImageAlt) ?>">
 <?php } ?>
 
 <?php if (is_array($seoJsonLd) && $seoJsonLd !== []) { ?>
 <script type="application/ld+json"><?= json_encode($seoJsonLd, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
 <?php } ?>
 
-<meta name="theme-color" content="#1E1E1E">
+<meta name="theme-color" content="<?= $e($seoThemeColor) ?>">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
