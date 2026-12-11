@@ -2412,7 +2412,7 @@
                     </div>
                     <button type="button" @click="promoHubModal = false" class="grid h-8 w-8 place-items-center rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-600">✕</button>
                 </div>
-                <div class="mt-3 grid grid-cols-3 gap-1 rounded-2xl bg-slate-100 p-1 text-xs font-bold">
+                <div class="mt-3 grid grid-cols-2 gap-1 rounded-2xl bg-slate-100 p-1 text-xs font-bold">
                     <button type="button" @click="promoHubTab = 'loyalty'"
                             class="rounded-xl py-2 px-2 transition"
                             :class="promoHubTab === 'loyalty' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'">
@@ -2422,11 +2422,6 @@
                             class="rounded-xl py-2 px-2 transition"
                             :class="promoHubTab === 'memberships' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'">
                         Membresías
-                    </button>
-                    <button type="button" @click="promoHubTab = 'ads'"
-                            class="rounded-xl py-2 px-2 transition"
-                            :class="promoHubTab === 'ads' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'">
-                        Anuncios
                     </button>
                 </div>
             </div>
@@ -2568,24 +2563,6 @@
                         </div>
                         <div id="mp-membership-brick-container" class="min-h-[200px]"></div>
                         <p x-show="mpBrickError" class="rounded-xl bg-rose-50 p-2.5 text-xs text-rose-700" x-text="mpBrickError"></p>
-                    </div>
-                </div>
-
-                <!-- TAB 3: ANUNCIOS VIGENTES -->
-                <div x-show="promoHubTab === 'ads'" class="space-y-3">
-                    <template x-for="promo in promotions" :key="'hub-p-' + promo.id">
-                        <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-                            <img x-show="promo.media_type === 'image'" :src="promo.media_url" :alt="promo.title || 'Anuncio'" class="w-full max-h-64 object-cover">
-                            <video x-show="promo.media_type === 'video'" :src="promo.media_url" controls class="w-full max-h-64 bg-black"></video>
-                            <div class="p-3.5">
-                                <p class="font-bold text-slate-900 text-sm" x-text="promo.title || 'Promoción'"></p>
-                                <p x-show="promo.description" class="mt-1 text-xs text-slate-500" x-text="promo.description"></p>
-                                <a x-show="promo.link_url || promo.media_type === 'link'" :href="promo.link_url || promo.media_url" target="_blank" rel="noopener" class="mt-2 inline-block text-xs font-bold text-brand hover:underline">Ver más →</a>
-                            </div>
-                        </div>
-                    </template>
-                    <div x-show="!promotions.length" class="rounded-2xl bg-slate-50 p-8 text-center text-sm text-slate-500">
-                        No hay anuncios vigentes en este momento.
                     </div>
                 </div>
             </div>

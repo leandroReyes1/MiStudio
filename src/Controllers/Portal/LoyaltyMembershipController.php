@@ -101,7 +101,7 @@ final class LoyaltyMembershipController extends Controller
             return null;
         }
 
-        return $this->clientAuth->resolveFromToken($this->tenantId($request), $token);
+        return $this->clientAuth->fromToken($this->tenantId($request), $token);
     }
 
     /** @return array<string, mixed> */

@@ -1341,17 +1341,6 @@
 
                 <!-- SUB-TAB 2: TARJETAS DE LEALTAD -->
                 <div x-show="promoSubTab === 'loyalty'" class="mt-5 space-y-5">
-                    <div class="card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-soft/35 border-brand/25">
-                        <div>
-                            <p class="text-sm font-bold text-slate-900">Validación en sucursal con código QR</p>
-                            <p class="text-xs text-slate-500">Escanea el QR de cualquier cliente para sumar un sello manual o confirmar el canje de su recompensa.</p>
-                        </div>
-                        <button type="button" @click="openQrScanner()" class="btn-primary text-xs shrink-0">
-                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7V5a2 2 0 0 1 2-2h2m10 0h2a2 2 0 0 1 2 2v2m0 10v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 7h3v3H7V7Zm7 0h3v3h-3V7ZM7 14h3v3H7v-3Zm7 3h.01M14 14h3v3"/></svg>
-                            Escanear QR ahora
-                        </button>
-                    </div>
-
                     <div x-show="loyaltyLoading" class="grid gap-4 sm:grid-cols-2">
                         <div class="h-40 animate-pulse rounded-2xl bg-slate-200/60"></div>
                         <div class="h-40 animate-pulse rounded-2xl bg-slate-200/60"></div>
