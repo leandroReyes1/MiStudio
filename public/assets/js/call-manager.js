@@ -57,6 +57,20 @@ window.CallManager = (() => {
         let outgoingWavUrl = null;
         let swReg = null;
         let notifiedCallId = null;
+        let pendingAutoAnswerCallId = null;
+
+        // Detecta apertura directa desde notificación push (?incoming_call_id=...&auto_answer=1)
+        try {
+            const sp = new URLSearchParams(window.location.search);
+            const incId = Number(sp.get('incoming_call_id') || 0);
+            if (incId > 0 && sp.get('auto_answer') === '1') {
+                pendingAutoAnswerCallId = incId;
+                sp.delete('incoming_call_id');
+                sp.delete('auto_answer');
+                const clean = window.location.pathname + (sp.toString() ? '?' + sp.toString() : '') + window.location.hash;
+                window.history.replaceState({}, '', clean);
+            }
+        } catch (_) {}
 
         function buildRingtoneWavUrl(incoming) {
             const sampleRate = 8000;
@@ -121,7 +135,7 @@ window.CallManager = (() => {
             return el;
         }
 
-        // Desbloquea AudioContext y precalienta el reproductor de timbre en el primer toque/clic
+        // Desbloquea AudioContext, timbre y audio remoto en el primer toque/clic o al abrir desde push
         const unlockAudio = () => {
             try {
                 const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -137,11 +151,23 @@ window.CallManager = (() => {
                     if (!incomingWavUrl) incomingWavUrl = buildRingtoneWavUrl(true);
                     if (!outgoingWavUrl) outgoingWavUrl = buildRingtoneWavUrl(false);
                 }
+                if (state.status === 'incoming' && el.paused) {
+                    el.play().catch(() => {});
+                }
+            } catch (_) {}
+            try {
+                if (remoteAudioEl && remoteAudioEl.srcObject && remoteAudioEl.paused) {
+                    remoteAudioEl.play().catch(() => {});
+                }
             } catch (_) {}
         };
         window.addEventListener('pointerdown', unlockAudio, { passive: true });
         window.addEventListener('touchstart', unlockAudio, { passive: true });
+        window.addEventListener('click', unlockAudio, { passive: true });
         window.addEventListener('keydown', unlockAudio, { passive: true });
+        if (pendingAutoAnswerCallId) {
+            unlockAudio();
+        }
 
         // Registra SW para alertas nativas (también en /admin)
         if ('serviceWorker' in navigator && window.isSecureContext) {
@@ -150,7 +176,16 @@ window.CallManager = (() => {
                 .catch(() => {});
             navigator.serviceWorker.addEventListener('message', (ev) => {
                 if (ev.data?.type === 'FOCUS_CALL') {
+                    unlockAudio();
                     emit({ minimized: false });
+                    if (ev.data?.autoAnswer && ev.data?.callId) {
+                        pendingAutoAnswerCallId = Number(ev.data.callId);
+                        if (state.status === 'incoming' && Number(state.callId) === pendingAutoAnswerCallId) {
+                            pendingAutoAnswerCallId = null;
+                            answerCall();
+                            return;
+                        }
+                    }
                     pollOnce();
                 }
             });
@@ -277,17 +312,21 @@ window.CallManager = (() => {
             if (!('Notification' in window) || Notification.permission !== 'granted') return;
 
             const icon = getIcon();
-            const tag = `mistudio-call-${call.id}`;
+            const tag = 'mistudio-incoming-call';
             const title = `Llamada entrante · ${peerName}`;
             const body = role === 'admin'
                 ? 'Un cliente te está llamando desde MiStudio. Toca para contestar.'
                 : `${peerName} te está llamando. Toca para contestar.`;
-            const url = window.location.href;
+            const basePath = window.APP?.basePath || '';
+            const url = role === 'admin'
+                ? `${basePath}/admin?incoming_call_id=${call.id}&auto_answer=1`
+                : `${basePath}/?incoming_call_id=${call.id}&auto_answer=1`;
+            const declineUrl = `${basePath}${ep(`/calls/${call.id}/end`)}`;
 
             if (navigator.serviceWorker?.controller) {
                 navigator.serviceWorker.controller.postMessage({
                     type: 'SHOW_CALL_NOTIFICATION',
-                    title, body, icon, badge: icon, tag, url, callId: call.id,
+                    title, body, icon, badge: icon, tag, url, declineUrl, callId: call.id,
                 });
                 return;
             }
@@ -308,12 +347,14 @@ window.CallManager = (() => {
 
         function closeCallNotification(callId) {
             if (!callId) return;
-            const tag = `mistudio-call-${callId}`;
-            if (navigator.serviceWorker?.controller) {
-                navigator.serviceWorker.controller.postMessage({ type: 'CLOSE_CALL_NOTIFICATION', tag });
-            } else if (swReg?.getNotifications) {
-                swReg.getNotifications({ tag }).then((list) => list.forEach((n) => n.close())).catch(() => {});
-            }
+            const tags = ['mistudio-incoming-call', `mistudio-call-${callId}`];
+            tags.forEach((tag) => {
+                if (navigator.serviceWorker?.controller) {
+                    navigator.serviceWorker.controller.postMessage({ type: 'CLOSE_CALL_NOTIFICATION', tag });
+                } else if (swReg?.getNotifications) {
+                    swReg.getNotifications({ tag }).then((list) => list.forEach((n) => n.close())).catch(() => {});
+                }
+            });
         }
 
         // -------------------------------------------------------- Rutas API por rol
@@ -634,6 +675,12 @@ window.CallManager = (() => {
                             durationSec: 0,
                             minimized: false,
                         });
+                        if (pendingAutoAnswerCallId && Number(call.id) === Number(pendingAutoAnswerCallId)) {
+                            pendingAutoAnswerCallId = null;
+                            unlockAudio();
+                            answerCall();
+                            return;
+                        }
                         startRingtone(true);
                         showIncomingNotification(call, peerName);
                     }

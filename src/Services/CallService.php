@@ -63,6 +63,9 @@ final class CallService
         if ($call === null) {
             $call = $this->calls->findActiveForTenant($tenantId);
         }
+        if ($call !== null && ($call['status'] ?? '') === 'ringing') {
+            $this->maybeSendRingBurst($tenantId, $call);
+        }
 
         return [
             'call'        => $call,
@@ -84,6 +87,9 @@ final class CallService
         }
         if ($call === null) {
             $call = $this->calls->findActiveForClient($tenantId, $clientId);
+        }
+        if ($call !== null && ($call['status'] ?? '') === 'ringing') {
+            $this->maybeSendRingBurst($tenantId, $call);
         }
 
         return [
@@ -110,25 +116,7 @@ final class CallService
         }
 
         $call = $this->calls->create($tenantId, $clientId, 'client', $offer);
-        $client = $this->clients->find($tenantId, $clientId);
-        $clientName = trim((string) ($client['name'] ?? '')) ?: 'Cliente';
-
-        $this->webPush->sendToAdmins(
-            $tenantId,
-            [
-                'title'              => "Llamada entrante · {$clientName}",
-                'body'               => 'Un cliente te está llamando desde MiStudio. Toca para contestar.',
-                'icon'               => '/pwa-icon-192.png',
-                'badge'              => '/pwa-icon-192.png',
-                'tag'                => 'mistudio-call-' . $call['id'],
-                'url'                => "/admin?open=chat&client_id={$clientId}",
-                'callId'             => $call['id'],
-                'requireInteraction' => true,
-                'vibrate'            => [500, 200, 500, 200, 500, 200, 500],
-            ],
-            requireClientsPermission: true,
-            urgency: 'high',
-        );
+        $this->sendIncomingCallPush($tenantId, $call, forceInitial: true);
 
         return [
             'call'        => $call,
@@ -157,25 +145,7 @@ final class CallService
         }
 
         $call = $this->calls->create($tenantId, $clientId, 'admin', $offer);
-        $tenant = $this->tenants->findById($tenantId);
-        $studioName = trim((string) ($tenant['name'] ?? '')) ?: 'Tu estudio';
-
-        $this->webPush->sendToClient(
-            $tenantId,
-            $clientId,
-            [
-                'title'              => "Llamada entrante · {$studioName}",
-                'body'               => "{$studioName} te está llamando. Toca para contestar.",
-                'icon'               => '/pwa-icon-192.png',
-                'badge'              => '/pwa-icon-192.png',
-                'tag'                => 'mistudio-call-' . $call['id'],
-                'url'                => '/?open=chat',
-                'callId'             => $call['id'],
-                'requireInteraction' => true,
-                'vibrate'            => [500, 200, 500, 200, 500, 200, 500],
-            ],
-            urgency: 'high',
-        );
+        $this->sendIncomingCallPush($tenantId, $call, forceInitial: true);
 
         return [
             'call'        => $call,
@@ -201,6 +171,7 @@ final class CallService
 
         $answerSdp = $this->validateSdp($input, 'answer_sdp');
         $this->calls->answer($tenantId, $callId, $answerSdp);
+        $this->clearRingBurstState($callId);
 
         return [
             'call'        => $this->calls->find($tenantId, $callId),
@@ -261,8 +232,166 @@ final class CallService
         }
 
         $this->calls->finish($tenantId, $callId, $status);
+        $this->clearRingBurstState($callId);
 
         return ['call' => $this->calls->find($tenantId, $callId)];
+    }
+
+    /**
+     * Ráfagas Web Push de alta prioridad mientras la llamada sigue en `ringing`:
+     * reenvía cada 6 segundos (máximo 4 repeticiones / 24s) con el mismo tag
+     * para simular un timbre real en el sistema operativo con la app cerrada.
+     *
+     * @param array<string, mixed> $call
+     */
+    private function maybeSendRingBurst(int $tenantId, array $call): void
+    {
+        $callId = (int) ($call['id'] ?? 0);
+        if ($callId <= 0 || ($call['status'] ?? '') !== 'ringing') {
+            return;
+        }
+
+        $file = $this->burstStatePath($callId);
+        $dir = dirname($file);
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0775, true);
+        }
+
+        $fp = @fopen($file, 'c+');
+        if ($fp === false) {
+            return;
+        }
+
+        $shouldSend = false;
+        try {
+            if (flock($fp, LOCK_EX)) {
+                $raw = stream_get_contents($fp);
+                $state = is_string($raw) && $raw !== '' ? json_decode($raw, true) : null;
+                $count = is_array($state) ? (int) ($state['count'] ?? 0) : 0;
+                $lastSent = is_array($state) ? (int) ($state['last_sent_at'] ?? 0) : 0;
+                $startedAt = is_array($state) ? (int) ($state['started_at'] ?? time()) : time();
+                $now = time();
+
+                // Máximo 4 ráfagas en ventana de 24s (0s, 6s, 12s, 18s)
+                if ($count < 4 && ($now - $lastSent) >= 6 && ($now - $startedAt) <= 26) {
+                    $shouldSend = true;
+                    ftruncate($fp, 0);
+                    rewind($fp);
+                    fwrite($fp, (string) json_encode([
+                        'count'        => $count + 1,
+                        'last_sent_at' => $now,
+                        'started_at'   => $startedAt,
+                    ]));
+                }
+                flock($fp, LOCK_UN);
+            }
+        } finally {
+            fclose($fp);
+        }
+
+        if ($shouldSend) {
+            $this->sendIncomingCallPush($tenantId, $call, forceInitial: false);
+        }
+    }
+
+    /** @param array<string, mixed> $call */
+    private function sendIncomingCallPush(int $tenantId, array $call, bool $forceInitial): void
+    {
+        $callId = (int) ($call['id'] ?? 0);
+        $clientId = (int) ($call['client_id'] ?? 0);
+        $callerType = (string) ($call['caller_type'] ?? '');
+        if ($callId <= 0) {
+            return;
+        }
+
+        if ($forceInitial) {
+            $file = $this->burstStatePath($callId);
+            $dir = dirname($file);
+            if (!is_dir($dir)) {
+                @mkdir($dir, 0775, true);
+            }
+            $now = time();
+            @file_put_contents($file, (string) json_encode([
+                'count'        => 1,
+                'last_sent_at' => $now,
+                'started_at'   => $now,
+            ]), LOCK_EX);
+        }
+
+        $actions = [
+            ['action' => 'answer', 'title' => 'Contestar'],
+            ['action' => 'decline', 'title' => 'Rechazar'],
+        ];
+        $vibrate = [800, 300, 800, 300, 800, 300, 800];
+
+        if ($callerType === 'client') {
+            $client = $this->clients->find($tenantId, $clientId);
+            $clientName = trim((string) ($client['name'] ?? '')) ?: 'Cliente';
+
+            $this->webPush->sendToAdmins(
+                $tenantId,
+                [
+                    'type'               => 'incoming_call',
+                    'role'               => 'admin',
+                    'title'              => "Llamada entrante · {$clientName}",
+                    'body'               => 'Un cliente te está llamando desde MiStudio. Toca para contestar.',
+                    'icon'               => '/pwa-icon-192.png',
+                    'badge'              => '/pwa-icon-192.png',
+                    'tag'                => 'mistudio-incoming-call',
+                    'renotify'           => true,
+                    'requireInteraction' => true,
+                    'vibrate'            => $vibrate,
+                    'actions'            => $actions,
+                    'callId'             => $callId,
+                    'url'                => "/admin?incoming_call_id={$callId}&auto_answer=1",
+                    'declineUrl'         => "/api/admin/calls/{$callId}/end",
+                ],
+                requireClientsPermission: true,
+                urgency: 'high',
+                ttl: 30,
+            );
+
+            return;
+        }
+
+        $tenant = $this->tenants->findById($tenantId);
+        $studioName = trim((string) ($tenant['name'] ?? '')) ?: 'Tu estudio';
+
+        $this->webPush->sendToClient(
+            $tenantId,
+            $clientId,
+            [
+                'type'               => 'incoming_call',
+                'role'               => 'client',
+                'title'              => "Llamada entrante · {$studioName}",
+                'body'               => "{$studioName} te está llamando. Toca para contestar.",
+                'icon'               => '/pwa-icon-192.png',
+                'badge'              => '/pwa-icon-192.png',
+                'tag'                => 'mistudio-incoming-call',
+                'renotify'           => true,
+                'requireInteraction' => true,
+                'vibrate'            => $vibrate,
+                'actions'            => $actions,
+                'callId'             => $callId,
+                'url'                => "/?incoming_call_id={$callId}&auto_answer=1",
+                'declineUrl'         => "/api/public/me/calls/{$callId}/end",
+            ],
+            urgency: 'high',
+            ttl: 30,
+        );
+    }
+
+    private function burstStatePath(int $callId): string
+    {
+        return dirname(__DIR__, 2) . "/var/cache/call_bursts/call_{$callId}.json";
+    }
+
+    private function clearRingBurstState(int $callId): void
+    {
+        $path = $this->burstStatePath($callId);
+        if (is_file($path)) {
+            @unlink($path);
+        }
     }
 
     /** @return array<string, mixed> */

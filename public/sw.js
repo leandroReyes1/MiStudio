@@ -1,5 +1,5 @@
 /* Service Worker · MiStudio (PWA instalable + Notificaciones y Llamadas) */
-const SW_VERSION = 'mistudio-pwa-v9';
+const SW_VERSION = 'mistudio-pwa-v10';
 
 self.addEventListener('install', (event) => {
     self.skipWaiting();
@@ -44,12 +44,21 @@ self.addEventListener('message', (event) => {
             body: data.body || 'Toca para abrir MiStudio y contestar.',
             icon: data.icon || '/pwa-icon-192.png',
             badge: data.badge || '/pwa-icon-192.png',
-            tag: data.tag || 'mistudio-call',
+            tag: 'mistudio-incoming-call',
             renotify: true,
             requireInteraction: true,
             silent: false,
-            vibrate: [500, 200, 500, 200, 500, 200, 500],
-            data: { url: data.url || '/', callId: data.callId || null },
+            vibrate: [800, 300, 800, 300, 800, 300, 800],
+            actions: [
+                { action: 'answer', title: 'Contestar' },
+                { action: 'decline', title: 'Rechazar' },
+            ],
+            data: {
+                type: 'incoming_call',
+                url: data.url || '/',
+                callId: data.callId || null,
+                declineUrl: data.declineUrl || null,
+            },
         };
         event.waitUntil(self.registration.showNotification(data.title, options));
         return;
@@ -76,38 +85,70 @@ self.addEventListener('push', (event) => {
     }
     const icon = payload.icon || '/pwa-icon-192.png';
     const badge = payload.badge || '/pwa-icon-192.png';
-    const isCall = Boolean(payload.callId);
+    const isIncomingCall = payload.type === 'incoming_call' || Boolean(payload.callId);
     const options = {
         body: payload.body || '',
         icon,
         badge,
-        tag: payload.tag || ('mistudio-push-' + Date.now()),
+        tag: isIncomingCall ? 'mistudio-incoming-call' : (payload.tag || ('mistudio-push-' + Date.now())),
         renotify: true,
         silent: false,
-        vibrate: Array.isArray(payload.vibrate)
-            ? payload.vibrate
-            : (isCall ? [500, 200, 500, 200, 500, 200, 500] : [250, 120, 250]),
-        requireInteraction: isCall || Boolean(payload.requireInteraction),
+        vibrate: isIncomingCall
+            ? [800, 300, 800, 300, 800, 300, 800]
+            : (Array.isArray(payload.vibrate) ? payload.vibrate : [250, 120, 250]),
+        requireInteraction: isIncomingCall || Boolean(payload.requireInteraction),
         data: {
+            type: isIncomingCall ? 'incoming_call' : (payload.type || 'general'),
             url: payload.url || '/',
             callId: payload.callId || null,
+            declineUrl: payload.declineUrl || null,
+            role: payload.role || null,
         },
-        actions: Array.isArray(payload.actions) ? payload.actions : [
-            { action: 'open', title: isCall ? 'Contestar' : 'Abrir' },
-        ],
+        actions: isIncomingCall
+            ? [
+                { action: 'answer', title: 'Contestar' },
+                { action: 'decline', title: 'Rechazar' },
+            ]
+            : (Array.isArray(payload.actions) ? payload.actions : [{ action: 'open', title: 'Abrir' }]),
     };
     event.waitUntil(self.registration.showNotification(payload.title || 'MiStudio', options));
 });
 
-/* Al tocar la notificación, enfoca/navega la PWA en la ruta exacta o la abre desde cero */
+/* Al tocar la notificación o sus botones (Contestar / Rechazar) */
 self.addEventListener('notificationclick', (event) => {
     event.notification.close();
     const data = event.notification.data || {};
-    const targetUrl = data.url || '/';
+    const action = event.action || '';
+
+    // Botón nativo "Rechazar": marca la llamada como rechazada en segundo plano sin abrir ventana
+    if (action === 'decline' && data.callId) {
+        const fallbackDecline = (data.role === 'admin' || String(data.url || '').includes('/admin'))
+            ? `/api/admin/calls/${data.callId}/end`
+            : `/api/public/me/calls/${data.callId}/end`;
+        const declineEndpoint = data.declineUrl || fallbackDecline;
+        event.waitUntil(
+            fetch(new URL(declineEndpoint, self.location.origin).href, {
+                method: 'POST',
+                credentials: 'include',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                },
+                body: JSON.stringify({ reason: 'rejected' }),
+            }).catch(() => {})
+        );
+        return;
+    }
+
+    const isIncomingCall = data.type === 'incoming_call' || Boolean(data.callId);
+    const target = new URL(data.url || '/', self.location.origin);
+    if (isIncomingCall && data.callId) {
+        target.searchParams.set('incoming_call_id', String(data.callId));
+        target.searchParams.set('auto_answer', '1');
+    }
 
     event.waitUntil(
         self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
-            const target = new URL(targetUrl, self.location.origin);
             const wantAdmin = target.pathname.startsWith('/admin') || target.pathname.includes('/admin');
 
             // Prioriza una pestaña ya abierta del mismo contexto (admin vs portal)
@@ -125,8 +166,9 @@ self.addEventListener('notificationclick', (event) => {
             });
 
             if (matched && 'focus' in matched) {
-                if (data.callId) {
-                    matched.postMessage({ type: 'FOCUS_CALL', callId: data.callId });
+                if (isIncomingCall && data.callId) {
+                    matched.postMessage({ type: 'FOCUS_CALL', callId: data.callId, autoAnswer: true });
+                    return matched.focus();
                 }
                 matched.postMessage({ type: 'PUSH_NAVIGATE', url: target.href });
                 if (matched.url !== target.href && 'navigate' in matched) {

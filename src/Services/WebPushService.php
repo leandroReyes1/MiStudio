@@ -47,6 +47,7 @@ final class WebPushService
         ?int $assignedStaffId = null,
         bool $requireClientsPermission = false,
         string $urgency = 'normal',
+        int $ttl = 86400,
     ): int {
         if (!$this->isConfigured()) {
             return 0;
@@ -71,7 +72,7 @@ final class WebPushService
 
             $targets = $this->subs->listForAdminsAndStaff($tenantId, $allowedStaffIds);
 
-            return $this->deliverBatch($targets, $payload, $urgency);
+            return $this->deliverBatch($targets, $payload, $urgency, $ttl);
         } catch (\Throwable $e) {
             error_log('[WebPushService::sendToAdmins] ' . $e->getMessage());
 
@@ -89,6 +90,7 @@ final class WebPushService
         int $clientId,
         array $payload,
         string $urgency = 'normal',
+        int $ttl = 86400,
     ): int {
         if (!$this->isConfigured() || $clientId <= 0) {
             return 0;
@@ -99,7 +101,7 @@ final class WebPushService
             $ids = $client !== null ? $this->clients->relatedIds($tenantId, $client) : [$clientId];
             $targets = $this->subs->listForClients($tenantId, $ids);
 
-            return $this->deliverBatch($targets, $payload, $urgency);
+            return $this->deliverBatch($targets, $payload, $urgency, $ttl);
         } catch (\Throwable $e) {
             error_log('[WebPushService::sendToClient] ' . $e->getMessage());
 
@@ -111,7 +113,7 @@ final class WebPushService
      * @param list<array<string, mixed>> $targets
      * @param array<string, mixed>       $payload
      */
-    private function deliverBatch(array $targets, array $payload, string $urgency): int
+    private function deliverBatch(array $targets, array $payload, string $urgency, int $ttl = 86400): int
     {
         if ($targets === []) {
             return 0;
@@ -128,6 +130,7 @@ final class WebPushService
                     (string) $sub['auth'],
                     $json,
                     $urgency,
+                    $ttl,
                 );
                 if ($status >= 200 && $status < 300) {
                     $sent++;
@@ -143,7 +146,7 @@ final class WebPushService
     }
 
     /** Cifra el payload (RFC 8291 aes128gcm) y lo envía con firma VAPID (RFC 8292). */
-    private function sendSingle(string $endpoint, string $p256dhB64, string $authB64, string $payloadJson, string $urgency): int
+    private function sendSingle(string $endpoint, string $p256dhB64, string $authB64, string $payloadJson, string $urgency, int $ttl = 86400): int
     {
         $parts = parse_url($endpoint);
         if (!is_array($parts) || empty($parts['scheme']) || empty($parts['host'])) {
@@ -154,11 +157,12 @@ final class WebPushService
         $jwt = $this->createVapidJwt($audience);
         $encrypted = $this->encryptPayload($payloadJson, $p256dhB64, $authB64);
 
+        $safeTtl = max(15, min(2419200, $ttl));
         $headers = [
             'Authorization: vapid t=' . $jwt . ', k=' . $this->publicKey,
             'Content-Encoding: aes128gcm',
             'Content-Type: application/octet-stream',
-            'TTL: 86400',
+            'TTL: ' . $safeTtl,
             'Urgency: ' . (in_array($urgency, ['very-low', 'low', 'normal', 'high'], true) ? $urgency : 'normal'),
             'Content-Length: ' . strlen($encrypted),
         ];
