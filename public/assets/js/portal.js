@@ -2120,6 +2120,7 @@ function portal() {
                 this.installBannerOpen = false;
                 window.__pwaDeferredPrompt = null;
                 this.deferredInstallPrompt = null;
+                this._resetPortalPermsForFreshInstall();
                 this.notify('¡App instalada! Ya puedes abrirla desde tu pantalla de inicio.');
             });
 
@@ -2130,8 +2131,16 @@ function portal() {
                     }
                 }, 900);
             } else {
-                // Al abrir la app instalada por primera vez, mostrar modal de permisos una sola vez
-                if (!notifAlreadyHandled && window.isSecureContext && 'Notification' in window && Notification.permission === 'default') {
+                // Al abrir la app instalada: siempre pedir permisos en cada instalación nueva (1ra, 2da, 3ra vez)
+                // o cuando el permiso de notificaciones aún está pendiente ('default')
+                let isFreshInstall = false;
+                let dismissedThisSession = false;
+                try {
+                    isFreshInstall = localStorage.getItem('mistudio_pwa_fresh_install_portal') === '1';
+                    dismissedThisSession = sessionStorage.getItem('mistudio_perms_dismissed_session_portal') === '1';
+                } catch (_) {}
+                const notifPending = window.isSecureContext && 'Notification' in window && Notification.permission === 'default';
+                if (window.isSecureContext && (isFreshInstall || (notifPending && !dismissedThisSession))) {
                     setTimeout(() => {
                         this.firstLaunchPermsModal = true;
                     }, 450);
@@ -2164,6 +2173,18 @@ function portal() {
             try {
                 localStorage.setItem('mistudio_notif_prompt_handled_portal', '1');
                 localStorage.setItem(this._storageKey('mistudio_first_perms_prompted_portal'), '1');
+                localStorage.removeItem('mistudio_pwa_fresh_install_portal');
+                sessionStorage.setItem('mistudio_perms_dismissed_session_portal', '1');
+            } catch (_) {}
+        },
+
+        _resetPortalPermsForFreshInstall() {
+            this.notifPromptDismissed = false;
+            try {
+                localStorage.removeItem('mistudio_notif_prompt_handled_portal');
+                localStorage.removeItem(this._storageKey('mistudio_first_perms_prompted_portal'));
+                localStorage.setItem('mistudio_pwa_fresh_install_portal', '1');
+                sessionStorage.removeItem('mistudio_perms_dismissed_session_portal');
             } catch (_) {}
         },
 
@@ -2211,6 +2232,7 @@ function portal() {
                 try {
                     const choice = await promptEvent.userChoice;
                     if (choice?.outcome === 'accepted') {
+                        this._resetPortalPermsForFreshInstall();
                         this.canInstallPwa = false;
                         this.installBannerOpen = false;
                         this.notify('Instalando aplicación…');

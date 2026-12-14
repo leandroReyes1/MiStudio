@@ -2466,6 +2466,18 @@ function admin() {
             try {
                 localStorage.setItem('mistudio_notif_prompt_handled_admin', '1');
                 localStorage.setItem(this._permsPromptKey(), '1');
+                localStorage.removeItem('mistudio_pwa_fresh_install_admin');
+                sessionStorage.setItem('mistudio_perms_dismissed_session_admin', '1');
+            } catch (_) {}
+        },
+
+        _resetAdminPermsForFreshInstall() {
+            this.permBannerDismissed = false;
+            try {
+                localStorage.removeItem('mistudio_notif_prompt_handled_admin');
+                localStorage.removeItem(this._permsPromptKey());
+                localStorage.setItem('mistudio_pwa_fresh_install_admin', '1');
+                sessionStorage.removeItem('mistudio_perms_dismissed_session_admin');
             } catch (_) {}
         },
 
@@ -2525,6 +2537,7 @@ function admin() {
                 this.installGuideOpen = false;
                 this.deferredInstallPrompt = null;
                 window.__pwaDeferredPrompt = null;
+                this._resetAdminPermsForFreshInstall();
                 this.notify('¡App MiStudio instalada! Ábrela desde tu pantalla de inicio.');
             });
 
@@ -2539,8 +2552,16 @@ function admin() {
                 return;
             }
 
-            // Al abrir la app instalada por primera vez, mostrar modal de permisos una sola vez
-            if (!notifAlreadyHandled && window.isSecureContext && 'Notification' in window && Notification.permission === 'default') {
+            // Al abrir la app instalada: siempre pedir permisos en cada instalación nueva (1ra, 2da, 3ra vez)
+            // o cuando el permiso de notificaciones aún está pendiente ('default')
+            let isFreshInstall = false;
+            let dismissedThisSession = false;
+            try {
+                isFreshInstall = localStorage.getItem('mistudio_pwa_fresh_install_admin') === '1';
+                dismissedThisSession = sessionStorage.getItem('mistudio_perms_dismissed_session_admin') === '1';
+            } catch (_) {}
+            const notifPending = window.isSecureContext && 'Notification' in window && Notification.permission === 'default';
+            if (window.isSecureContext && (isFreshInstall || (notifPending && !dismissedThisSession))) {
                 setTimeout(() => {
                     this.firstLaunchPermsModal = true;
                 }, 450);
@@ -2558,6 +2579,7 @@ function admin() {
                 try {
                     const choice = await promptEvent.userChoice;
                     if (choice?.outcome === 'accepted') {
+                        this._resetAdminPermsForFreshInstall();
                         this.canInstallPwa = false;
                         this.installBannerOpen = false;
                         this.notify('Instalando MiStudio…');
