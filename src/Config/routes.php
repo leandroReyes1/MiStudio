@@ -59,6 +59,9 @@ return static function (App $app): void {
     $app->get('/mistudio[/]', [PageController::class, 'onboarding']);
     $app->get('/registro[/]', [PageController::class, 'onboarding']);
     $app->get('/suscripcion[/]', [PageController::class, 'onboarding']);
+    $app->get('/dossier[/]', [PageController::class, 'dossier']);
+    $app->get('/manual[/]', [PageController::class, 'adminManual']);
+    $app->get('/manual/admin[/]', [PageController::class, 'adminManual']);
     $app->get('/control[/]', [PageController::class, 'superadmin']);
     $app->get('/login[/]', [PageController::class, 'login']);
     $app->get('/change-password[/]', [PageController::class, 'changePassword'])->add(OwnerAuthMiddleware::class);

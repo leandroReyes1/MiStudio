@@ -78,6 +78,115 @@ final class PageController extends Controller
         ]);
     }
 
+    /** GET /dossier · Dossier comercial interactivo e imprimible a PDF */
+    public function dossier(Request $request, Response $response): Response
+    {
+        return $this->renderDocPage(
+            $request,
+            $response,
+            view: 'docs/dossier',
+            title: 'Dossier Digital · MiStudio',
+            description: 'Conoce la plataforma todo en uno de MiStudio: subdominio propio, app PWA, agenda inteligente cada 15 min, Mercado Pago, efectivo/transferencia, tarjetas de lealtad QR, membresías, chat, llamadas con altavoz y reseñas.',
+            canonicalPath: '/dossier',
+            indexable: true,
+        );
+    }
+
+    /** GET /manual/admin (y alias /manual) · Manual de Uso operativo para Dueños y Equipo (Staff) */
+    public function adminManual(Request $request, Response $response): Response
+    {
+        return $this->renderDocPage(
+            $request,
+            $response,
+            view: 'docs/manual_admin',
+            title: 'Manual de Uso · Panel Admin y Equipo · MiStudio',
+            description: 'Guía paso a paso del Panel Administrativo de MiStudio para dueños y equipo: configuración inicial, servicios, horarios, Mercado Pago, efectivo y transferencia, agenda, clientes, chat, llamadas, lealtad QR, membresías y tienda.',
+            canonicalPath: '/manual/admin',
+            indexable: false,
+        );
+    }
+
+    private function renderDocPage(
+        Request $request,
+        Response $response,
+        string $view,
+        string $title,
+        string $description,
+        string $canonicalPath,
+        bool $indexable,
+    ): Response {
+        $basePath = (string) ($this->settings['app']['base_path'] ?? '');
+        $appUrl = rtrim((string) ($this->settings['app']['url'] ?? 'https://mistudio.style'), '/');
+        $query = $request->getQueryParams();
+        $fromAdmin = ($query['from'] ?? '') === 'admin';
+        $tenantParam = isset($query['tenant']) && is_string($query['tenant']) && trim($query['tenant']) !== ''
+            ? trim($query['tenant'])
+            : null;
+        $tenantQs = $tenantParam !== null ? ('?tenant=' . rawurlencode($tenantParam)) : '';
+
+        $backUrl = $fromAdmin
+            ? ($basePath . '/admin' . $tenantQs . '#settings')
+            : ($basePath . '/');
+        $backLabel = $fromAdmin ? 'Volver al panel' : 'Volver a MiStudio';
+
+        $origin = $this->requestOrigin($request);
+        $baseDomain = strtolower(ltrim((string) ($this->settings['tenant']['base_domain'] ?? ''), '.'));
+        $host = strtolower($request->getUri()->getHost());
+        $isSubdomain = $baseDomain !== '' && str_ends_with($host, '.' . $baseDomain);
+        $canonicalOrigin = $isSubdomain ? ('https://' . $baseDomain) : $origin;
+        $joinUrl = $isSubdomain ? ('https://' . $baseDomain . '/#planes') : ($basePath . '/#planes');
+
+        return $this->view->render($response, $view, [
+            'title'       => $title,
+            'fromAdmin'   => $fromAdmin,
+            'backUrl'     => $backUrl,
+            'backLabel'   => $backLabel,
+            'joinUrl'     => $joinUrl,
+            'tenantQs'    => $tenantQs,
+            'seo'         => [
+                'title'        => $title,
+                'description'  => $description,
+                'robots'       => $indexable ? 'index, follow' : 'noindex, nofollow',
+                'googlebot'    => $indexable ? 'index, follow' : 'noindex, nofollow',
+                'canonical'    => $indexable ? ($canonicalOrigin . $basePath . $canonicalPath) : null,
+                'og_type'      => 'website',
+                'site_name'    => 'MiStudio',
+                'og_title'     => $title,
+                'og_desc'      => $description,
+                'image'        => $this->brandOgImage($request),
+                'image_width'  => 1200,
+                'image_height' => 630,
+                'image_alt'    => 'MiStudio',
+                'favicon'      => null,
+                'json_ld'      => null,
+            ],
+            'tenant'      => [
+                'name'            => 'MiStudio',
+                'slug'            => 'mistudio',
+                'primary_color'   => '#C8AA7E',
+                'secondary_color' => '#F6F5F2',
+                'theme_mode'      => 'light',
+                'logo_url'        => null,
+            ],
+            'basePath'    => $basePath,
+            'tenantParam' => $tenantParam,
+            'tenantQuery' => $tenantQs,
+            'appConfig'   => [
+                'basePath'       => $basePath,
+                'appUrl'         => $appUrl,
+                'tenantParam'    => $tenantParam,
+                'tenantSlug'     => null,
+                'scope'          => 'docs',
+                'currency'       => $this->settings['app']['currency'],
+                'locale'         => 'es-MX',
+                'appVersion'     => AppVersion::current()['version'],
+                'appCommitCount' => AppVersion::current()['commit_count'],
+                'useSubdomains'  => (bool) ($this->settings['tenant']['use_subdomains'] ?? false),
+                'baseDomain'     => (string) ($this->settings['tenant']['base_domain'] ?? ''),
+            ],
+        ]);
+    }
+
     /** GET /api/app-version (sin caché, para detectar nuevas actualizaciones tras git pull en el VPS) */
     public function appVersion(Request $request, Response $response): Response
     {

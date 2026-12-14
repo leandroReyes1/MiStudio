@@ -2115,6 +2115,43 @@
                         </div>
                     </div>
 
+                    <!-- Recursos, Manual de Uso y Dossier Comercial -->
+                    <div class="card p-5 space-y-4">
+                        <div>
+                            <h2 class="text-base font-bold text-slate-900">Recursos y guías de MiStudio</h2>
+                            <p class="mt-0.5 text-xs text-slate-500">Consulta la guía operativa paso a paso o el dossier comercial actualizado. Ambos incluyen descarga directa en PDF.</p>
+                        </div>
+                        <div class="grid gap-3 sm:grid-cols-2">
+                            <a href="<?= $e($basePath) ?>/manual/admin?from=admin<?= $e($tenantQuery ? '&' . ltrim($tenantQuery, '?') : '') ?>"
+                               class="group flex items-start justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-4 transition hover:border-brand/60 hover:bg-soft/50">
+                                <div class="flex min-w-0 items-start gap-3">
+                                    <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand text-brand-contrast shadow-xs">
+                                        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.042A8.967 8.967 0 0 0 6 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 0 1 6 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 0 1 6-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0 0 18 18a8.967 8.967 0 0 0-6 2.292m0-14.25v14.25"/></svg>
+                                    </span>
+                                    <div class="min-w-0">
+                                        <p class="text-sm font-extrabold text-slate-900 group-hover:text-brand-ink transition">Manual de uso (Panel Admin y Equipo)</p>
+                                        <p class="mt-0.5 text-xs text-slate-500">Guía operativa completa con descarga en PDF.</p>
+                                    </div>
+                                </div>
+                                <svg class="mt-1 h-4 w-4 shrink-0 text-slate-400 group-hover:translate-x-0.5 group-hover:text-brand transition" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="m9 5 7 7-7 7"/></svg>
+                            </a>
+
+                            <a href="<?= $e($basePath) ?>/dossier?from=admin<?= $e($tenantQuery ? '&' . ltrim($tenantQuery, '?') : '') ?>"
+                               class="group flex items-start justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-4 transition hover:border-brand/60 hover:bg-soft/50">
+                                <div class="flex min-w-0 items-start gap-3">
+                                    <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#161616] text-[#C8AA7E] shadow-xs">
+                                        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z"/></svg>
+                                    </span>
+                                    <div class="min-w-0">
+                                        <p class="text-sm font-extrabold text-slate-900 group-hover:text-brand-ink transition">Dossier comercial de MiStudio</p>
+                                        <p class="mt-0.5 text-xs text-slate-500">Presentación actualizada de funciones y PDF descargable.</p>
+                                    </div>
+                                </div>
+                                <svg class="mt-1 h-4 w-4 shrink-0 text-slate-400 group-hover:translate-x-0.5 group-hover:text-brand transition" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="m9 5 7 7-7 7"/></svg>
+                            </a>
+                        </div>
+                    </div>
+
                     <!-- Footer exclusivo de Configuración: Términos para administradores · Soporte · Nagual -->
                     <footer class="mt-8 rounded-3xl border border-[#C5A880]/25 bg-[#1E1E1E] px-5 py-6 text-[11px] text-[#9CA3AF] shadow-sm sm:px-6">
                         <div class="flex flex-col items-center justify-between gap-3 border-b border-white/10 pb-4 text-center md:flex-row md:text-left">

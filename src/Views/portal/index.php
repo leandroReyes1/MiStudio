@@ -17,10 +17,40 @@
     <?php include __DIR__ . '/../layouts/head.php'; ?>
     <script src="https://sdk.mercadopago.com/js/v2" defer></script>
     <script src="https://www.mercadopago.com/v2/security.js" view="checkout" defer></script>
+    <style>
+        #portal-help-print-sheet { display: none; }
+        @media print {
+            @page {
+                size: A4 portrait;
+                margin: 12mm 12mm 14mm 12mm;
+            }
+            body.ms-printing-client-help #portal-app-shell {
+                display: none !important;
+            }
+            body.ms-printing-client-help,
+            html.dark body.ms-printing-client-help {
+                background: #FFFFFF !important;
+                color: #161616 !important;
+                overflow: visible !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+            body.ms-printing-client-help #portal-help-print-sheet {
+                display: block !important;
+                font-size: 9.8pt;
+                line-height: 1.45;
+                color: #161616;
+            }
+            #portal-help-print-sheet .help-print-card {
+                break-inside: avoid !important;
+                page-break-inside: avoid !important;
+            }
+        }
+    </style>
 </head>
 <body class="min-h-screen antialiased flex flex-col">
 
-<div x-data="portal()" x-effect="syncBodyScroll()" x-cloak class="min-h-screen flex flex-col w-full">
+<div id="portal-app-shell" x-data="portal()" x-effect="syncBodyScroll()" x-cloak class="min-h-screen flex flex-col w-full">
 
     <!-- ============================================================ Header One-Page fijo (Glassmorphism) -->
     <header class="glass-header sticky top-0 z-30 border-b shadow-sm">
@@ -2341,6 +2371,7 @@
                         <span x-text="(reviews.summary.total > 0) ? (Number(reviews.summary.average || 0).toFixed(1) + ' (' + reviews.summary.total + ')') : 'Nuevo'"></span>
                     </span>
                 </button>
+                <button type="button" @click="helpModal = true" class="hover:text-[#C5A880] transition">Ayuda</button>
                 <button type="button" x-show="client" @click="openProfile('appointments')" class="hover:text-[#C5A880] transition">Mi perfil</button>
                 <button type="button" x-show="!client" @click="openAuth('login')" class="hover:text-[#C5A880] transition">Iniciar sesión</button>
             </nav>
@@ -2383,7 +2414,7 @@
 
     <!-- Botón flotante: Subir hasta arriba (aparece al llegar al footer, nunca encima de modales) -->
     <button type="button"
-            x-show="footerInView && !loading && !fatalError && !bookingModal && !chatModal && !cartModal && !mobileMenuOpen && !authModal && !profileModal && !notifModal && !installGuideModal && !legalModal && !activePhoto"
+            x-show="footerInView && !loading && !fatalError && !bookingModal && !chatModal && !cartModal && !mobileMenuOpen && !authModal && !profileModal && !notifModal && !installGuideModal && !legalModal && !reviewsModal && !helpModal && !activePhoto"
             x-transition:enter="transition ease-out duration-200"
             x-transition:enter-start="opacity-0 scale-75 translate-y-2"
             x-transition:enter-end="opacity-100 scale-100 translate-y-0"
@@ -2443,6 +2474,93 @@
 
             <div class="ms-modal-footer border-t border-slate-100 px-5 py-3.5">
                 <button type="button" class="btn-primary min-h-[44px] w-full py-2.5 text-xs" @click="legalModal = null">Entendido</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================================ MODAL: AYUDA · MANUAL DE USO PARA CLIENTES -->
+    <div x-show="helpModal" x-cloak x-transition.opacity
+         class="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-[#121214]/65 p-0 md:p-4 backdrop-blur-sm"
+         @click.self="helpModal = false" @keydown.escape.window="helpModal = false">
+        <div class="ms-modal-sheet bg-white shadow-2xl">
+            <div class="ms-modal-header flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
+                <div class="min-w-0">
+                    <span class="badge bg-soft text-soft-contrast text-[10px]">Guía rápida</span>
+                    <h2 class="mt-1 truncate text-lg font-extrabold text-slate-900">Ayuda · Cómo usar tu portal</h2>
+                    <p class="truncate text-xs text-slate-500" x-text="(config.name || 'MiStudio') + ' · Manual para clientes'"></p>
+                </div>
+                <button type="button" @click="helpModal = false" class="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Cerrar">
+                    <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+
+            <div class="ms-modal-body px-5 py-4 space-y-3.5 text-xs sm:text-sm leading-relaxed text-slate-600">
+                <!-- 1. Acceso y Perfil -->
+                <article class="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 space-y-1.5">
+                    <div class="flex items-center gap-2.5">
+                        <span class="grid h-7 w-7 shrink-0 place-items-center rounded-xl bg-brand text-xs font-extrabold text-brand-contrast">1</span>
+                        <h3 class="font-extrabold text-slate-900">Acceso y Perfil</h3>
+                    </div>
+                    <p>Inicia sesión en 1 clic con <strong>Continuar con Google</strong> o crea tu cuenta con correo, WhatsApp y contraseña. En <strong>Mi perfil → Editar</strong> puedes subir o cambiar tu <strong>foto de perfil</strong>. Si visitas varios negocios MiStudio, cambia rápido entre ellos desde <strong>Mis estudios</strong> usando la misma cuenta.</p>
+                </article>
+
+                <!-- 2. Instalar la App del estudio -->
+                <article class="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 space-y-1.5">
+                    <div class="flex items-center gap-2.5">
+                        <span class="grid h-7 w-7 shrink-0 place-items-center rounded-xl bg-brand text-xs font-extrabold text-brand-contrast">2</span>
+                        <h3 class="font-extrabold text-slate-900">Instalar la App del estudio</h3>
+                    </div>
+                    <ul class="space-y-1 pl-4 list-disc">
+                        <li><strong>Android (Chrome):</strong> Toca <strong>Instalar App</strong> en el aviso inferior o dentro de tu <strong>Perfil</strong> (también en <em>⋮ → Instalar aplicación</em>).</li>
+                        <li><strong>iPhone / iPad (Safari):</strong> Abre este enlace en Safari, toca <strong>Compartir ↑ → Agregar a pantalla de inicio</strong>.</li>
+                        <li>Se abrirá como app nativa en pantalla completa, sin barra de navegador. Acepta <strong>Notificaciones</strong> y <strong>Micrófono</strong> para recibir recordatorios y llamadas.</li>
+                    </ul>
+                </article>
+
+                <!-- 3. Agendar, Reagendar y Retoques -->
+                <article class="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 space-y-1.5">
+                    <div class="flex items-center gap-2.5">
+                        <span class="grid h-7 w-7 shrink-0 place-items-center rounded-xl bg-brand text-xs font-extrabold text-brand-contrast">3</span>
+                        <h3 class="font-extrabold text-slate-900">Agendar, Reagendar y Retoques</h3>
+                    </div>
+                    <p>Toca <strong>Agendar cita</strong> y sigue los 4 pasos: <strong>Servicio</strong>, <strong>Especialista</strong>, <strong>Fecha/Hora</strong> (horarios cada 15 min) y <strong>Confirmar</strong>. Elige el método habilitado por el estudio: <strong>Tarjeta en línea (Mercado Pago)</strong>, <strong>Efectivo en sucursal</strong> o <strong>Transferencia bancaria</strong>.</p>
+                    <p>En <strong>Mi perfil → Citas</strong> puedes <strong>Reagendar</strong> sin perder tu anticipo o cancelar (recuerda que los pagos de servicios no son reembolsables). Si ya tuviste una cita previa y el estudio ofrece retoques, verás la pestaña <strong>Retoque</strong> con tarifa especial.</p>
+                </article>
+
+                <!-- 4. Tarjetas de Lealtad y Membresías -->
+                <article class="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 space-y-1.5">
+                    <div class="flex items-center gap-2.5">
+                        <span class="grid h-7 w-7 shrink-0 place-items-center rounded-xl bg-brand text-xs font-extrabold text-brand-contrast">4</span>
+                        <h3 class="font-extrabold text-slate-900">Tarjetas de Lealtad y Membresías</h3>
+                    </div>
+                    <p>Abre <strong>Promociones</strong> en el menú principal para ver tus beneficios:</p>
+                    <ul class="space-y-1 pl-4 list-disc">
+                        <li><strong>Tarjetas de Lealtad:</strong> Acumula sellos automáticamente al completar tu cita o mostrando tu <strong>código QR</strong> en sucursal. Al llenar tu tarjeta, ese mismo QR queda <em>Listo para canjear</em> <strong>sin fecha de caducidad</strong>.</li>
+                        <li><strong>Membresías:</strong> Compra paquetes prepagados y agenda una o varias sesiones dentro de la vigencia a costo <strong>$0</strong> (sin volver a pagar).</li>
+                    </ul>
+                </article>
+
+                <!-- 5. Tienda, Chat, Llamadas y Comentarios -->
+                <article class="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 space-y-1.5">
+                    <div class="flex items-center gap-2.5">
+                        <span class="grid h-7 w-7 shrink-0 place-items-center rounded-xl bg-brand text-xs font-extrabold text-brand-contrast">5</span>
+                        <h3 class="font-extrabold text-slate-900">Tienda, Chat, Llamadas y Comentarios</h3>
+                    </div>
+                    <ul class="space-y-1 pl-4 list-disc">
+                        <li><strong>Productos y Carrito:</strong> Agrega artículos y consulta tu <strong>Carrito</strong> dentro de <strong>Mi perfil</strong>. Puedes elegir recoger en sucursal o entrega a domicilio; si cancelas un pedido pendiente pagado en línea, recibirás reembolso automático.</li>
+                        <li><strong>Chat y Llamadas:</strong> Usa el ícono de burbuja para chatear directo o iniciar una <strong>llamada de voz</strong> con modo <strong>Altavoz</strong> dentro de la app.</li>
+                        <li><strong>Comentarios con estrellas:</strong> Al completar una cita, toca <strong>Comentarios</strong> en el pie del portal para calificar de 1 a 5 estrellas y compartir tu experiencia.</li>
+                    </ul>
+                </article>
+            </div>
+
+            <div class="ms-modal-footer flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2 border-t border-slate-100 px-5 py-3.5">
+                <button type="button" @click="printClientHelp()"
+                        class="btn-primary min-h-[44px] w-full sm:w-auto text-xs font-extrabold">
+                    <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3"/></svg>
+                    <span>Descargar guía en PDF</span>
+                </button>
+                <button type="button" class="btn-light min-h-[44px] w-full sm:w-auto text-xs" @click="helpModal = false">Cerrar</button>
             </div>
         </div>
     </div>
@@ -2849,7 +2967,7 @@
 
     <!-- ============================================================ MÓVIL: Botón flotante de Chat sobre la barra de menú -->
     <button type="button"
-            x-show="!footerInView && !loading && !fatalError && !bookingModal && !chatModal && !cartModal && !mobileMenuOpen && !authModal && !profileModal && !notifModal && !installGuideModal && !legalModal && !activePhoto"
+            x-show="!footerInView && !loading && !fatalError && !bookingModal && !chatModal && !cartModal && !mobileMenuOpen && !authModal && !profileModal && !notifModal && !installGuideModal && !legalModal && !reviewsModal && !helpModal && !activePhoto"
             x-transition:enter="transition ease-out duration-200"
             x-transition:enter-start="opacity-0 scale-75 translate-y-2"
             x-transition:enter-end="opacity-100 scale-100 translate-y-0"
@@ -2973,7 +3091,7 @@
 
     <!-- ============================================================ MÓVIL: Barra flotante inferior (se oculta al tocar el footer o al abrir un modal) -->
     <nav class="fixed inset-x-3 z-40 transition-all duration-300 ease-out md:hidden"
-         :class="(footerInView || bookingModal || chatModal || cartModal || mobileMenuOpen || authModal || profileModal || notifModal || installGuideModal || legalModal || activePhoto) ? 'translate-y-28 opacity-0 pointer-events-none' : 'translate-y-0 opacity-100'"
+         :class="(footerInView || bookingModal || chatModal || cartModal || mobileMenuOpen || authModal || profileModal || notifModal || installGuideModal || legalModal || reviewsModal || helpModal || activePhoto) ? 'translate-y-28 opacity-0 pointer-events-none' : 'translate-y-0 opacity-100'"
          style="bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));" aria-label="Navegación móvil">
         <div class="mobile-dock mx-auto flex max-w-md items-center justify-around gap-0.5 rounded-3xl px-1.5 py-2">
             <!-- Inicio -->
@@ -3218,7 +3336,7 @@
     </div>
 
     <!-- ============================================================ Banner flotante: Instalar App (PWA) -->
-    <div x-show="installBannerOpen && !loading && !fatalError && !isStandalone && !bookingModal && !chatModal && !cartModal && !mobileMenuOpen && !authModal && !profileModal && !notifModal && !installGuideModal && !legalModal && !activePhoto"
+    <div x-show="installBannerOpen && !loading && !fatalError && !isStandalone && !bookingModal && !chatModal && !cartModal && !mobileMenuOpen && !authModal && !profileModal && !notifModal && !installGuideModal && !legalModal && !reviewsModal && !helpModal && !activePhoto"
          x-transition:enter="transition ease-out duration-300"
          x-transition:enter-start="opacity-0 translate-y-4"
          x-transition:enter-end="opacity-100 translate-y-0"
@@ -3252,7 +3370,7 @@
     </div>
 
     <!-- ============================================================ Banner flotante: Permisos de Notificaciones y Llamadas (arriba, sin tapar el menú inferior) -->
-    <div x-show="client && notifPermission === 'default' && !notifPromptDismissed && !firstLaunchPermsModal && (!installBannerOpen || isStandalone) && !loading && !fatalError && !bookingModal && !chatModal && !cartModal && !mobileMenuOpen && !authModal && !profileModal && !notifModal && !installGuideModal && !legalModal && !activePhoto"
+    <div x-show="client && notifPermission === 'default' && !notifPromptDismissed && !firstLaunchPermsModal && (!installBannerOpen || isStandalone) && !loading && !fatalError && !bookingModal && !chatModal && !cartModal && !mobileMenuOpen && !authModal && !profileModal && !notifModal && !installGuideModal && !legalModal && !reviewsModal && !helpModal && !activePhoto"
          x-transition:enter="transition ease-out duration-300"
          x-transition:enter-start="opacity-0 -translate-y-4"
          x-transition:enter-end="opacity-100 translate-y-0"
@@ -3452,6 +3570,73 @@
                 <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
             </button>
         </div>
+    </div>
+</div>
+
+<!-- Hoja editorial oculta en pantalla, visible exclusivamente al pulsar "Descargar guía en PDF" -->
+<div id="portal-help-print-sheet" aria-hidden="true">
+    <div style="background:#161616; color:#F6F5F2; border-radius:16px; padding:20px 24px; margin-bottom:18px; border:1px solid #C8AA7E;">
+        <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid rgba(255,255,255,0.14); padding-bottom:12px; margin-bottom:12px;">
+            <div>
+                <div style="font-size:18pt; font-weight:800; letter-spacing:-0.02em;">Mi<span style="color:#C8AA7E;">Studio</span></div>
+                <div style="font-size:8pt; text-transform:uppercase; letter-spacing:0.18em; color:#C8AA7E; font-weight:700;">Guía Rápida para Clientes</div>
+            </div>
+            <div style="text-align:right; font-size:9pt; color:#D1D5DB;">
+                <strong style="color:#FFFFFF;"><?= $e($tenant['name']) ?></strong><br>
+                Manual de uso del portal
+            </div>
+        </div>
+        <p style="margin:0; font-size:9.5pt; color:#E5E7EB;">
+            Aprende en minutos a iniciar sesión, instalar la App en tu celular, agendar citas o retoques, acumular sellos en Tarjetas de Lealtad, usar Membresías, comprar productos y comunicarte con el estudio.
+        </p>
+    </div>
+
+    <div class="help-print-card" style="border:1px solid #E2DDD4; border-radius:12px; padding:14px 16px; margin-bottom:12px; background:#FFFFFF;">
+        <h2 style="margin:0 0 6px 0; font-size:11pt; font-weight:800; color:#161616;"><span style="color:#8C6F47;">01.</span> Acceso y Perfil</h2>
+        <p style="margin:0; font-size:9.5pt; color:#374151;">
+            Inicia sesión en 1 clic con <strong>Continuar con Google</strong> o crea tu cuenta con correo, WhatsApp y contraseña. En <strong>Mi perfil → Editar</strong> puedes subir o cambiar tu <strong>foto de perfil</strong> (JPG, PNG o WebP). Si visitas más de un negocio en MiStudio, cambia entre ellos desde <strong>Mis estudios</strong> manteniendo la misma cuenta.
+        </p>
+    </div>
+
+    <div class="help-print-card" style="border:1px solid #E2DDD4; border-radius:12px; padding:14px 16px; margin-bottom:12px; background:#FFFFFF;">
+        <h2 style="margin:0 0 6px 0; font-size:11pt; font-weight:800; color:#161616;"><span style="color:#8C6F47;">02.</span> Instalar la App del estudio en tu celular</h2>
+        <ul style="margin:0; padding-left:18px; font-size:9.5pt; color:#374151;">
+            <li style="margin-bottom:4px;"><strong>Android (Chrome):</strong> Toca <strong>Instalar App</strong> en el aviso inferior o dentro de tu Perfil (también desde el menú <em>⋮ → Instalar aplicación</em>).</li>
+            <li style="margin-bottom:4px;"><strong>iPhone / iPad (Safari):</strong> Abre el enlace en Safari y toca <strong>Compartir ↑ → Agregar a pantalla de inicio</strong>.</li>
+            <li>La app abrirá en pantalla completa sin barra de navegador. Acepta permisos de <strong>Notificaciones</strong> y <strong>Micrófono</strong> para recibir recordatorios y llamadas.</li>
+        </ul>
+    </div>
+
+    <div class="help-print-card" style="border:1px solid #E2DDD4; border-radius:12px; padding:14px 16px; margin-bottom:12px; background:#FFFFFF;">
+        <h2 style="margin:0 0 6px 0; font-size:11pt; font-weight:800; color:#161616;"><span style="color:#8C6F47;">03.</span> Agendar, Reagendar y Retoques</h2>
+        <p style="margin:0 0 6px 0; font-size:9.5pt; color:#374151;">
+            Toca <strong>Agendar cita</strong> y completa los 4 pasos: <strong>Servicio</strong>, <strong>Especialista</strong>, <strong>Fecha y Hora</strong> (horarios cada 15 min) y <strong>Confirmar</strong>. Selecciona el método habilitado por el negocio: <strong>Tarjeta en línea (Mercado Pago)</strong>, <strong>Efectivo en sucursal</strong> o <strong>Transferencia bancaria</strong>.
+        </p>
+        <p style="margin:0; font-size:9.5pt; color:#374151;">
+            Desde <strong>Mi perfil → Citas</strong> puedes <strong>Reagendar</strong> sin perder tu anticipo o cancelar (los anticipos y pagos de servicios no son reembolsables). Si ya tuviste un servicio previo y el estudio ofrece retoques, verás la pestaña <strong>Retoque</strong> con su precio preferencial.
+        </p>
+    </div>
+
+    <div class="help-print-card" style="border:1px solid #E2DDD4; border-radius:12px; padding:14px 16px; margin-bottom:12px; background:#FFFFFF;">
+        <h2 style="margin:0 0 6px 0; font-size:11pt; font-weight:800; color:#161616;"><span style="color:#8C6F47;">04.</span> Tarjetas de Lealtad y Membresías</h2>
+        <ul style="margin:0; padding-left:18px; font-size:9.5pt; color:#374151;">
+            <li style="margin-bottom:4px;"><strong>Tarjetas de Lealtad (en Promociones):</strong> Suma sellos automáticamente al completar tu cita o mostrando tu <strong>código QR</strong> en sucursal. Al completarla, el mismo QR pasa a <em>Listo para canjear</em> <strong>sin fecha de caducidad</strong>.</li>
+            <li><strong>Membresías prepagadas:</strong> Compra paquetes de varias sesiones y agenda una o varias fechas dentro de la vigencia a costo <strong>$0</strong> (sin volver a pagar).</li>
+        </ul>
+    </div>
+
+    <div class="help-print-card" style="border:1px solid #E2DDD4; border-radius:12px; padding:14px 16px; margin-bottom:14px; background:#FFFFFF;">
+        <h2 style="margin:0 0 6px 0; font-size:11pt; font-weight:800; color:#161616;"><span style="color:#8C6F47;">05.</span> Tienda, Chat, Llamadas y Comentarios</h2>
+        <ul style="margin:0; padding-left:18px; font-size:9.5pt; color:#374151;">
+            <li style="margin-bottom:4px;"><strong>Productos y Carrito:</strong> Consulta tu Carrito dentro de <strong>Mi perfil</strong>. Elige recoger en sucursal o entrega a domicilio; si cancelas un pedido pendiente pagado en línea, el reembolso es automático.</li>
+            <li style="margin-bottom:4px;"><strong>Chat y Llamadas:</strong> Escribe al estudio o inicia una llamada de voz con modo <strong>Altavoz</strong> directamente en la app.</li>
+            <li><strong>Comentarios con estrellas:</strong> Al completar una cita, toca <strong>Comentarios</strong> en el pie del portal para dejar tu calificación de 1 a 5 estrellas.</li>
+        </ul>
+    </div>
+
+    <div style="border-top:1px solid #DECBB0; padding-top:10px; font-size:8.5pt; color:#6B7280; display:flex; justify-content:space-between;">
+        <span>© <?= date('Y') ?> <strong>MiStudio</strong> · Operado por Desarrollo Tecnológico de Antequera S.A.S. de C.V. (Nagual Tech Studio)</span>
+        <span>contacto@mistudio.style</span>
     </div>
 </div>
 

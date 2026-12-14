@@ -193,6 +193,7 @@ function portal() {
         applyingUpdate: false,
         _lastChatUnread: null,
         legalModal: null, // null | 'privacy' | 'terms'
+        helpModal: false,
         reviewsModal: false,
         reviews: {
             loading: false,
@@ -447,10 +448,24 @@ function portal() {
             const locked = Boolean(
                 this.bookingModal || this.cartModal || this.notifModal || this.chatModal ||
                 this.installGuideModal || this.authModal || this.profileModal ||
-                this.mobileMenuOpen || this.activePhoto || this.legalModal || this.switchingStudio
+                this.mobileMenuOpen || this.activePhoto || this.legalModal ||
+                this.reviewsModal || this.helpModal || this.switchingStudio
             );
             document.documentElement.classList.toggle('modal-scroll-lock', locked);
             document.body.classList.toggle('modal-scroll-lock', locked);
+        },
+
+        printClientHelp() {
+            document.body.classList.add('ms-printing-client-help');
+            const cleanup = () => {
+                document.body.classList.remove('ms-printing-client-help');
+                window.removeEventListener('afterprint', cleanup);
+            };
+            window.addEventListener('afterprint', cleanup);
+            setTimeout(() => {
+                window.print();
+                setTimeout(cleanup, 1200);
+            }, 60);
         },
 
         // -------------------------------------------------------------- Computados
