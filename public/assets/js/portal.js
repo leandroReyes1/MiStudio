@@ -2775,7 +2775,7 @@ function portal() {
         notify(message) {
             this.toast = message;
             clearTimeout(this._toastTimer);
-            this._toastTimer = setTimeout(() => { this.toast = null; }, 4500);
+            this._toastTimer = setTimeout(() => { this.toast = null; }, 3000);
         },
     };
 }

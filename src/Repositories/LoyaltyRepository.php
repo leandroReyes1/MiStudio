@@ -223,6 +223,65 @@ final class LoyaltyRepository extends Repository
         );
     }
 
+    /** Segundos transcurridos desde el último sello registrado en esta tarjeta para evitar duplicados por doble clic. */
+    public function secondsSinceLastStamp(int $tenantId, int $progressId): ?int
+    {
+        $row = $this->fetchOne(
+            "SELECT TIMESTAMPDIFF(SECOND, created_at, NOW()) AS secs
+             FROM client_loyalty_events
+             WHERE tenant_id = :tenant_id AND progress_id = :progress_id AND event_type = 'stamp'
+             ORDER BY id DESC LIMIT 1",
+            ['tenant_id' => $tenantId, 'progress_id' => $progressId],
+        );
+
+        return ($row !== null && $row['secs'] !== null) ? max(0, (int) $row['secs']) : null;
+    }
+
+    /** Resumen de tarjetas de lealtad del cliente para su expediente en Admin. @return list<array<string, mixed>> */
+    public function progressSummaryForClient(int $tenantId, int $clientId): array
+    {
+        $rows = $this->fetchAll(
+            'SELECT p.id AS progress_id, p.loyalty_card_id, p.current_stamps, p.redemptions_count,
+                    p.ready_to_redeem, p.completed_at, p.last_stamped_at,
+                    lc.title, lc.stamps_required, lc.reward_description, lc.validation_mode, lc.is_active,
+                    s.name AS service_name
+             FROM client_loyalty_progress p
+             INNER JOIN loyalty_cards lc ON lc.tenant_id = p.tenant_id AND lc.id = p.loyalty_card_id
+             INNER JOIN services s ON s.tenant_id = lc.tenant_id AND s.id = lc.service_id
+             WHERE p.tenant_id = :tenant_id AND p.client_id = :client_id
+             ORDER BY p.ready_to_redeem DESC, p.updated_at DESC',
+            ['tenant_id' => $tenantId, 'client_id' => $clientId],
+        );
+
+        return array_map(static fn (array $r): array => [
+            'loyalty_card_id'    => (int) $r['loyalty_card_id'],
+            'title'              => (string) $r['title'],
+            'service_name'       => (string) $r['service_name'],
+            'stamps_required'    => (int) $r['stamps_required'],
+            'current_stamps'     => (int) $r['current_stamps'],
+            'redemptions_count'  => (int) $r['redemptions_count'],
+            'ready_to_redeem'    => (bool) $r['ready_to_redeem'],
+            'reward_description' => (string) $r['reward_description'],
+            'validation_mode'    => (string) $r['validation_mode'],
+            'last_stamped_at'    => $r['last_stamped_at'],
+        ], $rows);
+    }
+
+    /** Historial completo de sellos y canjes de un cliente para su expediente. @return list<array<string, mixed>> */
+    public function eventsForClient(int $tenantId, int $clientId, int $limit = 50): array
+    {
+        return $this->fetchAll(
+            'SELECT e.id, e.event_type, e.source, e.cycle_number, e.notes, e.created_at,
+                    lc.title AS card_title, s.name AS service_name
+             FROM client_loyalty_events e
+             INNER JOIN loyalty_cards lc ON lc.tenant_id = e.tenant_id AND lc.id = e.loyalty_card_id
+             INNER JOIN services s ON s.tenant_id = lc.tenant_id AND s.id = lc.service_id
+             WHERE e.tenant_id = :tenant_id AND e.client_id = :client_id
+             ORDER BY e.id DESC LIMIT :limit',
+            ['tenant_id' => $tenantId, 'client_id' => $clientId, 'limit' => $limit],
+        );
+    }
+
     /** Citas completadas de un cliente aún no selladas en tarjetas automáticas. @return list<array<string, mixed>> */
     public function completedAppointmentsForClient(int $tenantId, int $clientId): array
     {

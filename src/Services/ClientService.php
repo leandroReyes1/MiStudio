@@ -8,6 +8,9 @@ use App\Exceptions\ConflictException;
 use App\Exceptions\NotFoundException;
 use App\Repositories\AppointmentRepository;
 use App\Repositories\ClientRepository;
+use App\Repositories\LoyaltyRepository;
+use App\Repositories\MembershipRepository;
+use App\Repositories\OrderRepository;
 use App\Support\BookingPolicy;
 use App\Support\Validator;
 
@@ -20,6 +23,9 @@ final class ClientService
         private readonly ClientRepository $clients,
         private readonly AppointmentRepository $appointments,
         private readonly BookingPolicy $policy,
+        private readonly ?LoyaltyRepository $loyalty = null,
+        private readonly ?MembershipRepository $memberships = null,
+        private readonly ?OrderRepository $orders = null,
     ) {
     }
 
@@ -49,21 +55,38 @@ final class ClientService
         ];
     }
 
-    /** @return array<string, mixed> Ficha + historial reciente de citas. */
+    /** @return array<string, mixed> Ficha + expediente integral (citas, lealtad, membresías y pedidos). */
     public function get(int $tenantId, int $id): array
     {
         $client = $this->clients->find($tenantId, $id) ?? throw new NotFoundException('El cliente no existe.');
         $client['appointments'] = array_map(static fn (array $a): array => [
-            'id'               => $a['id'],
-            'appointment_date' => $a['appointment_date'],
-            'start_time'       => $a['start_time'],
-            'end_time'         => $a['end_time'],
-            'status'           => $a['status'],
-            'status_label'     => AppointmentService::STATUS_LABELS[$a['status']] ?? $a['status'],
-            'service_name'     => $a['service_name'],
-            'staff_name'       => $a['staff_name'],
-            'total_price'      => $a['total_price'],
-        ], $this->appointments->forClient($tenantId, $id));
+            'id'                   => $a['id'],
+            'appointment_date'     => $a['appointment_date'],
+            'start_time'           => $a['start_time'],
+            'end_time'             => $a['end_time'],
+            'status'               => $a['status'],
+            'status_label'         => AppointmentService::STATUS_LABELS[$a['status']] ?? $a['status'],
+            'service_name'         => $a['service_name'],
+            'staff_name'           => $a['staff_name'],
+            'total_price'          => $a['total_price'],
+            'payment_status'       => $a['payment_status'] ?? 'unpaid',
+            'payment_method'       => $a['payment_method'] ?? null,
+            'is_retouch'           => (bool) ($a['is_retouch'] ?? false),
+            'client_membership_id' => $a['client_membership_id'] ?? null,
+        ], $this->appointments->forClient($tenantId, $id, 50));
+
+        $client['memberships'] = $this->memberships !== null
+            ? $this->memberships->listForClient($tenantId, $id)
+            : [];
+        $client['loyalty_cards'] = $this->loyalty !== null
+            ? $this->loyalty->progressSummaryForClient($tenantId, $id)
+            : [];
+        $client['loyalty_events'] = $this->loyalty !== null
+            ? $this->loyalty->eventsForClient($tenantId, $id, 50)
+            : [];
+        $client['orders'] = $this->orders !== null
+            ? $this->orders->listByClient($tenantId, $id, 30)
+            : [];
 
         return $client;
     }

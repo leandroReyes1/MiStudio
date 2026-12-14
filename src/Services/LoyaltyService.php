@@ -249,8 +249,8 @@ final class LoyaltyService
         ];
     }
 
-    /** Admin/Staff: valida un sello manual tras escanear el QR. @return array<string, mixed> */
-    public function stampByQr(int $tenantId, string $qrToken, ?string $notes = null): array
+    /** Admin/Staff: valida un sello manual tras escanear el QR (con protección anti-duplicado de 120s). @return array<string, mixed> */
+    public function stampByQr(int $tenantId, string $qrToken, ?string $notes = null, ?string $validatedBy = null): array
     {
         $info = $this->inspectQr($tenantId, $qrToken);
         if ($info['limit_reached']) {
@@ -264,11 +264,23 @@ final class LoyaltyService
         }
 
         $progress = $this->loyalty->findProgressByQr($tenantId, $qrToken);
+        $secs = $this->loyalty->secondsSinceLastStamp($tenantId, (int) $progress['id']);
+        if ($secs !== null && $secs < 120) {
+            throw new ConflictException(
+                'Este sello ya fue validado hace unos momentos. Espera al menos 2 minutos antes de registrar otro sello en la misma tarjeta.',
+                'DUPLICATE_STAMP',
+            );
+        }
+
         $card = $info['card'];
         $now = (new DateTimeImmutable('now'))->format('Y-m-d H:i:s');
         $nextStamps = min((int) $card['stamps_required'], (int) $progress['current_stamps'] + 1);
         $ready = $nextStamps >= (int) $card['stamps_required'];
         $cycle = (int) $progress['redemptions_count'] + 1;
+
+        $baseNote = ($notes !== null && trim($notes) !== '') ? trim($notes) : 'Sello validado en sucursal';
+        $actor = ($validatedBy !== null && trim($validatedBy) !== '') ? trim($validatedBy) : 'Administrador';
+        $fullNote = mb_substr("{$baseNote} · por {$actor}", 0, 240);
 
         $this->loyalty->recordEvent(
             $tenantId,
@@ -279,7 +291,7 @@ final class LoyaltyService
             'manual',
             $cycle,
             null,
-            $notes !== null && trim($notes) !== '' ? mb_substr(trim($notes), 0, 200) : 'Sello validado en sucursal',
+            $fullNote,
         );
         $this->loyalty->updateProgress(
             $tenantId,
@@ -295,7 +307,7 @@ final class LoyaltyService
     }
 
     /** Admin/Staff: confirma el canje de una tarjeta completa y reinicia si tiene ciclos disponibles. @return array<string, mixed> */
-    public function redeemByQr(int $tenantId, string $qrToken): array
+    public function redeemByQr(int $tenantId, string $qrToken, ?string $validatedBy = null): array
     {
         $info = $this->inspectQr($tenantId, $qrToken);
         if (!$info['ready_to_redeem']) {
@@ -306,6 +318,7 @@ final class LoyaltyService
         $card = $info['card'];
         $cycle = (int) $progress['redemptions_count'] + 1;
         $nextRedemptions = $cycle;
+        $actor = ($validatedBy !== null && trim($validatedBy) !== '') ? trim($validatedBy) : 'Administrador';
 
         $this->loyalty->recordEvent(
             $tenantId,
@@ -316,7 +329,7 @@ final class LoyaltyService
             'manual',
             $cycle,
             null,
-            'Canje confirmado: ' . (string) $card['reward_description'],
+            mb_substr('Canje confirmado: ' . (string) $card['reward_description'] . " · por {$actor}", 0, 240),
         );
         $this->loyalty->updateProgress(
             $tenantId,

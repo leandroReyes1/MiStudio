@@ -2456,15 +2456,19 @@
                             <!-- Círculos de progreso -->
                             <div class="flex flex-wrap items-center justify-center gap-2.5 py-2">
                                 <template x-for="n in Number(card.stamps_required || 5)" :key="'st-' + card.id + '-' + n">
-                                    <div class="grid h-11 w-11 place-items-center rounded-full border-2 transition overflow-hidden"
+                                    <div x-data="{ imgFailed: false }"
+                                         class="grid h-11 w-11 place-items-center rounded-full border-2 transition overflow-hidden"
                                          :class="(card.progress && n <= Number(card.progress.current_stamps || 0))
-                                             ? ((!card.stamp_icon_type || card.stamp_icon_type === 'check') ? 'border-emerald-500 bg-emerald-500 text-white shadow-sm' : (card.stamp_icon_type === 'custom' ? 'border-brand bg-white shadow-sm' : 'border-brand bg-soft text-brand shadow-sm'))
+                                             ? ((card.stamp_icon_type === 'custom' && card.stamp_icon_value && !imgFailed)
+                                                 ? 'border-brand bg-white shadow-sm'
+                                                 : (card.stamp_icon_type === 'preset' ? 'border-brand bg-soft text-brand shadow-sm' : 'border-emerald-500 bg-emerald-500 text-white shadow-sm'))
                                              : 'border-dashed border-slate-300 bg-white text-slate-400'">
-                                        <img x-show="card.progress && n <= Number(card.progress.current_stamps || 0) && card.stamp_icon_type === 'custom' && card.stamp_icon_value"
-                                             :src="card.stamp_icon_value || ''" alt="Sello" class="h-full w-full object-cover">
+                                        <template x-if="card.progress && n <= Number(card.progress.current_stamps || 0) && card.stamp_icon_type === 'custom' && card.stamp_icon_value && !imgFailed">
+                                            <img :src="card.stamp_icon_value" @error="imgFailed = true" alt="" class="h-full w-full object-cover">
+                                        </template>
                                         <span x-show="card.progress && n <= Number(card.progress.current_stamps || 0) && card.stamp_icon_type === 'preset'"
                                               class="text-lg leading-none font-bold" x-text="loyaltyPresetGlyph(card.stamp_icon_value)"></span>
-                                        <svg x-show="card.progress && n <= Number(card.progress.current_stamps || 0) && (!card.stamp_icon_type || card.stamp_icon_type === 'check')"
+                                        <svg x-show="card.progress && n <= Number(card.progress.current_stamps || 0) && (card.stamp_icon_type !== 'preset') && (card.stamp_icon_type !== 'custom' || !card.stamp_icon_value || imgFailed)"
                                              class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="#FFFFFF" stroke-width="3">
                                             <path stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7"/>
                                         </svg>
@@ -3191,9 +3195,14 @@
          x-transition:leave-end="opacity-0 -translate-y-3"
          class="pointer-events-none fixed inset-x-4 z-[80] flex justify-center md:left-auto md:right-5 md:justify-end"
          style="top: calc(0.75rem + env(safe-area-inset-top, 0px));">
-        <div @click="toast = ''"
-             class="pointer-events-auto cursor-pointer max-w-md rounded-2xl bg-[#1E1E1E]/95 px-4 py-2.5 text-sm font-medium text-white shadow-2xl ring-1 ring-white/10 backdrop-blur-md"
-             x-text="toast"></div>
+        <div class="pointer-events-auto flex max-w-md items-center gap-2.5 rounded-2xl bg-[#1E1E1E]/95 pl-4 pr-2 py-2 text-sm font-medium text-white shadow-2xl ring-1 ring-white/10 backdrop-blur-md">
+            <span class="flex-1 leading-snug" x-text="toast"></span>
+            <button type="button" @click="toast = null; clearTimeout(_toastTimer)"
+                    class="grid h-7 w-7 shrink-0 place-items-center rounded-xl text-white/75 hover:bg-white/15 hover:text-white transition"
+                    aria-label="Cerrar notificación">
+                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
+            </button>
+        </div>
     </div>
 </div>
 

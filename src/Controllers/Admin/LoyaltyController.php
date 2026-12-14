@@ -63,6 +63,8 @@ final class LoyaltyController extends Controller
     public function stampQr(Request $request, Response $response): Response
     {
         $in = $this->input($request);
+        $authUser = $request->getAttribute('auth_user');
+        $actor = is_array($authUser) ? trim((string) ($authUser['name'] ?? $authUser['email'] ?? '')) : '';
 
         return $this->json(
             $response,
@@ -70,6 +72,7 @@ final class LoyaltyController extends Controller
                 $this->tenantId($request),
                 (string) ($in['qr_token'] ?? ''),
                 isset($in['notes']) ? (string) $in['notes'] : null,
+                $actor !== '' ? $actor : 'Administrador',
             ),
         );
     }
@@ -78,7 +81,16 @@ final class LoyaltyController extends Controller
     public function redeemQr(Request $request, Response $response): Response
     {
         $in = $this->input($request);
+        $authUser = $request->getAttribute('auth_user');
+        $actor = is_array($authUser) ? trim((string) ($authUser['name'] ?? $authUser['email'] ?? '')) : '';
 
-        return $this->json($response, $this->loyalty->redeemByQr($this->tenantId($request), (string) ($in['qr_token'] ?? '')));
+        return $this->json(
+            $response,
+            $this->loyalty->redeemByQr(
+                $this->tenantId($request),
+                (string) ($in['qr_token'] ?? ''),
+                $actor !== '' ? $actor : 'Administrador',
+            ),
+        );
     }
 }

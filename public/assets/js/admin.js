@@ -173,10 +173,11 @@ function admin() {
         orders: { q: '', status: '', items: [], summary: {}, loading: false },
         promotions: { items: [], loading: false, tab: 'upload', uploading: false, title: '', description: '', media_url: '', link_url: '', file: null, preview: null, fileIsVideo: false },
         promoSubTab: 'ads', // 'ads' | 'loyalty' | 'memberships'
+        clientDossierTab: 'summary', // 'summary' | 'appointments' | 'loyalty' | 'orders'
         loyaltyCards: [],
         loyaltyLoading: false,
         loyaltyForm: {},
-        qrScan: { loading: false, busy: false, manualToken: '', cameraError: null, result: null, _scanner: null },
+        qrScan: { loading: false, busy: false, manualToken: '', cameraError: null, result: null, actionDone: null, actionMessage: '', _scanner: null },
         membershipsList: [],
         membershipsLoading: false,
         membershipForm: {},
@@ -2042,6 +2043,7 @@ function admin() {
 
         async openClient(client) {
             this.errors = {};
+            this.clientDossierTab = 'summary';
             try {
                 const { data } = await Api.get(`/api/admin/clients/${client.id}`);
                 this.clientForm = { ...data, phone: Fmt.phone(data.phone) };
@@ -2938,7 +2940,7 @@ function admin() {
         },
 
         async openQrScanner() {
-            this.qrScan = { loading: false, busy: false, manualToken: '', cameraError: null, result: null, _scanner: null };
+            this.qrScan = { loading: false, busy: false, manualToken: '', cameraError: null, result: null, actionDone: null, actionMessage: '', _scanner: null };
             this.modal = 'loyalty_scanner';
             this.$nextTick(() => this.startQrCamera());
         },
@@ -3016,12 +3018,16 @@ function admin() {
         },
 
         async confirmQrStamp() {
-            if (!this.qrScan.result?.qr_token || this.qrScan.busy) return;
+            if (!this.qrScan.result?.qr_token || this.qrScan.busy || this.qrScan.actionDone) return;
             this.qrScan.busy = true;
             try {
                 const { data } = await Api.post('/api/admin/loyalty/stamp', { qr_token: this.qrScan.result.qr_token });
                 this.qrScan.result = data;
-                this.notify(data.ready_to_redeem ? '¡Tarjeta completa! Ya está lista para canjear.' : 'Sello validado correctamente.');
+                this.qrScan.actionDone = 'stamped';
+                this.qrScan.actionMessage = data.ready_to_redeem
+                    ? `¡Tarjeta completa! (${data.current_stamps} de ${data.stamps_required}) Lista para canjear.`
+                    : `✓ Sello ${data.current_stamps} de ${data.stamps_required} registrado correctamente.`;
+                this.notify(this.qrScan.actionMessage);
             } catch (error) {
                 this.notify(error.message, 'error');
             } finally {
@@ -3030,11 +3036,13 @@ function admin() {
         },
 
         async confirmQrRedeem() {
-            if (!this.qrScan.result?.qr_token || this.qrScan.busy) return;
+            if (!this.qrScan.result?.qr_token || this.qrScan.busy || this.qrScan.actionDone) return;
             this.qrScan.busy = true;
             try {
                 const { data } = await Api.post('/api/admin/loyalty/redeem', { qr_token: this.qrScan.result.qr_token });
                 this.qrScan.result = data;
+                this.qrScan.actionDone = 'redeemed';
+                this.qrScan.actionMessage = '✓ Canje confirmado correctamente.';
                 this.notify('¡Canje confirmado! La tarjeta se actualizó correctamente.');
             } catch (error) {
                 this.notify(error.message, 'error');
@@ -3045,6 +3053,8 @@ function admin() {
 
         resetQrScanner() {
             this.qrScan.result = null;
+            this.qrScan.actionDone = null;
+            this.qrScan.actionMessage = '';
             this.qrScan.manualToken = '';
             this.$nextTick(() => this.startQrCamera());
         },
@@ -3470,8 +3480,9 @@ function admin() {
 
         notify(message, type = 'success') {
             const id = Date.now() + Math.random();
-            this.toasts.push({ id, message, type });
-            setTimeout(() => { this.toasts = this.toasts.filter((t) => t.id !== id); }, 4500);
+            clearTimeout(this._toastTimer);
+            this.toasts = [{ id, message, type }];
+            this._toastTimer = setTimeout(() => { this.toasts = this.toasts.filter((t) => t.id !== id); }, 3000);
         },
     };
 }
