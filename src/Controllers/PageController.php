@@ -290,7 +290,8 @@ final class PageController extends Controller
         $tenant = $request->getAttribute('tenant');
         $basePath = (string) ($this->settings['app']['base_path'] ?? '');
         $prefix = $basePath !== '' ? rtrim($basePath, '/') : '';
-        $scopeParam = strtolower(trim((string) ($request->getQueryParams()['scope'] ?? 'portal')));
+        $qp = $request->getQueryParams();
+        $scopeParam = strtolower(trim((string) ($qp['context'] ?? $qp['scope'] ?? 'portal')));
         $isAdminPwa = $scopeParam === 'admin';
 
         $useSubdomains = (bool) ($this->settings['tenant']['use_subdomains'] ?? false);
@@ -298,43 +299,45 @@ final class PageController extends Controller
         $reqHost = strtolower($request->getUri()->getHost());
         $onTenantSubdomain = $useSubdomains && $baseDomain !== '' && str_ends_with($reqHost, '.' . $baseDomain);
 
+        $rawName = 'MiStudio';
         if (is_array($tenant) && !empty($tenant['slug'])) {
             $slug = (string) $tenant['slug'];
+            $rawName = trim((string) ($tenant['name'] ?? '')) ?: 'MiStudio';
             if ($onTenantSubdomain) {
-                $startUrl = $isAdminPwa ? "{$prefix}/admin" : ($prefix !== '' ? "{$prefix}/" : '/');
-                // Scope en raíz "/" para que /admin, /login, /forgot-password y /change-password
-                // permanezcan en modo app nativa (standalone) sin mostrar la barra negra de Chrome.
+                $startUrl = $isAdminPwa ? "{$prefix}/admin?source=pwa" : ($prefix !== '' ? "{$prefix}/?source=pwa" : '/?source=pwa');
                 $scope = $prefix !== '' ? "{$prefix}/" : '/';
             } else {
-                $startUrl = $isAdminPwa ? "{$prefix}/{$slug}/admin" : "{$prefix}/{$slug}";
+                $startUrl = $isAdminPwa ? "{$prefix}/{$slug}/admin?source=pwa" : "{$prefix}/{$slug}?source=pwa";
                 $scope = $prefix !== '' ? "{$prefix}/" : '/';
             }
-            $rawName = (string) $tenant['name'];
             $description = $isAdminPwa
                 ? "Panel administrativo de {$rawName} en MiStudio"
                 : (string) ($tenant['tagline'] ?? 'Agenda y administra tus citas en línea');
         } else {
-            $startUrl = $isAdminPwa ? "{$prefix}/admin" : ($prefix !== '' ? "{$prefix}/" : '/');
+            $startUrl = $isAdminPwa ? "{$prefix}/admin?source=pwa" : ($prefix !== '' ? "{$prefix}/?source=pwa" : '/?source=pwa');
             $scope = $prefix !== '' ? "{$prefix}/" : '/';
             $description = 'Agenda, citas y tienda en línea para estudios y salones';
         }
 
-        // Las 2 apps instalables siempre llevan el logo oficial de MiStudio, nombre propio
-        // (MiStudio para cliente / MiStudio Admin para panel) y scope/id independientes
-        // para que Chrome/Edge/Samsung Internet permitan instalar ambas en el mismo celular.
-        $name = $isAdminPwa ? 'MiStudio Admin' : 'MiStudio';
-        $shortName = $isAdminPwa ? 'MiStudio Admin' : 'MiStudio';
-        $baseAssets = $prefix . '/assets';
-        $icon192 = "{$baseAssets}/brand/app-icon-192.png";
-        $icon512 = "{$baseAssets}/brand/app-icon-512.png";
+        $shortBase = mb_strlen($rawName) > 12 ? trim(mb_substr($rawName, 0, 12)) : $rawName;
+        $name = $isAdminPwa ? "Admin · {$rawName}" : $rawName;
+        $shortName = $isAdminPwa ? trim("Admin {$shortBase}") : $shortBase;
+        if (mb_strlen($shortName) > 14) {
+            $shortName = trim(mb_substr($shortName, 0, 14));
+        }
 
-        // Íconos PNG con dimensiones reales exactas (192x192 y 512x512) requeridos por Chrome/Edge/Android para instalar PWA.
+        $icon192 = "{$prefix}/pwa-icon-192.png";
+        $icon512 = "{$prefix}/pwa-icon-512.png";
+
+        // Íconos PNG reales 192x192 y 512x512 con objetos separados para 'any' y 'maskable'
         $icons = [
-            ['src' => $icon192, 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'any maskable'],
-            ['src' => $icon512, 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'any maskable'],
+            ['src' => $icon192, 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'any'],
+            ['src' => $icon192, 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'maskable'],
+            ['src' => $icon512, 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'any'],
+            ['src' => $icon512, 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'maskable'],
         ];
 
-        $manifestId = $isAdminPwa ? "{$prefix}/app/admin" : "{$prefix}/app/client";
+        $manifestId = $isAdminPwa ? "{$prefix}/admin" : ($prefix !== '' ? "{$prefix}/" : '/');
         $manifest = [
             'id'                          => $manifestId,
             'name'                        => $name,

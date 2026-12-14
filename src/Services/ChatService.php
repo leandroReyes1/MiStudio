@@ -17,6 +17,7 @@ final class ChatService
         private readonly ChatRepository $chat,
         private readonly ClientRepository $clients,
         private readonly TenantRepository $tenants,
+        private readonly WebPushService $webPush,
     ) {
     }
 
@@ -49,9 +50,27 @@ final class ChatService
         $v->validate();
 
         $this->chat->markReadFromSender($tenantId, $clientId, 'admin');
+        $created = $this->chat->create($tenantId, $clientId, 'client', (string) $message);
+
+        $client = $this->clients->find($tenantId, $clientId);
+        $clientName = trim((string) ($client['name'] ?? '')) ?: 'Cliente';
+        $snippet = mb_substr(trim((string) $message), 0, 120);
+        $this->webPush->sendToAdmins(
+            $tenantId,
+            [
+                'title' => "Mensaje de {$clientName}",
+                'body'  => $snippet,
+                'icon'  => '/pwa-icon-192.png',
+                'badge' => '/pwa-icon-192.png',
+                'tag'   => "chat-client-{$clientId}",
+                'url'   => "/admin?open=chat&client_id={$clientId}",
+            ],
+            requireClientsPermission: true,
+            urgency: 'high',
+        );
 
         return [
-            'message'        => $this->chat->create($tenantId, $clientId, 'client', (string) $message),
+            'message'        => $created,
             'retention_days' => $retentionDays,
         ];
     }
@@ -97,9 +116,27 @@ final class ChatService
         $v->validate();
 
         $this->chat->markReadFromSender($tenantId, $clientId, 'client');
+        $created = $this->chat->create($tenantId, $clientId, 'admin', (string) $message);
+
+        $tenant = $this->tenants->findById($tenantId);
+        $studioName = trim((string) ($tenant['name'] ?? '')) ?: 'MiStudio';
+        $snippet = mb_substr(trim((string) $message), 0, 120);
+        $this->webPush->sendToClient(
+            $tenantId,
+            $clientId,
+            [
+                'title' => "Mensaje de {$studioName}",
+                'body'  => $snippet,
+                'icon'  => '/pwa-icon-192.png',
+                'badge' => '/pwa-icon-192.png',
+                'tag'   => "chat-studio-{$tenantId}",
+                'url'   => '/?open=chat',
+            ],
+            urgency: 'high',
+        );
 
         return [
-            'message'        => $this->chat->create($tenantId, $clientId, 'admin', (string) $message),
+            'message'        => $created,
             'retention_days' => $retentionDays,
         ];
     }

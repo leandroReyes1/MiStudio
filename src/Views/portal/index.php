@@ -562,10 +562,9 @@
 
     <!-- ============================================================ MODAL DEDICADO: Agendar cita (Pasos 1-4 -> Paso 5 Pago Exclusivo -> Paso 6 Ficha Final) -->
     <div x-show="bookingModal" x-cloak x-transition.opacity
-         class="fixed inset-0 z-50 flex flex-col sm:items-center sm:justify-center bg-[#FAF8F5] sm:bg-[#121214]/70 sm:p-4 sm:backdrop-blur-sm"
+         class="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-[#121214]/70 p-0 md:p-4 backdrop-blur-sm"
          @click.self="closeBookingModal()" @keydown.escape.window="if (bookingModal) closeBookingModal()">
-        <div class="flex h-full w-full flex-col overflow-hidden bg-[#FAF8F5] sm:h-auto sm:max-h-[92vh] sm:rounded-3xl sm:shadow-2xl"
-             :class="step <= 4 ? 'sm:max-w-5xl' : 'sm:max-w-2xl'">
+        <div class="ms-modal-sheet bg-[#FAF8F5] shadow-2xl">
 
             <!-- Cabecera fija de la ventana de reserva -->
             <div class="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200/80 bg-white/95 px-4 py-3 sm:px-6 sm:py-4 backdrop-blur-md"
@@ -2361,9 +2360,9 @@
     </button>
 
     <!-- ============================================================ MODAL: Avisos legales (Privacidad / Términos) -->
-    <div x-show="legalModal" x-transition.opacity class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#121214]/65 p-0 sm:p-4 backdrop-blur-sm" @click.self="legalModal = null" @keydown.escape.window="legalModal = null">
-        <div class="max-h-[88vh] w-full sm:max-w-lg overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-white p-6 shadow-2xl">
-            <div class="flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
+    <div x-show="legalModal" x-transition.opacity class="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-[#121214]/65 p-0 md:p-4 backdrop-blur-sm" @click.self="legalModal = null" @keydown.escape.window="legalModal = null">
+        <div class="ms-modal-sheet bg-white shadow-2xl">
+            <div class="ms-modal-header flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4">
                 <div>
                     <h2 class="text-lg font-extrabold text-slate-900" x-text="legalModal === 'privacy' ? 'Política de privacidad' : 'Términos y condiciones'"></h2>
                     <p class="text-xs text-slate-500">MiStudio · Operado por Desarrollo Tecnológico de Antequera S.A.S. de C.V.</p>
@@ -2372,6 +2371,7 @@
                     <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
                 </button>
             </div>
+            <div class="ms-modal-body px-5 py-4">
 
             <div x-show="legalModal === 'privacy'" class="mt-4 space-y-3 text-xs sm:text-sm leading-relaxed text-slate-600">
                 <p>Los datos proporcionados al agendar una cita o realizar un pedido (nombre, número de WhatsApp, correo electrónico opcional y notas) son utilizados exclusivamente para gestionar tus reservas, compras y recordatorios en <strong class="text-slate-800" x-text="config.name"></strong>.</p>
@@ -2401,17 +2401,20 @@
                 <p>Los precios, horarios, disponibilidad, existencias y entrega de servicios o productos son responsabilidad exclusiva de cada negocio participante.</p>
                 <p><strong class="text-slate-800">Desarrollo Tecnológico de Antequera S.A.S. de C.V. (Nagual Tech Studio)</strong> provee y mantiene la infraestructura tecnológica de reservas, pagos y gestión.</p>
             </div>
+            </div>
 
-            <button type="button" class="btn-primary mt-5 w-full py-2.5 text-xs" @click="legalModal = null">Entendido</button>
+            <div class="ms-modal-footer border-t border-slate-100 px-5 py-3.5">
+                <button type="button" class="btn-primary min-h-[44px] w-full py-2.5 text-xs" @click="legalModal = null">Entendido</button>
+            </div>
         </div>
     </div>
 
     <!-- ============================================================ MODAL: PROMOCIONES (LEALTAD · MEMBRESÍAS · ANUNCIOS) -->
     <div x-show="promoHubModal" x-cloak x-transition.opacity
-         class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#121214]/65 p-0 sm:p-4 backdrop-blur-sm"
+         class="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-[#121214]/65 p-0 md:p-4 backdrop-blur-sm"
          @click.self="promoHubModal = false" @keydown.escape.window="promoHubModal = false">
-        <div class="flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl sm:rounded-3xl bg-white shadow-2xl">
-            <div class="shrink-0 border-b border-slate-100 p-4 sm:p-5">
+        <div class="ms-modal-sheet bg-white shadow-2xl">
+            <div class="ms-modal-header border-b border-slate-100 p-4 sm:p-5">
                 <div class="flex items-center justify-between gap-3">
                     <div>
                         <h2 class="text-lg font-extrabold text-slate-900">Promociones y beneficios</h2>
@@ -2578,10 +2581,10 @@
 
     <!-- ============================================================ MODAL: AGENDAR SESIONES DE MEMBRESÍA (1 O TODAS A LA VEZ) -->
     <div x-show="membershipBookModal && activeBookingMembership" x-cloak x-transition.opacity
-         class="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-[#121214]/65 p-0 sm:p-4 backdrop-blur-sm"
+         class="fixed inset-0 z-[60] flex items-end md:items-center justify-center bg-[#121214]/65 p-0 md:p-4 backdrop-blur-sm"
          @click.self="membershipBookModal = false">
-        <div class="w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-white p-5 sm:p-6 shadow-2xl space-y-4">
-            <div class="flex items-start justify-between gap-2">
+        <div class="ms-modal-sheet bg-white shadow-2xl">
+            <div class="ms-modal-header flex items-start justify-between gap-2 border-b border-slate-100 px-5 py-4">
                 <div>
                     <span class="badge bg-violet-100 text-violet-800" x-text="(activeBookingMembership?.sessions_remaining || 0) + ' sesión(es) disponible(s)'"></span>
                     <h3 class="mt-1 text-lg font-extrabold text-slate-900" x-text="activeBookingMembership?.membership_name"></h3>
@@ -2589,6 +2592,7 @@
                 </div>
                 <button type="button" @click="membershipBookModal = false" class="grid h-8 w-8 place-items-center rounded-xl text-slate-400 hover:bg-slate-100">✕</button>
             </div>
+            <div class="ms-modal-body px-5 py-4 space-y-4">
 
             <!-- Fila horizontal de fechas -->
             <div>
@@ -2634,10 +2638,11 @@
                     </div>
                 </template>
             </div>
+            </div>
 
-            <div class="flex justify-end gap-2 pt-2">
-                <button type="button" class="btn-light text-xs" @click="membershipBookModal = false">Cancelar</button>
-                <button type="button" class="btn-primary text-xs" :disabled="mbBooking || !mbQueue.length" @click="confirmMembershipBooking()"
+            <div class="ms-modal-footer flex justify-end gap-2 border-t border-slate-100 px-5 py-3.5">
+                <button type="button" class="btn-light min-h-[44px] text-xs" @click="membershipBookModal = false">Cancelar</button>
+                <button type="button" class="btn-primary min-h-[44px] text-xs" :disabled="mbBooking || !mbQueue.length" @click="confirmMembershipBooking()"
                         x-text="mbBooking ? 'Agendando…' : ('Confirmar ' + mbQueue.length + ' sesión(es) sin costo')"></button>
             </div>
         </div>
@@ -2664,11 +2669,10 @@
 
     <!-- ============================================================ MODAL: Chat directo con el estudio -->
     <div x-show="chatModal" x-transition.opacity
-         class="fixed z-50 flex items-end sm:inset-0 sm:items-center justify-center bg-[#121214]/65 p-0 sm:p-4 backdrop-blur-sm"
+         class="fixed z-50 flex items-end md:inset-0 md:items-center justify-center bg-[#121214]/65 p-0 md:p-4 backdrop-blur-sm"
          :class="client ? 'chat-sheet-viewport' : 'inset-0'"
          @click.self="closeChat()" @keydown.escape.window="closeChat()">
-        <div class="w-full sm:max-w-lg overflow-hidden bg-white shadow-2xl flex flex-col"
-             :class="client ? 'h-full rounded-none sm:h-[640px] sm:max-h-[85vh] sm:rounded-3xl' : 'max-h-[88vh] rounded-t-3xl sm:rounded-3xl'">
+        <div class="ms-modal-sheet bg-white shadow-2xl">
             <!-- Cabecera fija -->
             <div class="flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
                 <div class="flex min-w-0 items-center gap-3">
@@ -2906,6 +2910,23 @@
                 </div>
             </div>
 
+            <!-- Botón Instalar App (PWA) en el menú del Perfil -->
+            <div x-show="!isStandalone" class="mt-3">
+                <button type="button" @click="mobileMenuOpen = false; promptInstallPwa()"
+                        class="flex w-full items-center justify-between gap-3 rounded-2xl border border-brand/35 bg-soft/60 px-4 py-3 text-left text-sm font-bold text-soft-contrast hover:bg-soft transition">
+                    <span class="flex items-center gap-3">
+                        <span class="grid h-9 w-9 place-items-center rounded-xl bg-brand text-brand-contrast">
+                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2M7 10l5 5 5-5M12 15V3"/></svg>
+                        </span>
+                        <span>
+                            <span class="block leading-tight">Instalar App</span>
+                            <span class="block text-[11px] font-medium opacity-75">Acceso directo sin barra de navegador</span>
+                        </span>
+                    </span>
+                    <span class="rounded-lg bg-brand/20 px-2 py-0.5 text-[10px] font-extrabold">PWA</span>
+                </button>
+            </div>
+
             <!-- Botón Iniciar sesión (si es invitado) -->
             <div x-show="!client" class="mt-4">
                 <button type="button" @click="mobileMenuOpen = false; openAuth('login')" class="btn-primary w-full py-3">
@@ -3103,18 +3124,27 @@
             </div>
 
             <!-- Controles: Llamando / Activa -->
-            <div x-show="call.status !== 'incoming'" class="mt-4 flex items-center gap-2.5">
+            <div x-show="call.status !== 'incoming'" class="mt-4 grid grid-cols-3 gap-2">
                 <button type="button" @click="toggleCallMute()"
-                        class="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl px-3.5 py-2.5 text-xs font-bold transition"
-                        :class="call.muted ? 'bg-[#C5A880] text-[#1E1E1E]' : 'bg-white/10 text-[#FAF8F5] hover:bg-white/15'">
-                    <svg x-show="!call.muted" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18.75a6 6 0 0 0 6-6v-1.5m-6 7.5a6 6 0 0 1-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 0 1-3-3V4.5a3 3 0 1 1 6 0v8.25a3 3 0 0 1-3 3Z"/></svg>
-                    <svg x-show="call.muted" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18.75a6 6 0 0 0 6-6v-1.5m-6 7.5a6 6 0 0 1-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M3 3l18 18"/></svg>
+                        class="inline-flex min-h-[44px] flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 rounded-2xl px-2.5 py-2 text-[11px] sm:text-xs font-bold transition"
+                        :class="call.muted ? 'bg-[#C5A880] text-[#1E1E1E]' : 'bg-white/10 text-[#FAF8F5] hover:bg-white/15'"
+                        :aria-pressed="call.muted">
+                    <svg x-show="!call.muted" class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18.75a6 6 0 0 0 6-6v-1.5m-6 7.5a6 6 0 0 1-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 0 1-3-3V4.5a3 3 0 1 1 6 0v8.25a3 3 0 0 1-3 3Z"/></svg>
+                    <svg x-show="call.muted" class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18.75a6 6 0 0 0 6-6v-1.5m-6 7.5a6 6 0 0 1-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M3 3l18 18"/></svg>
                     <span x-text="call.muted ? 'Silenciado' : 'Silenciar'"></span>
                 </button>
+                <button type="button" @click="toggleCallSpeaker()"
+                        class="inline-flex min-h-[44px] flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 rounded-2xl px-2.5 py-2 text-[11px] sm:text-xs font-bold transition"
+                        :class="call.speaker ? 'bg-[#C5A880] text-[#1E1E1E] shadow-sm' : 'bg-white/10 text-[#FAF8F5] hover:bg-white/15'"
+                        :aria-pressed="call.speaker">
+                    <svg x-show="call.speaker" class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19.114 5.636a9 9 0 0 1 0 12.728M16.463 8.288a5.25 5.25 0 0 1 0 7.424M6.75 8.25l4.72-4.72a.75.75 0 0 1 1.28.53v15.88a.75.75 0 0 1-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.507-1.938-1.354A9.009 9.009 0 0 1 2.25 12c0-.83.112-1.633.322-2.396C2.806 8.756 3.63 8.25 4.51 8.25H6.75Z"/></svg>
+                    <svg x-show="!call.speaker" class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M11.25 5.25 6.75 9H4.5a.75.75 0 0 0-.75.75v4.5c0 .414.336.75.75.75h2.25l4.5 3.75V5.25ZM15.536 8.464a5 5 0 0 1 0 7.072"/></svg>
+                    <span>Altavoz</span>
+                </button>
                 <button type="button" @click="hangupCall()"
-                        class="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl bg-[#C86D6D] px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#B45A5A] active:scale-95 transition">
-                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M16 8l2-2m0 0 2-2m-2 2-2-2m2 2 2 2M5 3a2 2 0 0 0-2 2v1c0 8.284 6.716 15 15 15h1a2 2 0 0 0 2-2v-3.28a1 1 0 0 0-.684-.948l-4.493-1.498a1 1 0 0 0-1.21.502l-1.13 2.257a11.042 11.042 0 0 1-5.516-5.517l2.257-1.128a1 1 0 0 0 .502-1.21L9.228 3.683A1 1 0 0 0 8.279 3H5Z"/></svg>
-                    Colgar
+                        class="inline-flex min-h-[44px] flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 rounded-2xl bg-[#C86D6D] px-2.5 py-2 text-[11px] sm:text-xs font-bold text-white shadow-sm hover:bg-[#B45A5A] active:scale-95 transition">
+                    <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M16 8l2-2m0 0 2-2m-2 2-2-2m2 2 2 2M5 3a2 2 0 0 0-2 2v1c0 8.284 6.716 15 15 15h1a2 2 0 0 0 2-2v-3.28a1 1 0 0 0-.684-.948l-4.493-1.498a1 1 0 0 0-1.21.502l-1.13 2.257a11.042 11.042 0 0 1-5.516-5.517l2.257-1.128a1 1 0 0 0 .502-1.21L9.228 3.683A1 1 0 0 0 8.279 3H5Z"/></svg>
+                    <span>Colgar</span>
                 </button>
             </div>
         </div>

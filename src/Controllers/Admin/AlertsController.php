@@ -70,6 +70,60 @@ final class AlertsController extends Controller
         $unreadStmt->execute(['tid' => $tenantId]);
         $chatUnreadTotal = (int) $unreadStmt->fetchColumn();
 
+        // Recordatorios internos de citas próximas (1h y 15m) cuando el Admin tiene el panel abierto
+        $upcomingReminders = [];
+        try {
+            $now = new \DateTimeImmutable('now');
+            $today = $now->format('Y-m-d');
+            $tomorrow = $now->modify('+1 day')->format('Y-m-d');
+            $remStmt = $this->db->prepare(
+                "SELECT a.id, a.appointment_date, a.start_time, a.staff_id,
+                        c.name AS client_name, s.name AS service_name
+                 FROM appointments a
+                 INNER JOIN clients c ON c.tenant_id = a.tenant_id AND c.id = a.client_id
+                 INNER JOIN services s ON s.tenant_id = a.tenant_id AND s.id = a.service_id
+                 WHERE a.tenant_id = :tid
+                   AND a.appointment_date IN (:today, :tomorrow)
+                   AND a.status IN ('confirmed', 'pending')"
+            );
+            $remStmt->execute(['tid' => $tenantId, 'today' => $today, 'tomorrow' => $tomorrow]);
+            $authRole = (string) ($request->getAttribute('auth_role') ?? 'admin');
+            $authStaffId = $request->getAttribute('auth_staff_id');
+
+            foreach ($remStmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                if ($authRole === 'staff' && is_numeric($authStaffId) && (int) $r['staff_id'] !== (int) $authStaffId) {
+                    continue;
+                }
+                $tStr = substr((string) $r['start_time'], 0, 5);
+                $dt = \DateTimeImmutable::createFromFormat('Y-m-d H:i', $r['appointment_date'] . ' ' . $tStr);
+                if ($dt === false) {
+                    continue;
+                }
+                $mins = (int) round(($dt->getTimestamp() - $now->getTimestamp()) / 60);
+                if ($mins >= 55 && $mins <= 65) {
+                    $upcomingReminders[] = [
+                        'id'           => (int) $r['id'],
+                        'window'       => '1h',
+                        'start_time'   => $tStr,
+                        'client_name'  => (string) $r['client_name'],
+                        'service_name' => (string) $r['service_name'],
+                        'message'      => "Cita en 1 hora · {$tStr} - {$r['client_name']} ({$r['service_name']})",
+                    ];
+                } elseif ($mins >= 10 && $mins <= 20) {
+                    $upcomingReminders[] = [
+                        'id'           => (int) $r['id'],
+                        'window'       => '15m',
+                        'start_time'   => $tStr,
+                        'client_name'  => (string) $r['client_name'],
+                        'service_name' => (string) $r['service_name'],
+                        'message'      => "Cita en 15 min · {$tStr} - {$r['client_name']} ({$r['service_name']})",
+                    ];
+                }
+            }
+        } catch (\Throwable) {
+            // Silencioso si hay error temporal
+        }
+
         return $this->json($response, [
             'latest_appointment' => $latestAppt ? [
                 'id'               => (int) $latestAppt['id'],
@@ -94,6 +148,7 @@ final class AlertsController extends Controller
                 'client_name' => (string) $latestChat['client_name'],
                 'message'     => mb_substr((string) $latestChat['message'], 0, 120),
             ] : null,
+            'upcoming_reminders'   => $upcomingReminders,
         ]);
     }
 }

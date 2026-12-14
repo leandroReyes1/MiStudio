@@ -366,5 +366,53 @@
         };
     })();
 
-    Object.assign(window, { Api, Fmt, Theme, Socials, debounce, AppUpdater });
+    // ------------------------------------------------------------------ PushClient (Web Push VAPID)
+    const PushClient = (() => {
+        function urlBase64ToUint8Array(base64String) {
+            const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+            const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+            const rawData = atob(base64);
+            const output = new Uint8Array(rawData.length);
+            for (let i = 0; i < rawData.length; ++i) {
+                output[i] = rawData.charCodeAt(i);
+            }
+            return output;
+        }
+
+        async function subscribe(context = 'client') {
+            if (!window.isSecureContext || !('serviceWorker' in navigator) || !('PushManager' in window)) {
+                return false;
+            }
+            if (!('Notification' in window) || Notification.permission !== 'granted') {
+                return false;
+            }
+            try {
+                const { data } = await Api.get('/api/push/vapid-public-key');
+                if (!data?.enabled || !data?.public_key) return false;
+
+                const reg = await navigator.serviceWorker.ready;
+                if (!reg?.pushManager) return false;
+
+                let sub = await reg.pushManager.getSubscription();
+                if (!sub) {
+                    sub = await reg.pushManager.subscribe({
+                        userVisibleOnly: true,
+                        applicationServerKey: urlBase64ToUint8Array(data.public_key),
+                    });
+                }
+                if (!sub) return false;
+
+                const jsonSub = sub.toJSON ? sub.toJSON() : JSON.parse(JSON.stringify(sub));
+                const endpointPath = context === 'admin' ? '/api/admin/push/subscribe' : '/api/push/subscribe';
+                await Api.post(endpointPath, { subscription: jsonSub, context });
+                return true;
+            } catch (_) {
+                return false;
+            }
+        }
+
+        return { subscribe };
+    })();
+
+    Object.assign(window, { Api, Fmt, Theme, Socials, debounce, AppUpdater, PushClient });
 })();

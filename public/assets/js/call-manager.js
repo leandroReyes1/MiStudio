@@ -33,6 +33,7 @@ window.CallManager = (() => {
             peerName: '',
             peerSubtitle: '',
             muted: false,
+            speaker: false,
             durationSec: 0,
             minimized: false,
         };
@@ -232,6 +233,7 @@ window.CallManager = (() => {
                 const audio = ensureAudioEl();
                 const streamIn = (event.streams && event.streams[0]) || new MediaStream([event.track]);
                 audio.srcObject = streamIn;
+                applySpeakerRouting(state.speaker).catch(() => {});
                 audio.play().catch(() => {});
             };
 
@@ -323,6 +325,7 @@ window.CallManager = (() => {
                 peerName: '',
                 peerSubtitle: '',
                 muted: false,
+                speaker: false,
                 durationSec: 0,
                 minimized: false,
             });
@@ -432,6 +435,44 @@ window.CallManager = (() => {
             const next = !state.muted;
             localStream.getAudioTracks().forEach((t) => { t.enabled = !next; });
             emit({ muted: next });
+        }
+
+        async function applySpeakerRouting(enable) {
+            const audio = ensureAudioEl();
+            try {
+                audio.volume = enable ? 1.0 : 0.72;
+            } catch (_) {}
+
+            if (typeof audio.setSinkId === 'function' && navigator.mediaDevices?.enumerateDevices) {
+                try {
+                    const devices = await navigator.mediaDevices.enumerateDevices();
+                    const outputs = devices.filter((d) => d.kind === 'audiooutput' && d.deviceId);
+                    if (outputs.length > 0) {
+                        let chosen = null;
+                        if (enable) {
+                            chosen = outputs.find((d) => /speaker|altavoz|hands-?free|external/i.test(d.label || ''))
+                                || outputs.find((d) => d.deviceId !== 'communications' && !/earpiece|auricular|handset/i.test(d.label || ''))
+                                || outputs.find((d) => d.deviceId === 'default')
+                                || outputs[0];
+                        } else {
+                            chosen = outputs.find((d) => /earpiece|auricular|handset|communications/i.test(d.label || '') || d.deviceId === 'communications')
+                                || outputs.find((d) => d.deviceId === 'default')
+                                || outputs[0];
+                        }
+                        if (chosen?.deviceId) {
+                            await audio.setSinkId(chosen.deviceId);
+                        }
+                    }
+                } catch (_) {
+                    // Navegadores móviles (Safari/iOS) ajustan salida mediante volumen/sistema
+                }
+            }
+        }
+
+        async function toggleSpeaker() {
+            const next = !state.speaker;
+            emit({ speaker: next });
+            await applySpeakerRouting(next);
         }
 
         function setMinimized(val) {
@@ -576,6 +617,7 @@ window.CallManager = (() => {
             rejectCall,
             hangup,
             toggleMute,
+            toggleSpeaker,
             setMinimized,
             getState: () => ({ ...state }),
         };

@@ -120,6 +120,12 @@ return [
         'secret_key' => trim((string) $env('TURNSTILE_SECRET_KEY', '')),
     ],
 
+    'vapid' => [
+        'public_key'  => trim((string) $env('VAPID_PUBLIC_KEY', '')),
+        'private_key' => trim((string) $env('VAPID_PRIVATE_KEY', '')),
+        'subject'     => trim((string) $env('VAPID_SUBJECT', 'mailto:contacto@mistudio.style')),
+    ],
+
     'views' => [
         'path' => dirname(__DIR__) . '/Views',
     ],

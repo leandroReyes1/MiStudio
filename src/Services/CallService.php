@@ -9,6 +9,7 @@ use App\Exceptions\NotFoundException;
 use App\Exceptions\ValidationException;
 use App\Repositories\CallRepository;
 use App\Repositories\ClientRepository;
+use App\Repositories\TenantRepository;
 
 /** Señalización WebRTC para llamadas de voz bidireccionales dentro de la app (Cliente <-> Admin). */
 final class CallService
@@ -16,6 +17,8 @@ final class CallService
     public function __construct(
         private readonly CallRepository $calls,
         private readonly ClientRepository $clients,
+        private readonly TenantRepository $tenants,
+        private readonly WebPushService $webPush,
     ) {
     }
 
@@ -106,8 +109,29 @@ final class CallService
             );
         }
 
+        $call = $this->calls->create($tenantId, $clientId, 'client', $offer);
+        $client = $this->clients->find($tenantId, $clientId);
+        $clientName = trim((string) ($client['name'] ?? '')) ?: 'Cliente';
+
+        $this->webPush->sendToAdmins(
+            $tenantId,
+            [
+                'title'              => "Llamada entrante · {$clientName}",
+                'body'               => 'Un cliente te está llamando desde MiStudio. Toca para contestar.',
+                'icon'               => '/pwa-icon-192.png',
+                'badge'              => '/pwa-icon-192.png',
+                'tag'                => 'mistudio-call-' . $call['id'],
+                'url'                => "/admin?open=chat&client_id={$clientId}",
+                'callId'             => $call['id'],
+                'requireInteraction' => true,
+                'vibrate'            => [400, 180, 400, 180, 500],
+            ],
+            requireClientsPermission: true,
+            urgency: 'high',
+        );
+
         return [
-            'call'        => $this->calls->create($tenantId, $clientId, 'client', $offer),
+            'call'        => $call,
             'ice_servers' => $this->iceServers(),
         ];
     }
@@ -132,8 +156,29 @@ final class CallService
             );
         }
 
+        $call = $this->calls->create($tenantId, $clientId, 'admin', $offer);
+        $tenant = $this->tenants->findById($tenantId);
+        $studioName = trim((string) ($tenant['name'] ?? '')) ?: 'Tu estudio';
+
+        $this->webPush->sendToClient(
+            $tenantId,
+            $clientId,
+            [
+                'title'              => "Llamada entrante · {$studioName}",
+                'body'               => "{$studioName} te está llamando. Toca para contestar.",
+                'icon'               => '/pwa-icon-192.png',
+                'badge'              => '/pwa-icon-192.png',
+                'tag'                => 'mistudio-call-' . $call['id'],
+                'url'                => '/?open=chat',
+                'callId'             => $call['id'],
+                'requireInteraction' => true,
+                'vibrate'            => [400, 180, 400, 180, 500],
+            ],
+            urgency: 'high',
+        );
+
         return [
-            'call'        => $this->calls->create($tenantId, $clientId, 'admin', $offer),
+            'call'        => $call,
             'ice_servers' => $this->iceServers(),
         ];
     }

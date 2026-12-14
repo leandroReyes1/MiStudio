@@ -1,5 +1,5 @@
 /* Service Worker · MiStudio (PWA instalable + Notificaciones y Llamadas) */
-const SW_VERSION = 'mistudio-pwa-v7';
+const SW_VERSION = 'mistudio-pwa-v8';
 
 self.addEventListener('install', (event) => {
     self.skipWaiting();
@@ -63,7 +63,7 @@ self.addEventListener('message', (event) => {
     }
 });
 
-/* Soporte listo para Web Push */
+/* Soporte completo para Web Push en segundo plano (VAPID · app cerrada o abierta) */
 self.addEventListener('push', (event) => {
     let payload = { title: 'MiStudio', body: 'Tienes una actualización.', url: '/' };
     if (event.data) {
@@ -73,20 +73,29 @@ self.addEventListener('push', (event) => {
             payload.body = event.data.text();
         }
     }
-    event.waitUntil(
-        self.registration.showNotification(payload.title, {
-            body: payload.body,
-            icon: payload.icon || '/assets/brand/app-icon-192.png',
-            badge: payload.badge || '/assets/brand/app-icon-192.png',
-            tag: payload.tag || 'citas-push',
-            vibrate: payload.vibrate || [250, 120, 250],
-            requireInteraction: Boolean(payload.requireInteraction),
-            data: { url: payload.url || '/', callId: payload.callId || null },
-        })
-    );
+    const icon = payload.icon || '/pwa-icon-192.png';
+    const badge = payload.badge || '/pwa-icon-192.png';
+    const options = {
+        body: payload.body || '',
+        icon,
+        badge,
+        tag: payload.tag || ('mistudio-push-' + Date.now()),
+        renotify: true,
+        silent: false,
+        vibrate: Array.isArray(payload.vibrate) ? payload.vibrate : [250, 120, 250],
+        requireInteraction: Boolean(payload.requireInteraction),
+        data: {
+            url: payload.url || '/',
+            callId: payload.callId || null,
+        },
+        actions: Array.isArray(payload.actions) ? payload.actions : [
+            { action: 'open', title: payload.callId ? 'Contestar' : 'Abrir' },
+        ],
+    };
+    event.waitUntil(self.registration.showNotification(payload.title || 'MiStudio', options));
 });
 
-/* Al tocar la notificación, enfoca la pestaña o abre la app */
+/* Al tocar la notificación, enfoca/navega la PWA en la ruta exacta o la abre desde cero */
 self.addEventListener('notificationclick', (event) => {
     event.notification.close();
     const data = event.notification.data || {};
@@ -94,23 +103,35 @@ self.addEventListener('notificationclick', (event) => {
 
     event.waitUntil(
         self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
-            for (const client of clientList) {
-                if ('focus' in client) {
-                    if (data.callId) {
-                        client.postMessage({ type: 'FOCUS_CALL', callId: data.callId });
-                    }
-                    try {
-                        const target = new URL(targetUrl, self.location.origin);
-                        const current = new URL(client.url);
-                        if (target.origin === current.origin && target.href !== current.href && 'navigate' in client) {
-                            return client.navigate(target.href).then((c) => (c ? c.focus() : client.focus())).catch(() => client.focus());
-                        }
-                    } catch (_) {}
-                    return client.focus();
+            const target = new URL(targetUrl, self.location.origin);
+            const wantAdmin = target.pathname.startsWith('/admin') || target.pathname.includes('/admin');
+
+            // Prioriza una pestaña ya abierta del mismo contexto (admin vs portal)
+            const matched = clientList.find((c) => {
+                try {
+                    const u = new URL(c.url);
+                    if (u.origin !== target.origin) return false;
+                    const isAdminTab = u.pathname.startsWith('/admin') || u.pathname.includes('/admin');
+                    return wantAdmin === isAdminTab;
+                } catch (_) {
+                    return false;
                 }
+            }) || clientList.find((c) => {
+                try { return new URL(c.url).origin === target.origin; } catch (_) { return false; }
+            });
+
+            if (matched && 'focus' in matched) {
+                if (data.callId) {
+                    matched.postMessage({ type: 'FOCUS_CALL', callId: data.callId });
+                }
+                matched.postMessage({ type: 'PUSH_NAVIGATE', url: target.href });
+                if (matched.url !== target.href && 'navigate' in matched) {
+                    return matched.navigate(target.href).then((c) => (c ? c.focus() : matched.focus())).catch(() => matched.focus());
+                }
+                return matched.focus();
             }
             if (self.clients.openWindow) {
-                return self.clients.openWindow(targetUrl);
+                return self.clients.openWindow(target.href);
             }
             return undefined;
         })

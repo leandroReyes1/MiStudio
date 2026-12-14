@@ -21,6 +21,7 @@ final class NotificationService
         private readonly NotificationRepository $notifications,
         private readonly AppointmentRepository $appointments,
         private readonly string $jwtSecret,
+        private readonly ?WebPushService $webPush = null,
     ) {
     }
 
@@ -70,41 +71,61 @@ final class NotificationService
     public function notifyConfirmed(int $tenantId, array $appointment): void
     {
         $code = sprintf('C-%06d', $appointment['id']);
+        $title = '¡Tu cita fue confirmada!';
+        $body = sprintf(
+            '%s el %s a las %s con %s (Folio %s).',
+            $appointment['service_name'],
+            $appointment['appointment_date'],
+            $appointment['start_time'],
+            $appointment['staff_name'],
+            $code,
+        );
         $this->notifications->createOnce(
             $tenantId,
             (int) $appointment['client_id'],
             (int) $appointment['id'],
             'confirmed',
-            '¡Tu cita fue confirmada!',
-            sprintf(
-                '%s el %s a las %s con %s (Folio %s).',
-                $appointment['service_name'],
-                $appointment['appointment_date'],
-                $appointment['start_time'],
-                $appointment['staff_name'],
-                $code,
-            ),
+            $title,
+            $body,
         );
+        $this->webPush?->sendToClient($tenantId, (int) $appointment['client_id'], [
+            'title' => $title,
+            'body'  => $body,
+            'icon'  => '/pwa-icon-192.png',
+            'badge' => '/pwa-icon-192.png',
+            'tag'   => 'appt-confirmed-' . $appointment['id'],
+            'url'   => '/?open=appointments',
+        ]);
     }
 
     /** @param array<string, mixed> $appointment */
     public function notifyCancelled(int $tenantId, array $appointment): void
     {
         $code = sprintf('C-%06d', $appointment['id']);
+        $title = 'Tu cita fue cancelada';
+        $body = sprintf(
+            'Se canceló %s del %s a las %s (Folio %s).',
+            $appointment['service_name'],
+            $appointment['appointment_date'],
+            $appointment['start_time'],
+            $code,
+        );
         $this->notifications->createOnce(
             $tenantId,
             (int) $appointment['client_id'],
             (int) $appointment['id'],
             'cancelled',
-            'Tu cita fue cancelada',
-            sprintf(
-                'Se canceló %s del %s a las %s (Folio %s).',
-                $appointment['service_name'],
-                $appointment['appointment_date'],
-                $appointment['start_time'],
-                $code,
-            ),
+            $title,
+            $body,
         );
+        $this->webPush?->sendToClient($tenantId, (int) $appointment['client_id'], [
+            'title' => $title,
+            'body'  => $body,
+            'icon'  => '/pwa-icon-192.png',
+            'badge' => '/pwa-icon-192.png',
+            'tag'   => 'appt-cancelled-' . $appointment['id'],
+            'url'   => '/?open=appointments',
+        ]);
     }
 
     /** @param array<string, mixed> $appointment */
@@ -133,21 +154,31 @@ final class NotificationService
     {
         $code = sprintf('C-%06d', $appointment['id']);
         $label = !empty($appointment['is_retouch']) ? 'Retoque · ' . $appointment['service_name'] : $appointment['service_name'];
+        $title = 'Cita reagendada';
+        $body = sprintf(
+            'Tu cita (%s) quedó reagendada para el %s a las %s con %s (Folio %s).',
+            $label,
+            $appointment['appointment_date'],
+            $appointment['start_time'],
+            $appointment['staff_name'],
+            $code,
+        );
         $this->notifications->createOnce(
             $tenantId,
             (int) $appointment['client_id'],
             (int) $appointment['id'],
             'rescheduled_' . str_replace('-', '', (string) $appointment['appointment_date']) . '_' . str_replace(':', '', (string) $appointment['start_time']),
-            'Cita reagendada',
-            sprintf(
-                'Tu cita (%s) quedó reagendada para el %s a las %s con %s (Folio %s).',
-                $label,
-                $appointment['appointment_date'],
-                $appointment['start_time'],
-                $appointment['staff_name'],
-                $code,
-            ),
+            $title,
+            $body,
         );
+        $this->webPush?->sendToClient($tenantId, (int) $appointment['client_id'], [
+            'title' => $title,
+            'body'  => $body,
+            'icon'  => '/pwa-icon-192.png',
+            'badge' => '/pwa-icon-192.png',
+            'tag'   => 'appt-rescheduled-' . $appointment['id'],
+            'url'   => '/?open=appointments',
+        ]);
     }
 
     /**

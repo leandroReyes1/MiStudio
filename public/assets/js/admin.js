@@ -155,7 +155,7 @@ function admin() {
         _lastChatAlertId: null,
         chatUnreadByClient: {},
         chat: { client: null, messages: [], loading: false, draft: '', sending: false, retentionDays: 7, _timer: null },
-        call: { status: 'idle', callId: null, clientId: null, peerName: '', peerSubtitle: '', muted: false, durationSec: 0, minimized: false },
+        call: { status: 'idle', callId: null, clientId: null, peerName: '', peerSubtitle: '', muted: false, speaker: false, durationSec: 0, minimized: false },
         callNotifPermission: ('Notification' in window) ? Notification.permission : 'unsupported',
         permBannerDismissed: false,
         subBannerDismissed: false,
@@ -260,6 +260,21 @@ function admin() {
                 }
                 // PWA instalable en Admin + modal automático de permisos al abrir por primera vez instalada
                 this.initAdminPwa();
+
+                // Suscripción Web Push VAPID en segundo plano si ya tiene permiso otorgado
+                if (window.PushClient && 'Notification' in window && Notification.permission === 'granted') {
+                    window.PushClient.subscribe('admin').catch(() => {});
+                }
+
+                // Deep-link desde notificaciones push (?open=chat&client_id=... o ?open=agenda)
+                this.handleAdminDeepLink(window.location.href);
+                if ('serviceWorker' in navigator) {
+                    navigator.serviceWorker.addEventListener('message', (ev) => {
+                        if (ev.data?.type === 'PUSH_NAVIGATE' && ev.data?.url) {
+                            this.handleAdminDeepLink(ev.data.url);
+                        }
+                    });
+                }
 
                 // Auto-detección de actualizaciones del VPS
                 if (window.AppUpdater) {
@@ -2213,9 +2228,50 @@ function admin() {
                     this.chatUnreadTotal = data.chat_unread_total;
                     this._lastChatUnreadTotal = data.chat_unread_total;
                 }
+
+                // 4. Recordatorios internos de citas próximas (1 hora y 15 min antes) cuando el panel está abierto
+                if (Array.isArray(data.upcoming_reminders) && data.upcoming_reminders.length && this.canAccess('agenda')) {
+                    for (const rem of data.upcoming_reminders) {
+                        const remKey = `ms_rem_${rem.id}_${rem.window}`;
+                        let already = false;
+                        try { already = sessionStorage.getItem(remKey) === '1'; } catch (_) {}
+                        if (!already) {
+                            try { sessionStorage.setItem(remKey, '1'); } catch (_) {}
+                            this.notify(rem.message);
+                            this.dispatchDeviceNotification({
+                                title: rem.window === '15m' ? `Cita en 15 min · ${rem.start_time}` : `Cita en 1 hora · ${rem.start_time}`,
+                                body: rem.message,
+                                tag: `mistudio-rem-${rem.id}-${rem.window}`,
+                                url: `${baseAdminUrl}?open=agenda`,
+                            });
+                        }
+                    }
+                }
             } catch (_) {
                 // Silencioso en polling de fondo
             }
+        },
+
+        async handleAdminDeepLink(rawUrl) {
+            try {
+                const u = new URL(rawUrl, window.location.origin);
+                const open = u.searchParams.get('open');
+                if (!open) return;
+                if (open === 'agenda' && this.canAccess('agenda')) {
+                    this.nav('agenda');
+                } else if (open === 'chat' && this.canAccess('clients')) {
+                    const cid = Number(u.searchParams.get('client_id') || 0);
+                    this.nav('clients');
+                    if (cid > 0) {
+                        const { data } = await Api.get(`/api/admin/clients/${cid}`);
+                        if (data) this.openClientChat(data);
+                    }
+                }
+                u.searchParams.delete('open');
+                u.searchParams.delete('client_id');
+                const clean = u.pathname + (u.searchParams.toString() ? '?' + u.searchParams.toString() : '') + u.hash;
+                window.history.replaceState({}, '', clean);
+            } catch (_) {}
         },
 
         async loadChatUnread() {
@@ -2372,6 +2428,7 @@ function admin() {
         rejectCall() { this._callMgr?.rejectCall(); },
         hangupCall() { this._callMgr?.hangup('ended'); },
         toggleCallMute() { this._callMgr?.toggleMute(); },
+        toggleCallSpeaker() { this._callMgr?.toggleSpeaker(); },
         setCallMinimized(val) { this._callMgr?.setMinimized(val); },
 
         _markAdminNotifHandled() {
@@ -2540,6 +2597,7 @@ function admin() {
                 }
 
                 if (perm === 'granted') {
+                    window.PushClient?.subscribe('admin').catch(() => {});
                     this.notify(micOk
                         ? '¡Permisos activados! Recibirás notificaciones de mensajes y llamadas en este dispositivo.'
                         : '¡Notificaciones activadas para mensajes y llamadas en este dispositivo!');

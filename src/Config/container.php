@@ -20,6 +20,7 @@ use App\Repositories\NotificationRepository;
 use App\Repositories\OnboardingRepository;
 use App\Repositories\OrderRepository;
 use App\Repositories\PaymentRepository;
+use App\Repositories\PushSubscriptionRepository;
 use App\Repositories\StaffRepository;
 use App\Repositories\StaffScheduleRepository;
 use App\Repositories\SubscriptionPlanRepository;
@@ -39,6 +40,7 @@ use App\Services\SuperAdminService;
 use App\Services\TenantMediaService;
 use App\Services\TenantSettingsService;
 use App\Services\TurnstileVerifier;
+use App\Services\WebPushService;
 use App\Support\BookingPolicy;
 use App\Support\Crypto;
 use App\Support\Transaction;
@@ -282,10 +284,20 @@ return [
         (bool) ($c->get('settings')['tenant']['use_subdomains'] ?? false),
     ),
 
+    WebPushService::class => static fn (ContainerInterface $c): WebPushService => new WebPushService(
+        $c->get(PushSubscriptionRepository::class),
+        $c->get(StaffRepository::class),
+        $c->get(ClientRepository::class),
+        (string) ($c->get('settings')['vapid']['public_key'] ?? ''),
+        (string) ($c->get('settings')['vapid']['private_key'] ?? ''),
+        (string) ($c->get('settings')['vapid']['subject'] ?? 'mailto:contacto@mistudio.style'),
+    ),
+
     NotificationService::class => static fn (ContainerInterface $c): NotificationService => new NotificationService(
         $c->get(NotificationRepository::class),
         $c->get(AppointmentRepository::class),
         (string) ($c->get('settings')['jwt']['secret'] ?? ''),
+        $c->get(WebPushService::class),
     ),
 
     BookingPolicy::class => static function (ContainerInterface $c): BookingPolicy {

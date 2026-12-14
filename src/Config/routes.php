@@ -20,6 +20,7 @@ use App\Controllers\AuthController;
 use App\Controllers\MercadoPagoController;
 use App\Controllers\OnboardingController;
 use App\Controllers\PageController;
+use App\Controllers\PushController;
 use App\Controllers\SuperAdminController;
 use App\Controllers\Portal\BookingController;
 use App\Controllers\Portal\ClientAuthController;
@@ -63,10 +64,14 @@ return static function (App $app): void {
     $app->get('/reset-password[/]', [PageController::class, 'resetPassword']);
     $app->get('/manifest.webmanifest', [PageController::class, 'manifest']);
     $app->get('/manifest.json', [PageController::class, 'manifest']);
+    $app->get('/pwa-icon-{size:192|512}.png', [PageController::class, 'pwaIcon']);
     $app->get('/pwa-icon/{size:192|512}.png', [PageController::class, 'pwaIcon']);
     $app->get('/robots.txt', [PageController::class, 'robotsTxt']);
     $app->get('/sitemap.xml', [PageController::class, 'sitemapXml']);
     $app->get('/api/app-version', [PageController::class, 'appVersion']);
+    $app->get('/api/push/vapid-public-key', [PushController::class, 'vapidPublicKey']);
+    $app->post('/api/push/subscribe', [PushController::class, 'subscribe']);
+    $app->post('/api/push/unsubscribe', [PushController::class, 'unsubscribe']);
 
     // ---------------------------------------------------------------------
     // Proxy de Autenticación de Dueños y Staff -> ID (https://id.leanjr.tech)
@@ -305,6 +310,9 @@ return static function (App $app): void {
         // Módulo: Cierre temporal (permiso 'closure')
         $group->put('/settings/closure', [SettingsController::class, 'updateClosure'])
             ->add(new StaffPermissionMiddleware('closure'));
+
+        // Web Push autenticado para Admin y Staff (hereda OwnerAuthMiddleware)
+        $group->post('/push/subscribe', [PushController::class, 'subscribe']);
 
         // Exclusivo de `admin` (Configuración general, Mercado Pago OAuth y gestión de Equipo / Cuentas Staff)
         $group->group('', function (RouteCollectorProxy $adm): void {

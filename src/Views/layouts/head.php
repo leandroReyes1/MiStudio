@@ -103,15 +103,19 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="<?= ($appConfig['scope'] ?? 'portal') === 'admin' ? 'MiStudio Admin' : 'MiStudio' ?>">
 <?php
     $pwaScope = (string) ($appConfig['scope'] ?? 'portal');
     $pwaSlug = (string) ($appConfig['tenantSlug'] ?? '');
+    $pwaStudioName = trim((string) ($tenant['name'] ?? '')) ?: 'MiStudio';
+    $appleTitle = $pwaScope === 'admin' ? "Admin · {$pwaStudioName}" : $pwaStudioName;
+?>
+<meta name="apple-mobile-web-app-title" content="<?= $e($appleTitle) ?>">
+<?php
     // Solo las 2 apps son instalables como PWA: Portal del Cliente ('portal') y Panel Admin ('admin').
     if (in_array($pwaScope, ['portal', 'admin'], true) && $pwaSlug !== '') {
         $mParams = ['tenant' => $pwaSlug];
         if ($pwaScope === 'admin') {
-            $mParams['scope'] = 'admin';
+            $mParams['context'] = 'admin';
         }
         $mQuery = '?' . http_build_query($mParams);
 ?>

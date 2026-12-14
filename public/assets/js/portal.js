@@ -181,7 +181,7 @@ function portal() {
         openChatAfterAuth: false,
         _chatTimer: null,
         // Llamadas de voz WebRTC en la app
-        call: { status: 'idle', callId: null, clientId: null, peerName: '', peerSubtitle: '', muted: false, durationSec: 0, minimized: false },
+        call: { status: 'idle', callId: null, clientId: null, peerName: '', peerSubtitle: '', muted: false, speaker: false, durationSec: 0, minimized: false },
         _callMgr: null,
         installGuideModal: false,
         installBannerOpen: false,
@@ -259,6 +259,34 @@ function portal() {
             this.startCarouselAutoplay();
             this.startNotificationPolling();
             this.initCallManager();
+            if (this.client && window.PushClient && 'Notification' in window && Notification.permission === 'granted') {
+                window.PushClient.subscribe('client').catch(() => {});
+            }
+            this.handlePortalDeepLink(window.location.href);
+            if ('serviceWorker' in navigator && !this._swPushBound) {
+                this._swPushBound = true;
+                navigator.serviceWorker.addEventListener('message', (ev) => {
+                    if (ev.data?.type === 'PUSH_NAVIGATE' && ev.data?.url) {
+                        this.handlePortalDeepLink(ev.data.url);
+                    }
+                });
+            }
+        },
+
+        handlePortalDeepLink(rawUrl) {
+            try {
+                const u = new URL(rawUrl, window.location.origin);
+                const open = u.searchParams.get('open');
+                if (!open) return;
+                if (open === 'chat') {
+                    this.openChat();
+                } else if (open === 'appointments' && this.client) {
+                    this.openMyAppointments();
+                }
+                u.searchParams.delete('open');
+                const clean = u.pathname + (u.searchParams.toString() ? '?' + u.searchParams.toString() : '') + u.hash;
+                window.history.replaceState({}, '', clean);
+            } catch (_) {}
         },
 
         async switchStudio(s, { pushHistory = true } = {}) {
@@ -1598,6 +1626,9 @@ function portal() {
                 this.pollNotifications({ silentInitial: true });
                 this.pollChatUnread();
                 this._callMgr?.startPolling();
+                if (window.PushClient && 'Notification' in window && Notification.permission === 'granted') {
+                    window.PushClient.subscribe('client').catch(() => {});
+                }
                 if (this.openChatAfterAuth) {
                     this.openChatAfterAuth = false;
                     this.$nextTick(() => this.openChat());
@@ -2216,6 +2247,7 @@ function portal() {
                 }
 
                 if (result === 'granted') {
+                    if (this.client) window.PushClient?.subscribe('client').catch(() => {});
                     this.notify(micGranted
                         ? '¡Notificaciones y micrófono activados! Recibirás avisos de mensajes, citas y llamadas.'
                         : '¡Notificaciones activadas! Recibirás avisos de mensajes, citas y llamadas.');
@@ -2584,6 +2616,7 @@ function portal() {
         rejectCall() { this._callMgr?.rejectCall(); },
         hangupCall() { this._callMgr?.hangup('ended'); },
         toggleCallMute() { this._callMgr?.toggleMute(); },
+        toggleCallSpeaker() { this._callMgr?.toggleSpeaker(); },
         setCallMinimized(val) { this._callMgr?.setMinimized(val); },
 
         get apptHasDepositChoice() {

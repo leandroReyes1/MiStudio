@@ -112,6 +112,14 @@
                 </span>
                 <span class="h-2 w-2 rounded-full bg-brand"></span>
             </button>
+            <button type="button" x-show="!isStandalone" @click="promptInstallPwa()"
+                    class="flex w-full items-center justify-between gap-2 rounded-xl border border-brand/40 bg-soft/70 px-3 py-2 text-xs font-extrabold text-soft-contrast hover:bg-soft transition">
+                <span class="flex items-center gap-2">
+                    <svg class="h-4 w-4 text-brand" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2M7 10l5 5 5-5M12 15V3"/></svg>
+                    <span>Instalar App</span>
+                </span>
+                <span class="rounded-md bg-brand/20 px-1.5 py-0.5 text-[10px] font-bold">PWA</span>
+            </button>
             <div class="flex items-center gap-1.5">
                 <a :href="portalUrl" target="_blank" class="btn-light h-9 flex-1 justify-center px-2.5 py-0 text-xs" title="Abrir portal público">
                     <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
@@ -4290,18 +4298,27 @@
             </div>
 
             <!-- Controles: Llamando / Activa -->
-            <div x-show="call.status !== 'incoming'" class="mt-4 flex items-center gap-2.5">
+            <div x-show="call.status !== 'incoming'" class="mt-4 grid grid-cols-3 gap-2">
                 <button type="button" @click="toggleCallMute()"
-                        class="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl px-3.5 py-2.5 text-xs font-bold transition"
-                        :class="call.muted ? 'bg-[#C5A880] text-[#1E1E1E]' : 'bg-white/10 text-[#FAF8F5] hover:bg-white/15'">
-                    <svg x-show="!call.muted" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18.75a6 6 0 0 0 6-6v-1.5m-6 7.5a6 6 0 0 1-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 0 1-3-3V4.5a3 3 0 1 1 6 0v8.25a3 3 0 0 1-3 3Z"/></svg>
-                    <svg x-show="call.muted" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18.75a6 6 0 0 0 6-6v-1.5m-6 7.5a6 6 0 0 1-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M3 3l18 18"/></svg>
+                        class="inline-flex min-h-[44px] flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 rounded-2xl px-2.5 py-2 text-[11px] sm:text-xs font-bold transition"
+                        :class="call.muted ? 'bg-[#C5A880] text-[#1E1E1E]' : 'bg-white/10 text-[#FAF8F5] hover:bg-white/15'"
+                        :aria-pressed="call.muted">
+                    <svg x-show="!call.muted" class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18.75a6 6 0 0 0 6-6v-1.5m-6 7.5a6 6 0 0 1-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 0 1-3-3V4.5a3 3 0 1 1 6 0v8.25a3 3 0 0 1-3 3Z"/></svg>
+                    <svg x-show="call.muted" class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18.75a6 6 0 0 0 6-6v-1.5m-6 7.5a6 6 0 0 1-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M3 3l18 18"/></svg>
                     <span x-text="call.muted ? 'Silenciado' : 'Silenciar'"></span>
                 </button>
+                <button type="button" @click="toggleCallSpeaker()"
+                        class="inline-flex min-h-[44px] flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 rounded-2xl px-2.5 py-2 text-[11px] sm:text-xs font-bold transition"
+                        :class="call.speaker ? 'bg-[#C5A880] text-[#1E1E1E] shadow-sm' : 'bg-white/10 text-[#FAF8F5] hover:bg-white/15'"
+                        :aria-pressed="call.speaker">
+                    <svg x-show="call.speaker" class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19.114 5.636a9 9 0 0 1 0 12.728M16.463 8.288a5.25 5.25 0 0 1 0 7.424M6.75 8.25l4.72-4.72a.75.75 0 0 1 1.28.53v15.88a.75.75 0 0 1-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.507-1.938-1.354A9.009 9.009 0 0 1 2.25 12c0-.83.112-1.633.322-2.396C2.806 8.756 3.63 8.25 4.51 8.25H6.75Z"/></svg>
+                    <svg x-show="!call.speaker" class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M11.25 5.25 6.75 9H4.5a.75.75 0 0 0-.75.75v4.5c0 .414.336.75.75.75h2.25l4.5 3.75V5.25ZM15.536 8.464a5 5 0 0 1 0 7.072"/></svg>
+                    <span>Altavoz</span>
+                </button>
                 <button type="button" @click="hangupCall()"
-                        class="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl bg-[#C86D6D] px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#B45A5A] active:scale-95 transition">
-                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M16 8l2-2m0 0 2-2m-2 2-2-2m2 2 2 2M5 3a2 2 0 0 0-2 2v1c0 8.284 6.716 15 15 15h1a2 2 0 0 0 2-2v-3.28a1 1 0 0 0-.684-.948l-4.493-1.498a1 1 0 0 0-1.21.502l-1.13 2.257a11.042 11.042 0 0 1-5.516-5.517l2.257-1.128a1 1 0 0 0 .502-1.21L9.228 3.683A1 1 0 0 0 8.279 3H5Z"/></svg>
-                    Colgar
+                        class="inline-flex min-h-[44px] flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 rounded-2xl bg-[#C86D6D] px-2.5 py-2 text-[11px] sm:text-xs font-bold text-white shadow-sm hover:bg-[#B45A5A] active:scale-95 transition">
+                    <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M16 8l2-2m0 0 2-2m-2 2-2-2m2 2 2 2M5 3a2 2 0 0 0-2 2v1c0 8.284 6.716 15 15 15h1a2 2 0 0 0 2-2v-3.28a1 1 0 0 0-.684-.948l-4.493-1.498a1 1 0 0 0-1.21.502l-1.13 2.257a11.042 11.042 0 0 1-5.516-5.517l2.257-1.128a1 1 0 0 0 .502-1.21L9.228 3.683A1 1 0 0 0 8.279 3H5Z"/></svg>
+                    <span>Colgar</span>
                 </button>
             </div>
         </div>
