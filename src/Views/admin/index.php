@@ -94,9 +94,9 @@
                     <span x-show="item.id === 'orders' && (orders.summary.pending ?? 0) > 0"
                           class="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold text-amber-800"
                           x-text="orders.summary.pending"></span>
-                    <span x-show="item.id === 'clients' && chatUnreadTotal > 0"
+                    <span x-show="item.id === 'messages' && chatUnreadTotal > 0"
                           class="rounded-full px-2 py-0.5 text-[10px] font-extrabold"
-                          :class="section === 'clients' ? 'bg-[#1E1E1E] text-[#FAF8F5]' : 'bg-brand text-brand-contrast'"
+                          :class="section === 'messages' ? 'bg-[#1E1E1E] text-[#FAF8F5]' : 'bg-brand text-brand-contrast'"
                           x-text="chatUnreadTotal > 99 ? '99+' : chatUnreadTotal"></span>
                     <span x-show="item.id === 'closure' && settings.closure?.is_closed" class="h-2.5 w-2.5 rounded-full bg-amber-400 ring-2 ring-white" title="Cierre temporal activo"></span>
                 </button>
@@ -104,7 +104,7 @@
         </nav>
 
         <div class="shrink-0 space-y-2 border-t border-slate-100 p-3">
-            <button type="button" x-show="callNotifPermission === 'default' && canAccess('clients')" @click="enableCallNotifications()"
+            <button type="button" x-show="callNotifPermission === 'default' && (canAccess('messages') || canAccess('clients'))" @click="enableCallNotifications()"
                     class="btn-light w-full justify-between px-3 py-1.5 text-xs">
                 <span class="inline-flex items-center gap-2">
                     <svg class="h-3.5 w-3.5 text-brand" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 5a2 2 0 0 1 2-2h3.28a1 1 0 0 1 .948.684l1.498 4.493a1 1 0 0 1-.502 1.21l-2.257 1.13a11.042 11.042 0 0 0 5.516 5.516l1.13-2.257a1 1 0 0 1 1.21-.502l4.493 1.498a1 1 0 0 1 .684.949V19a2 2 0 0 1-2 2h-1C9.716 21 3 14.284 3 6V5Z"/></svg>
@@ -852,6 +852,127 @@
                             <span class="text-xs font-semibold" x-text="clients.page + ' / ' + (clients.meta.last_page || 1)"></span>
                             <button type="button" class="btn-light py-1.5 px-3 text-xs" :disabled="clients.page >= (clients.meta.last_page || 1)" @click="clientsPage(1)">Siguiente</button>
                         </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ======================================================== MENSAJES (BANDEJA DE CHATS) -->
+            <section x-show="!booting && section === 'messages'">
+                <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+                    <div>
+                        <h1 class="text-2xl font-extrabold tracking-tight text-slate-900">Mensajes</h1>
+                        <p class="text-sm text-slate-500">Bandeja centralizada de conversaciones con tus clientes en tiempo real.</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button type="button" @click="loadInbox()" class="btn-light min-h-[42px] px-3 text-xs" title="Actualizar bandeja">
+                            <svg class="h-4 w-4" :class="inbox.loading && 'animate-spin'" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 0 0 4.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 0 1-15.357-2m15.357 2H15"/></svg>
+                            <span class="hidden sm:inline">Actualizar</span>
+                        </button>
+                        <button type="button" @click="openNewChatPicker()" class="btn-primary min-h-[42px] text-xs sm:text-sm">
+                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4"><path stroke-linecap="round" d="M12 5v14M5 12h14"/></svg>
+                            Nuevo chat
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Barra de búsqueda instantánea y filtros Todos / Sin leer -->
+                <div class="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div class="relative flex-1 sm:max-w-md">
+                        <svg class="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m21 21-4.35-4.35M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15Z"/></svg>
+                        <input type="search"
+                               class="input pl-10"
+                               x-model="inbox.q"
+                               @input="searchInboxDebounced()"
+                               placeholder="Buscar por nombre o teléfono del cliente…">
+                    </div>
+
+                    <div class="inline-flex rounded-2xl bg-slate-100 p-1 text-xs font-bold self-start sm:self-auto">
+                        <button type="button" @click="setInboxFilter('all')"
+                                class="rounded-xl px-3.5 py-2 transition"
+                                :class="inbox.filter === 'all' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'">
+                            Todos
+                        </button>
+                        <button type="button" @click="setInboxFilter('unread')"
+                                class="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 transition"
+                                :class="inbox.filter === 'unread' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'">
+                            <span>Sin leer</span>
+                            <span class="rounded-full px-1.5 py-0.5 text-[10px] font-extrabold leading-none"
+                                  :class="chatUnreadTotal > 0 ? 'bg-brand text-brand-contrast' : 'bg-slate-200 text-slate-600'"
+                                  x-text="chatUnreadTotal"></span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Lista de conversaciones -->
+                <div class="card mt-4 overflow-hidden">
+                    <div x-show="inbox.loading && !inbox.items.length" class="divide-y divide-slate-100">
+                        <template x-for="i in 4" :key="'inb-sk-' + i">
+                            <div class="flex items-center gap-3.5 p-4 animate-pulse">
+                                <div class="h-11 w-11 rounded-2xl bg-slate-200/70 shrink-0"></div>
+                                <div class="flex-1 space-y-2">
+                                    <div class="h-3.5 w-36 rounded bg-slate-200/70"></div>
+                                    <div class="h-3 w-64 max-w-full rounded bg-slate-100"></div>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+
+                    <div x-show="inbox.items.length" class="divide-y divide-slate-100">
+                        <template x-for="conv in inbox.items" :key="'conv-' + conv.client_id">
+                            <button type="button"
+                                    @click="openInboxConversation(conv)"
+                                    class="flex w-full items-center gap-3.5 px-4 py-3.5 text-left transition hover:bg-soft/45"
+                                    :class="conv.unread_count > 0 ? 'bg-soft/30' : ''">
+                                <!-- Avatar / Iniciales con punto indicador de no leído -->
+                                <div class="relative shrink-0">
+                                    <div class="grid h-11 w-11 place-items-center rounded-2xl text-sm font-extrabold shadow-xs"
+                                         :class="conv.unread_count > 0 ? 'bg-brand text-brand-contrast' : 'bg-slate-100 text-slate-700'"
+                                         x-text="Fmt.initials(conv.client_name)"></div>
+                                    <span x-show="conv.unread_count > 0"
+                                          class="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full bg-emerald-500 ring-2 ring-white"></span>
+                                </div>
+
+                                <!-- Nombre + Vista previa truncada del último mensaje -->
+                                <div class="min-w-0 flex-1">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <p class="truncate text-sm"
+                                           :class="conv.unread_count > 0 ? 'font-extrabold text-slate-900' : 'font-semibold text-slate-800'"
+                                           x-text="conv.client_name"></p>
+                                        <span class="shrink-0 text-[11px]"
+                                              :class="conv.unread_count > 0 ? 'font-bold text-brand-ink' : 'text-slate-400'"
+                                              x-text="formatChatTime(conv.last_message_at)"></span>
+                                    </div>
+                                    <div class="mt-0.5 flex items-center justify-between gap-2">
+                                        <p class="truncate text-xs"
+                                           :class="conv.unread_count > 0 ? 'font-bold text-slate-800' : 'text-slate-500'">
+                                            <span x-show="conv.last_sender_type === 'admin'" class="font-semibold text-slate-400">Tú: </span>
+                                            <span x-text="conv.last_message"></span>
+                                        </p>
+                                        <span x-show="conv.unread_count > 0"
+                                              class="grid h-5 min-w-[20px] shrink-0 place-items-center rounded-full bg-brand px-1.5 text-[10px] font-extrabold leading-none text-brand-contrast shadow-xs"
+                                              x-text="conv.unread_count > 99 ? '99+' : conv.unread_count"></span>
+                                    </div>
+                                </div>
+                            </button>
+                        </template>
+                    </div>
+
+                    <!-- Estados vacíos -->
+                    <div x-show="!inbox.loading && !inbox.items.length" class="p-10 text-center space-y-3">
+                        <div class="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-soft text-brand">
+                            <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 0 1-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8Z"/></svg>
+                        </div>
+                        <div>
+                            <p class="text-sm font-bold text-slate-800"
+                               x-text="inbox.filter === 'unread' ? '¡Todo al día! No tienes mensajes sin leer.' : (inbox.q ? 'No se encontraron conversaciones.' : 'Aún no hay conversaciones recientes.')"></p>
+                            <p class="mt-0.5 text-xs text-slate-500">
+                                <span x-show="inbox.filter === 'unread'">Cambia a "Todos" para revisar tus conversaciones anteriores.</span>
+                                <span x-show="inbox.filter !== 'unread'">Inicia un chat directo con cualquier cliente de tu estudio.</span>
+                            </p>
+                        </div>
+                        <button type="button" x-show="inbox.filter !== 'unread'" @click="openNewChatPicker()" class="btn-primary text-xs">
+                            + Nuevo chat
+                        </button>
                     </div>
                 </div>
             </section>
@@ -3975,6 +4096,51 @@
                     </div>
                 </form>
             </template>
+            <!-- ---------------------------------------------------- Selector rápido: + Nuevo chat -->
+            <template x-if="modal === 'new_chat'">
+                <div class="flex h-full min-h-0 flex-col">
+                    <div class="ms-modal-header flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+                        <div class="min-w-0">
+                            <h2 class="truncate text-lg font-bold text-slate-900">Nuevo chat</h2>
+                            <p class="text-xs text-slate-500">Elige un cliente del estudio para iniciar una conversación.</p>
+                        </div>
+                        <button type="button" @click="closeModal()" class="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Cerrar">
+                            <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" d="M6 18 18 6M6 6l12 12"/></svg>
+                        </button>
+                    </div>
+                    <div class="ms-modal-header border-b border-slate-100 px-5 py-3">
+                        <input type="search"
+                               class="input"
+                               x-model="newChatPicker.q"
+                               @input="searchNewChatClientsDebounced()"
+                               placeholder="Buscar cliente por nombre o teléfono…"
+                               autofocus>
+                    </div>
+                    <div class="ms-modal-body divide-y divide-slate-100">
+                        <div x-show="newChatPicker.loading" class="p-6 text-center text-xs text-slate-400">Buscando clientes…</div>
+                        <template x-for="c in newChatPicker.items" :key="'nc-' + c.id">
+                            <button type="button"
+                                    @click="openClientChat(c)"
+                                    class="flex w-full items-center justify-between gap-3 px-5 py-3 text-left transition hover:bg-soft/50">
+                                <div class="flex min-w-0 items-center gap-3">
+                                    <div class="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-soft text-xs font-extrabold text-soft-contrast" x-text="Fmt.initials(c.name)"></div>
+                                    <div class="min-w-0">
+                                        <p class="truncate text-sm font-bold text-slate-900" x-text="c.name"></p>
+                                        <p class="truncate text-xs text-slate-500" x-text="Fmt.phone(c.phone)"></p>
+                                    </div>
+                                </div>
+                                <span class="badge bg-brand/15 text-brand-ink shrink-0">Chatear →</span>
+                            </button>
+                        </template>
+                        <p x-show="!newChatPicker.loading && !newChatPicker.items.length" class="p-8 text-center text-xs text-slate-400">
+                            No se encontraron clientes con ese criterio.
+                        </p>
+                    </div>
+                    <div class="ms-modal-footer flex justify-end border-t border-slate-100 px-5 py-3.5">
+                        <button type="button" class="btn-light min-h-[44px]" @click="closeModal()">Cerrar</button>
+                    </div>
+                </div>
+            </template>
             </div>
 
             <!-- ---------------------------------------------------- Mini ventana: Compartir portal público + QR -->
@@ -4159,6 +4325,11 @@
                             </div>
                         </div>
                         <div class="flex shrink-0 items-center gap-1.5">
+                            <button type="button" x-show="canAccess('clients')" @click="openClientFromChat(chat.client)"
+                                    class="grid h-9 w-9 place-items-center rounded-xl bg-slate-100 text-slate-600 hover:bg-soft hover:text-brand transition"
+                                    title="Ver ficha del cliente" aria-label="Ver ficha del cliente">
+                                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21.75c-2.676 0-5.216-.584-7.499-1.632Z"/></svg>
+                            </button>
                             <button type="button" @click="startClientCall(chat.client)"
                                     :disabled="call.status !== 'idle'"
                                     class="grid h-9 w-9 place-items-center rounded-xl bg-soft text-brand hover:bg-brand hover:text-brand-contrast disabled:opacity-40 transition"

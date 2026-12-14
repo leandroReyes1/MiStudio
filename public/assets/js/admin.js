@@ -57,7 +57,7 @@ function admin() {
         { value: 0, label: 'Domingo' },
     ];
 
-    const SECTIONS = ['agenda', 'clients', 'services', 'products', 'orders', 'promotions', 'staff', 'gallery', 'settings', 'closure'];
+    const SECTIONS = ['agenda', 'clients', 'messages', 'services', 'products', 'orders', 'promotions', 'staff', 'gallery', 'settings', 'closure'];
 
     const SOCIAL_NETWORKS = [
         { key: 'instagram_url', label: 'Instagram', placeholder: '@minegocio' },
@@ -76,16 +76,17 @@ function admin() {
 
     const STAFF_PERMISSION_OPTIONS = [
         { key: 'agenda',     label: 'Agenda y citas',       hint: 'Ver citas del día, agendar y cambiar estados' },
-        { key: 'clients',    label: 'Clientes, chat y voz', hint: 'Directorio, ficha técnica, chat y llamadas' },
+        { key: 'clients',    label: 'Clientes y fichas',    hint: 'Directorio, ficha técnica, historial y notas' },
+        { key: 'messages',   label: 'Mensajes (Chats)',     hint: 'Bandeja centralizada de chats y llamadas con clientes' },
         { key: 'orders',     label: 'Pedidos y caja',       hint: 'Revisar pedidos de productos y entregas' },
         { key: 'services',   label: 'Servicios',            hint: 'Crear, editar o desactivar servicios' },
         { key: 'products',   label: 'Productos',            hint: 'Administrar catálogo de productos en venta' },
-        { key: 'promotions', label: 'Promociones',          hint: 'Publicar y gestionar anuncios del portal' },
+        { key: 'promotions', label: 'Promociones',          hint: 'Publicar y gestionar anuncios, lealtad y membresías' },
         { key: 'gallery',    label: 'Galería de trabajos',  hint: 'Subir, ordenar o quitar fotografías' },
         { key: 'closure',    label: 'Cierre temporal',      hint: 'Activar o levantar cierres del local' },
     ];
 
-    const DEFAULT_STAFF_PERMISSIONS = ['agenda', 'clients', 'orders'];
+    const DEFAULT_STAFF_PERMISSIONS = ['agenda', 'clients', 'messages', 'orders'];
 
     return {
         STATUS, TRANSITIONS, ACTION, ORDER_STATUS, ORDER_TRANSITIONS, ORDER_ACTION, DAYS,
@@ -148,6 +149,8 @@ function admin() {
             data: null,
         },
         clients: { q: '', page: 1, items: [], meta: {}, loading: false },
+        inbox: { q: '', filter: 'all', items: [], loading: false },
+        newChatPicker: { q: '', items: [], loading: false },
         chatUnreadTotal: 0,
         _lastChatUnreadTotal: null,
         _lastApptAlertId: null,
@@ -235,13 +238,15 @@ function admin() {
             });
 
             this.searchClientsDebounced = debounce(() => { this.clients.page = 1; this.loadClients(); }, 300);
+            this.searchInboxDebounced = debounce(() => this.loadInbox(), 250);
+            this.searchNewChatClientsDebounced = debounce(() => this.loadNewChatClients(), 250);
             this.suggestClientsDebounced = debounce((q) => this.suggestClients(q), 300);
             this.searchOrdersDebounced = debounce(() => this.loadOrders(), 300);
 
             try {
                 await Promise.all([this.loadSettings(), this.loadServices(), this.loadStaff(), this.loadAuthMe()]);
                 this.readHash();
-                if (this.canAccess('clients')) {
+                if (this.canAccess('messages') || this.canAccess('clients')) {
                     this.loadChatUnread();
                     this.initCallManager();
                 }
@@ -289,8 +294,11 @@ function admin() {
                 this.pollAdminAlerts({ silentInitial: true });
                 setInterval(() => {
                     this.pollAdminAlerts({ silentInitial: false });
-                    if (this.canAccess('clients')) {
+                    if (this.canAccess('messages') || this.canAccess('clients')) {
                         this.loadChatUnread();
+                        if (!document.hidden && this.section === 'messages' && !this.modal) {
+                            this.loadInbox({ silent: true });
+                        }
                     }
                     if (!document.hidden && this.section === 'agenda' && this.canAccess('agenda') && !this.modal) {
                         this.loadAgenda({ silent: true });
@@ -790,6 +798,7 @@ function admin() {
             }
             if (this.section === 'agenda') this.loadAgenda();
             if (this.section === 'clients') this.loadClients();
+            if (this.section === 'messages') this.loadInbox();
             if (this.section === 'products') this.loadProducts();
             if (this.section === 'orders') this.loadOrders();
             if (this.section === 'promotions') {
@@ -1020,6 +1029,7 @@ function admin() {
             }
             items.push(
                 { id: 'clients', label: 'Clientes', icon: 'M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM12 14a7 7 0 0 0-7 7h14a7 7 0 0 0-7-7Z' },
+                { id: 'messages', label: 'Mensajes', icon: 'M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 0 1-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8Z' },
                 { id: 'services', label: 'Servicios', icon: 'M4 6h16M4 12h16M4 18h7' },
             );
             if (this.settings.enable_products) {
@@ -2240,13 +2250,16 @@ function admin() {
                 const chat = data.latest_chat;
                 if (chat && chat.id) {
                     const readingSameClient = !document.hidden && this.modal === 'chat' && Number(this.chat?.client?.id) === Number(chat.client_id);
-                    if (this._lastChatAlertId !== null && chat.id > this._lastChatAlertId && !silentInitial && this.canAccess('clients') && !readingSameClient) {
+                    if (this._lastChatAlertId !== null && chat.id > this._lastChatAlertId && !silentInitial && (this.canAccess('messages') || this.canAccess('clients')) && !readingSameClient) {
                         this.dispatchDeviceNotification({
                             title: `Mensaje de ${chat.client_name}`,
                             body: chat.message || 'Nuevo mensaje en el chat.',
                             tag: `mistudio-chat-${chat.id}`,
-                            url: `${baseAdminUrl}#clients`,
+                            url: `${baseAdminUrl}?open=chat&client_id=${chat.client_id}`,
                         });
+                        if (this.section === 'messages') {
+                            this.loadInbox({ silent: true });
+                        }
                     }
                     this._lastChatAlertId = Math.max(this._lastChatAlertId || 0, chat.id);
                 } else if (this._lastChatAlertId === null) {
@@ -2288,9 +2301,9 @@ function admin() {
                 if (!open) return;
                 if (open === 'agenda' && this.canAccess('agenda')) {
                     this.nav('agenda');
-                } else if (open === 'chat' && this.canAccess('clients')) {
+                } else if (open === 'chat' && (this.canAccess('messages') || this.canAccess('clients'))) {
                     const cid = Number(u.searchParams.get('client_id') || 0);
-                    this.nav('clients');
+                    this.nav(this.canAccess('messages') ? 'messages' : 'clients');
                     if (cid > 0) {
                         const { data } = await Api.get(`/api/admin/clients/${cid}`);
                         if (data) this.openClientChat(data);
@@ -2301,6 +2314,73 @@ function admin() {
                 const clean = u.pathname + (u.searchParams.toString() ? '?' + u.searchParams.toString() : '') + u.hash;
                 window.history.replaceState({}, '', clean);
             } catch (_) {}
+        },
+
+        // ============================================================ Bandeja centralizada de Mensajes
+        async loadInbox({ silent = false } = {}) {
+            if (!silent) this.inbox.loading = true;
+            try {
+                const params = {};
+                if ((this.inbox.q || '').trim()) params.q = this.inbox.q.trim();
+                if (this.inbox.filter === 'unread') params.unread = '1';
+                const { data } = await Api.get('/api/admin/chats/inbox', params);
+                this.inbox.items = data?.conversations || [];
+                if (typeof data?.unread_total === 'number') {
+                    this.chatUnreadTotal = data.unread_total;
+                    this._lastChatUnreadTotal = data.unread_total;
+                }
+                if (data?.by_client) {
+                    this.chatUnreadByClient = data.by_client;
+                }
+            } catch (error) {
+                if (!silent) this.notify(error.message, 'error');
+            } finally {
+                if (!silent) this.inbox.loading = false;
+            }
+        },
+
+        setInboxFilter(filter) {
+            if (this.inbox.filter === filter) return;
+            this.inbox.filter = filter;
+            this.loadInbox();
+        },
+
+        openInboxConversation(conv) {
+            if (!conv) return;
+            this.openClientChat({
+                id: conv.client_id,
+                name: conv.client_name,
+                phone: conv.client_phone,
+                email: conv.client_email,
+            });
+        },
+
+        async openNewChatPicker() {
+            this.newChatPicker = { q: '', items: [], loading: true };
+            this.modal = 'new_chat';
+            await this.loadNewChatClients();
+        },
+
+        async loadNewChatClients() {
+            this.newChatPicker.loading = true;
+            try {
+                const { data } = await Api.get('/api/admin/clients', {
+                    q: (this.newChatPicker.q || '').trim() || undefined,
+                    page: 1,
+                    per_page: 25,
+                });
+                this.newChatPicker.items = data?.clients || [];
+            } catch (_) {
+                this.newChatPicker.items = [];
+            } finally {
+                this.newChatPicker.loading = false;
+            }
+        },
+
+        async openClientFromChat(client) {
+            if (!client?.id) return;
+            this.stopAdminChatPoll();
+            await this.openClient({ id: client.id });
         },
 
         async loadChatUnread() {
@@ -2357,6 +2437,7 @@ function admin() {
                 if (data?.retention_days) this.chat.retentionDays = Number(data.retention_days);
                 this.scrollAdminChatToBottom();
                 this.loadChatUnread();
+                if (this.section === 'messages') this.loadInbox({ silent: true });
             } catch (error) {
                 this.notify(error.message, 'error');
             } finally {
@@ -2402,6 +2483,7 @@ function admin() {
                 this.chat.draft = '';
                 this.scrollAdminChatToBottom();
                 this.loadChatUnread();
+                if (this.section === 'messages') this.loadInbox({ silent: true });
             } catch (error) {
                 this.notify(error.details?.message || error.message, 'error');
             } finally {

@@ -9,6 +9,7 @@ final class StaffRepository extends Repository
     public const ALL_STAFF_PERMISSIONS = [
         'agenda',
         'clients',
+        'messages',
         'orders',
         'services',
         'products',
@@ -17,7 +18,7 @@ final class StaffRepository extends Repository
         'closure',
     ];
 
-    public const DEFAULT_STAFF_PERMISSIONS = ['agenda', 'clients', 'orders'];
+    public const DEFAULT_STAFF_PERMISSIONS = ['agenda', 'clients', 'messages', 'orders'];
 
     private const COLUMNS = 'id, tenant_id, name, specialty, avatar_url, phone, instagram_url, facebook_url, tiktok_url, x_url, threads_url, commission_rate, is_active, use_business_schedule, auth_user_id, auth_email, auth_active, auth_permissions, created_at, updated_at';
     private const WRITABLE = ['name', 'specialty', 'avatar_url', 'phone', 'instagram_url', 'facebook_url', 'tiktok_url', 'x_url', 'threads_url', 'commission_rate', 'is_active', 'use_business_schedule', 'auth_user_id', 'auth_email', 'auth_active', 'auth_permissions'];

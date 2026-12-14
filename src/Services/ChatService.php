@@ -149,6 +149,26 @@ final class ChatService
         return $this->chat->unreadSummaryForAdmin($tenantId);
     }
 
+    /**
+     * Bandeja centralizada de conversaciones con último mensaje y conteo de no leídos.
+     *
+     * @return array<string, mixed>
+     */
+    public function inboxForAdmin(int $tenantId, ?string $query = null, bool $onlyUnread = false): array
+    {
+        $retentionDays = $this->purgeAndGetRetention($tenantId);
+        $conversations = $this->chat->inboxForAdmin($tenantId, $query, $onlyUnread);
+        $summary = $this->chat->unreadSummaryForAdmin($tenantId);
+
+        return [
+            'conversations'        => $conversations,
+            'unread_total'         => $summary['total'],
+            'unread_conversations' => count($summary['by_client']),
+            'by_client'            => $summary['by_client'],
+            'retention_days'       => $retentionDays,
+        ];
+    }
+
     private function purgeAndGetRetention(int $tenantId): int
     {
         $tenant = $this->tenants->findById($tenantId);

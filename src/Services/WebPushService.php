@@ -64,7 +64,7 @@ final class WebPushService
                         continue;
                     }
                     $perms = is_array($member['permissions'] ?? null) ? $member['permissions'] : [];
-                    if (in_array('clients', $perms, true)) {
+                    if (in_array('clients', $perms, true) || in_array('messages', $perms, true)) {
                         $allowedStaffIds[] = (int) $member['id'];
                     }
                 }

@@ -236,11 +236,18 @@ return static function (App $app): void {
             $m->patch('/appointments/{id:[0-9]+}/status', [AppointmentController::class, 'updateStatus']);
         })->add(new StaffPermissionMiddleware('agenda'));
 
-        // Módulo: Clientes, Chat y Llamadas (permiso 'clients')
+        // Módulo: Clientes (permiso 'clients'; lectura de directorio también permitida para 'messages')
         $group->group('', function (RouteCollectorProxy $m): void {
             $m->get('/clients', [ClientController::class, 'index']);
             $m->get('/clients/{id:[0-9]+}', [ClientController::class, 'show']);
-            $m->put('/clients/{id:[0-9]+}', [ClientController::class, 'update']);
+        })->add(new StaffPermissionMiddleware(['clients', 'messages']));
+
+        $group->put('/clients/{id:[0-9]+}', [ClientController::class, 'update'])
+            ->add(new StaffPermissionMiddleware('clients'));
+
+        // Módulo: Mensajes (Bandeja de Chats) y Llamadas de Voz (permiso 'messages' o 'clients')
+        $group->group('', function (RouteCollectorProxy $m): void {
+            $m->get('/chats/inbox', [AdminChatController::class, 'inbox']);
             $m->get('/chat/unread', [AdminChatController::class, 'unread']);
             $m->get('/clients/{id:[0-9]+}/chat', [AdminChatController::class, 'index']);
             $m->post('/clients/{id:[0-9]+}/chat', [AdminChatController::class, 'store']);
@@ -249,7 +256,7 @@ return static function (App $app): void {
             $m->post('/calls/{id:[0-9]+}/answer', [AdminCallController::class, 'answer']);
             $m->post('/calls/{id:[0-9]+}/ice', [AdminCallController::class, 'ice']);
             $m->post('/calls/{id:[0-9]+}/end', [AdminCallController::class, 'end']);
-        })->add(new StaffPermissionMiddleware('clients'));
+        })->add(new StaffPermissionMiddleware(['messages', 'clients']));
 
         // Módulo: Pedidos / Caja (permiso 'orders')
         $group->group('', function (RouteCollectorProxy $m): void {

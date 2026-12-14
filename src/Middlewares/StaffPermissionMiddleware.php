@@ -20,8 +20,13 @@ final class StaffPermissionMiddleware implements MiddlewareInterface
 {
     private const ADMIN_ROLES = ['admin', 'owner', 'studio_owner', 'superadmin'];
 
-    public function __construct(private readonly string $permission)
+    /** @var list<string> */
+    private readonly array $permissions;
+
+    /** @param string|list<string> $permission */
+    public function __construct(string|array $permission)
     {
+        $this->permissions = is_array($permission) ? array_values($permission) : [$permission];
     }
 
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
@@ -34,8 +39,12 @@ final class StaffPermissionMiddleware implements MiddlewareInterface
 
         if ($role === 'staff') {
             $perms = $request->getAttribute('staff_permissions');
-            if (is_array($perms) && in_array($this->permission, $perms, true)) {
-                return $handler->handle($request);
+            if (is_array($perms)) {
+                foreach ($this->permissions as $allowed) {
+                    if (in_array($allowed, $perms, true)) {
+                        return $handler->handle($request);
+                    }
+                }
             }
         }
 

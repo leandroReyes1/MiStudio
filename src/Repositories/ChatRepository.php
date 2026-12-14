@@ -126,6 +126,76 @@ final class ChatRepository extends Repository
         ];
     }
 
+    /**
+     * Bandeja centralizada de conversaciones por tenant en una sola consulta SQL eficiente (sin N+1),
+     * ordenada por actividad más reciente.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function inboxForAdmin(int $tenantId, ?string $query = null, bool $onlyUnread = false, int $limit = 100): array
+    {
+        $where = ['c.tenant_id = :tenant_id_c'];
+        $params = [
+            'tenant_id_agg' => $tenantId,
+            'tenant_id_msg' => $tenantId,
+            'tenant_id_c'   => $tenantId,
+            'limit'         => max(1, min(200, $limit)),
+        ];
+
+        $q = trim((string) ($query ?? ''));
+        if ($q !== '') {
+            $like = '%' . addcslashes($q, '%_\\') . '%';
+            $digits = preg_replace('/\D+/', '', $q) ?? '';
+            $where[] = '(c.name LIKE :q_name OR c.phone LIKE :q_phone)';
+            $params['q_name'] = $like;
+            $params['q_phone'] = $digits !== '' ? '%' . $digits . '%' : $like;
+        }
+        if ($onlyUnread) {
+            $where[] = 'agg.unread_count > 0';
+        }
+
+        $sql = "SELECT
+                    c.id AS client_id,
+                    c.name AS client_name,
+                    c.phone AS client_phone,
+                    c.email AS client_email,
+                    last_msg.id AS last_message_id,
+                    last_msg.sender_type AS last_sender_type,
+                    last_msg.message AS last_message,
+                    last_msg.created_at AS last_message_at,
+                    agg.unread_count
+                FROM (
+                    SELECT
+                        client_id,
+                        MAX(id) AS last_message_id,
+                        SUM(CASE WHEN sender_type = 'client' AND is_read = 0 THEN 1 ELSE 0 END) AS unread_count
+                    FROM chat_messages
+                    WHERE tenant_id = :tenant_id_agg
+                    GROUP BY client_id
+                ) agg
+                INNER JOIN chat_messages last_msg
+                    ON last_msg.tenant_id = :tenant_id_msg AND last_msg.id = agg.last_message_id
+                INNER JOIN clients c
+                    ON c.tenant_id = last_msg.tenant_id AND c.id = agg.client_id
+                WHERE " . implode(' AND ', $where) . '
+                ORDER BY last_msg.id DESC
+                LIMIT :limit';
+
+        $rows = $this->fetchAll($sql, $params);
+
+        return array_map(static fn (array $r): array => [
+            'client_id'        => (int) $r['client_id'],
+            'client_name'      => (string) $r['client_name'],
+            'client_phone'     => (string) ($r['client_phone'] ?? ''),
+            'client_email'     => $r['client_email'] !== null ? (string) $r['client_email'] : null,
+            'last_message_id'  => (int) $r['last_message_id'],
+            'last_sender_type' => (string) $r['last_sender_type'],
+            'last_message'     => (string) $r['last_message'],
+            'last_message_at'  => (string) $r['last_message_at'],
+            'unread_count'     => (int) $r['unread_count'],
+        ], $rows);
+    }
+
     /** Elimina mensajes expirados del negocio según su ventana de retención (en días). */
     public function purgeExpired(int $tenantId, int $retentionDays): int
     {

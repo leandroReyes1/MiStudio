@@ -15,6 +15,19 @@ final class ChatController extends Controller
     {
     }
 
+    /** GET /api/admin/chats/inbox */
+    public function inbox(Request $request, Response $response): Response
+    {
+        $qp = $request->getQueryParams();
+        $q = is_string($qp['q'] ?? null) ? trim($qp['q']) : null;
+        $onlyUnread = ($qp['unread'] ?? '0') === '1';
+
+        return $this->json(
+            $response,
+            $this->chat->inboxForAdmin($this->tenantId($request), $q, $onlyUnread),
+        );
+    }
+
     /** GET /api/admin/chat/unread */
     public function unread(Request $request, Response $response): Response
     {
