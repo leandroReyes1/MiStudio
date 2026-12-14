@@ -2131,11 +2131,10 @@
     </div>
 
     <!-- ================================================================ MODALES -->
-    <div x-show="modal" x-transition.opacity class="fixed z-50 flex items-end justify-center bg-[#121214]/65 backdrop-blur-sm md:inset-0 md:items-center md:p-4"
-         :class="modal === 'chat' ? 'chat-sheet-viewport' : 'inset-0'"
+    <div x-show="modal" x-transition.opacity class="fixed inset-0 z-50 flex items-end justify-center bg-[#121214]/65 backdrop-blur-sm md:items-center md:p-4"
          @keydown.escape.window="closeModal()">
         <div class="bg-white shadow-2xl"
-             :class="modal === 'chat' ? 'w-full h-full max-h-full rounded-none flex flex-col overflow-hidden md:ms-modal-dialog' : 'ms-modal-dialog'"
+             :class="modal === 'chat' ? 'ms-chat-dialog' : 'ms-modal-dialog'"
              @click.outside="closeModal()">
             <div x-show="modal !== 'chat' && modal !== 'calendar_export' && modal !== 'public_qr'" class="flex min-h-0 flex-1 flex-col overflow-y-auto">
 
@@ -3087,15 +3086,12 @@
                     <div class="ms-modal-footer flex justify-end gap-2 border-t border-slate-100 px-5 py-3.5">
                         <template x-if="editMode.product">
                             <div class="flex w-full sm:w-auto justify-end gap-2">
-                                <button type="button" class="btn-light min-h-[44px]" @click="productForm.id ? cancelEdit('product', 'productForm') : closeModal()" x-text="productForm.id ? 'Cancelar edición' : 'Cancelar'"></button>
+                                <button type="button" class="btn-light min-h-[44px]" @click="productForm.id ? cancelEdit('product', 'productForm') : closeModal()">Cancelar</button>
                                 <button type="submit" class="btn-primary min-h-[44px]" :disabled="saving" x-text="saving ? 'Guardando…' : 'Guardar cambios'"></button>
                             </div>
                         </template>
                         <template x-if="!editMode.product">
-                            <div class="flex w-full sm:w-auto justify-end gap-2">
-                                <button type="button" class="btn-light min-h-[44px]" @click="closeModal()">Cerrar</button>
-                                <button type="button" class="btn-primary min-h-[44px]" @click="startEdit('product', 'productForm')">Editar</button>
-                            </div>
+                            <button type="button" class="btn-light min-h-[44px]" @click="closeModal()">Cerrar</button>
                         </template>
                     </div>
                 </form>
@@ -3214,15 +3210,12 @@
                     <div class="ms-modal-footer flex justify-end gap-2 border-t border-slate-100 px-5 py-3.5">
                         <template x-if="editMode.service">
                             <div class="flex w-full sm:w-auto justify-end gap-2">
-                                <button type="button" class="btn-light min-h-[44px]" @click="serviceForm.id ? cancelEdit('service', 'serviceForm') : closeModal()" x-text="serviceForm.id ? 'Cancelar edición' : 'Cancelar'"></button>
+                                <button type="button" class="btn-light min-h-[44px]" @click="serviceForm.id ? cancelEdit('service', 'serviceForm') : closeModal()">Cancelar</button>
                                 <button type="submit" class="btn-primary min-h-[44px]" :disabled="saving" x-text="saving ? 'Guardando…' : 'Guardar cambios'"></button>
                             </div>
                         </template>
                         <template x-if="!editMode.service">
-                            <div class="flex w-full sm:w-auto justify-end gap-2">
-                                <button type="button" class="btn-light min-h-[44px]" @click="closeModal()">Cerrar</button>
-                                <button type="button" class="btn-primary min-h-[44px]" @click="startEdit('service', 'serviceForm')">Editar</button>
-                            </div>
+                            <button type="button" class="btn-light min-h-[44px]" @click="closeModal()">Cerrar</button>
                         </template>
                     </div>
                 </form>
@@ -3404,15 +3397,12 @@
                     <div class="ms-modal-footer flex justify-end gap-2 border-t border-slate-100 px-5 py-3.5">
                         <template x-if="editMode.staff">
                             <div class="flex w-full sm:w-auto justify-end gap-2">
-                                <button type="button" class="btn-light min-h-[44px]" @click="staffForm.id ? cancelEdit('staff', 'staffForm') : closeModal()" x-text="staffForm.id ? 'Cancelar edición' : 'Cancelar'"></button>
+                                <button type="button" class="btn-light min-h-[44px]" @click="staffForm.id ? cancelEdit('staff', 'staffForm') : closeModal()">Cancelar</button>
                                 <button type="submit" class="btn-primary min-h-[44px]" :disabled="saving" x-text="saving ? 'Guardando…' : 'Guardar cambios'"></button>
                             </div>
                         </template>
                         <template x-if="!editMode.staff">
-                            <div class="flex w-full sm:w-auto justify-end gap-2">
-                                <button type="button" class="btn-light min-h-[44px]" @click="closeModal()">Cerrar</button>
-                                <button type="button" class="btn-primary min-h-[44px]" @click="startEdit('staff', 'staffForm')">Editar</button>
-                            </div>
+                            <button type="button" class="btn-light min-h-[44px]" @click="closeModal()">Cerrar</button>
                         </template>
                     </div>
                 </form>
@@ -3533,25 +3523,30 @@
                             <a :href="Fmt.wa(clientForm.phone.replace(/\D/g, '').length === 10 ? '52' + clientForm.phone.replace(/\D/g, '') : clientForm.phone.replace(/\D/g, ''))" target="_blank" rel="noopener" class="btn-xs min-h-[34px] inline-flex items-center ring-emerald-200 text-emerald-700 hover:bg-emerald-50">WhatsApp</a>
                         </div>
 
-                        <!-- Pestañas del expediente integral -->
+                        <!-- Pestañas del expediente integral (5 pestañas) -->
                         <div class="no-scrollbar flex gap-1 overflow-x-auto rounded-2xl bg-slate-100 p-1 text-xs font-bold">
                             <button type="button" @click="clientDossierTab = 'summary'"
-                                    class="shrink-0 flex-1 rounded-xl py-2 px-3 transition"
+                                    class="shrink-0 rounded-xl py-2 px-3 transition"
                                     :class="clientDossierTab === 'summary' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'">
-                                Resumen y notas
+                                Datos y notas
                             </button>
                             <button type="button" @click="clientDossierTab = 'appointments'"
-                                    class="shrink-0 flex-1 rounded-xl py-2 px-3 transition"
+                                    class="shrink-0 rounded-xl py-2 px-3 transition"
                                     :class="clientDossierTab === 'appointments' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'">
                                 Citas (<span x-text="(clientForm.appointments || []).length"></span>)
                             </button>
                             <button type="button" @click="clientDossierTab = 'loyalty'"
-                                    class="shrink-0 flex-1 rounded-xl py-2 px-3 transition"
+                                    class="shrink-0 rounded-xl py-2 px-3 transition"
                                     :class="clientDossierTab === 'loyalty' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'">
-                                Lealtad y Membresías
+                                Tarjetas de lealtad
+                            </button>
+                            <button type="button" @click="clientDossierTab = 'memberships'"
+                                    class="shrink-0 rounded-xl py-2 px-3 transition"
+                                    :class="clientDossierTab === 'memberships' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'">
+                                Membresías
                             </button>
                             <button type="button" x-show="settings.enable_products" @click="clientDossierTab = 'orders'"
-                                    class="shrink-0 flex-1 rounded-xl py-2 px-3 transition"
+                                    class="shrink-0 rounded-xl py-2 px-3 transition"
                                     :class="clientDossierTab === 'orders' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'">
                                 Compras (<span x-text="(clientForm.orders || []).length"></span>)
                             </button>
@@ -3560,32 +3555,8 @@
 
                     <!-- Cuerpo desplazable de altura fija -->
                     <div class="ms-modal-body px-4 sm:px-5 py-4 space-y-4">
-                    <!-- TAB 1: RESUMEN ACTIVO + DATOS Y NOTAS TÉCNICAS -->
+                    <!-- TAB 1: DATOS Y NOTAS TÉCNICAS (limpio, sin tarjetas encima) -->
                     <div x-show="clientDossierTab === 'summary'" class="space-y-4">
-                        <!-- Resumen activo de membresías y tarjetas de lealtad -->
-                        <div x-show="(clientForm.memberships || []).some(m => m.status === 'active') || (clientForm.loyalty_cards || []).length"
-                             class="grid gap-3 sm:grid-cols-2">
-                            <template x-for="m in (clientForm.memberships || []).filter(x => x.status === 'active')" :key="'sum-m-' + m.id">
-                                <div class="rounded-2xl border border-violet-200 bg-violet-50/50 p-3 text-xs space-y-1">
-                                    <span class="badge bg-violet-600 text-white text-[10px]">Membresía activa</span>
-                                    <p class="font-extrabold text-slate-900" x-text="m.membership_name"></p>
-                                    <p class="text-slate-600">
-                                        <strong x-text="m.sessions_remaining + ' de ' + m.sessions_total"></strong> sesiones disponibles · Vence <strong x-text="Fmt.dateShort((m.expires_at || '').slice(0, 10))"></strong>
-                                    </p>
-                                </div>
-                            </template>
-                            <template x-for="lc in (clientForm.loyalty_cards || [])" :key="'sum-lc-' + lc.loyalty_card_id">
-                                <div class="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-3 text-xs space-y-1">
-                                    <div class="flex items-center justify-between gap-2">
-                                        <span class="badge bg-emerald-600 text-white text-[10px]" x-text="lc.ready_to_redeem ? 'Lista para canjear' : 'Tarjeta de lealtad'"></span>
-                                        <span class="font-extrabold text-emerald-800" x-text="lc.current_stamps + ' de ' + lc.stamps_required"></span>
-                                    </div>
-                                    <p class="font-extrabold text-slate-900" x-text="lc.title"></p>
-                                    <p class="text-slate-600">Canjes acumulados: <strong x-text="lc.redemptions_count"></strong></p>
-                                </div>
-                            </template>
-                        </div>
-
                         <fieldset :disabled="!editMode.client" class="grid grid-cols-1 gap-4 sm:grid-cols-2 min-w-0">
                             <div>
                                 <label class="label">Nombre</label>
@@ -3599,7 +3570,7 @@
                             </div>
                             <div class="sm:col-span-2">
                                 <label class="label">Notas técnicas internas</label>
-                                <textarea rows="4" class="input" x-model="clientForm.technical_notes" maxlength="5000" placeholder="Ej. Preferencias del cliente, indicaciones especiales, alergias o notas de servicio…"></textarea>
+                                <textarea rows="5" class="input" x-model="clientForm.technical_notes" maxlength="5000" placeholder="Ej. Preferencias del cliente, indicaciones especiales, alergias o notas de servicio…"></textarea>
                                 <p class="mt-1 text-xs text-slate-400">Solo visible para tu equipo. Aparece en la agenda junto a cada cita.</p>
                                 <p class="field-error" x-show="errors.technical_notes" x-text="errors.technical_notes"></p>
                             </div>
@@ -3629,49 +3600,25 @@
                         <p x-show="!(clientForm.appointments || []).length" class="p-6 text-center text-xs text-slate-400">Sin citas registradas.</p>
                     </div>
 
-                    <!-- TAB 3: HISTORIAL DE LEALTAD Y MEMBRESÍAS -->
+                    <!-- TAB 3: TARJETAS DE LEALTAD (RESUMEN VERDE + BITÁCORA DE SELLOS Y CANJES) -->
                     <div x-show="clientDossierTab === 'loyalty'" class="space-y-4">
-                        <div>
-                            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Membresías compradas</h3>
-                            <div class="divide-y divide-slate-100 rounded-2xl border border-slate-200 text-xs">
-                                <template x-for="m in (clientForm.memberships || [])" :key="'hist-m-' + m.id">
-                                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 px-3.5 py-2.5">
-                                        <div>
-                                            <p class="font-bold text-slate-900" x-text="m.membership_name + ' (' + m.service_name + ')'"></p>
-                                            <p class="text-slate-500" x-text="'Comprada: ' + Fmt.dateShort((m.created_at || '').slice(0, 10)) + ' · Vence: ' + Fmt.dateShort((m.expires_at || '').slice(0, 10))"></p>
-                                        </div>
-                                        <div class="flex items-center gap-2">
-                                            <span class="font-extrabold text-violet-800" x-text="m.sessions_used + ' / ' + m.sessions_total + ' usadas'"></span>
-                                            <span class="badge" :class="m.status === 'active' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600'"
-                                                  x-text="m.status === 'active' ? 'Activa' : (m.status === 'exhausted' ? 'Agotada' : 'Vencida')"></span>
-                                        </div>
+                        <div x-show="(clientForm.loyalty_cards || []).length" class="grid gap-3 sm:grid-cols-2">
+                            <template x-for="lc in (clientForm.loyalty_cards || [])" :key="'tab-lc-' + lc.loyalty_card_id">
+                                <div class="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-3.5 text-xs space-y-1.5">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="badge bg-emerald-600 text-white text-[10px]" x-text="lc.ready_to_redeem ? 'Lista para canjear' : 'Tarjeta de lealtad'"></span>
+                                        <span class="font-extrabold text-emerald-800" x-text="lc.current_stamps + ' de ' + lc.stamps_required"></span>
                                     </div>
-                                </template>
-                                <p x-show="!(clientForm.memberships || []).length" class="p-4 text-center text-slate-400">Sin membresías registradas.</p>
-                            </div>
+                                    <p class="font-extrabold text-sm text-slate-900" x-text="lc.title"></p>
+                                    <p class="text-slate-600" x-text="lc.service_name + ' · ' + lc.reward_description"></p>
+                                    <p class="text-slate-600">Canjes acumulados: <strong x-text="lc.redemptions_count"></strong></p>
+                                </div>
+                            </template>
                         </div>
+                        <p x-show="!(clientForm.loyalty_cards || []).length" class="rounded-2xl border border-slate-200 bg-slate-50/60 p-5 text-center text-xs text-slate-400">Sin tarjetas de lealtad activas.</p>
 
                         <div>
-                            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Tarjetas de lealtad activas</h3>
-                            <div class="divide-y divide-slate-100 rounded-2xl border border-slate-200 text-xs">
-                                <template x-for="lc in (clientForm.loyalty_cards || [])" :key="'hist-lc-' + lc.loyalty_card_id">
-                                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 px-3.5 py-2.5">
-                                        <div>
-                                            <p class="font-bold text-slate-900" x-text="lc.title + ' (' + lc.service_name + ')'"></p>
-                                            <p class="text-slate-500" x-text="'Recompensa: ' + lc.reward_description + ' · Canjes: ' + lc.redemptions_count"></p>
-                                        </div>
-                                        <div class="flex items-center gap-2 shrink-0">
-                                            <span class="font-extrabold text-emerald-800" x-text="lc.current_stamps + ' de ' + lc.stamps_required + ' sellos'"></span>
-                                            <span x-show="lc.ready_to_redeem" class="badge bg-emerald-600 text-white">Lista para canjear</span>
-                                        </div>
-                                    </div>
-                                </template>
-                                <p x-show="!(clientForm.loyalty_cards || []).length" class="p-4 text-center text-slate-400">Sin tarjetas de lealtad activas.</p>
-                            </div>
-                        </div>
-
-                        <div>
-                            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Registro de sellos y canjes</h3>
+                            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Bitácora de sellos y canjes</h3>
                             <div class="divide-y divide-slate-100 rounded-2xl border border-slate-200 text-xs">
                                 <template x-for="ev in (clientForm.loyalty_events || [])" :key="'ev-' + ev.id">
                                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1 px-3.5 py-2.5">
@@ -3690,7 +3637,47 @@
                         </div>
                     </div>
 
-                    <!-- TAB 4: COMPRAS DE PRODUCTOS -->
+                    <!-- TAB 4: MEMBRESÍAS (RESUMEN + HISTORIAL DE CITAS CON MEMBRESÍA) -->
+                    <div x-show="clientDossierTab === 'memberships'" class="space-y-4">
+                        <div x-show="(clientForm.memberships || []).length" class="grid gap-3">
+                            <template x-for="m in (clientForm.memberships || [])" :key="'tab-m-' + m.id">
+                                <div class="rounded-2xl border p-3.5 text-xs space-y-1.5"
+                                     :class="m.status === 'active' ? 'border-violet-200 bg-violet-50/50' : 'border-slate-200 bg-slate-50/70'">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="badge text-[10px]"
+                                              :class="m.status === 'active' ? 'bg-violet-600 text-white' : 'bg-slate-200 text-slate-700'"
+                                              x-text="m.status === 'active' ? 'Membresía activa' : (m.status === 'exhausted' ? 'Agotada' : 'Vencida')"></span>
+                                        <span class="font-extrabold text-violet-800" x-text="m.sessions_remaining + ' de ' + m.sessions_total + ' disponibles'"></span>
+                                    </div>
+                                    <p class="font-extrabold text-sm text-slate-900" x-text="m.membership_name"></p>
+                                    <p class="text-slate-600">Servicio incluido: <strong class="text-slate-800" x-text="m.service_name"></strong> · Usadas: <strong x-text="m.sessions_used + ' / ' + m.sessions_total"></strong></p>
+                                    <p class="text-slate-600">
+                                        <span x-show="membershipDurationInfo(m).totalDays">Vigencia: <strong x-text="membershipDurationInfo(m).totalDays + ' días'"></strong> · </span>
+                                        <strong class="text-slate-800" x-text="membershipDurationInfo(m).remainingLabel"></strong>
+                                    </p>
+                                </div>
+                            </template>
+                        </div>
+                        <p x-show="!(clientForm.memberships || []).length" class="rounded-2xl border border-slate-200 bg-slate-50/60 p-5 text-center text-xs text-slate-400">Sin membresías registradas.</p>
+
+                        <div>
+                            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Citas agendadas con membresía</h3>
+                            <div class="divide-y divide-slate-100 rounded-2xl border border-slate-200 text-xs">
+                                <template x-for="mh in (clientForm.appointments || []).filter(x => x.client_membership_id || x.payment_method === 'membership')" :key="'m-appt-' + mh.id">
+                                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 px-3.5 py-2.5">
+                                        <div class="min-w-0">
+                                            <p class="truncate font-bold text-slate-900" x-text="mh.service_name"></p>
+                                            <p class="text-slate-500" x-text="Fmt.dateShort(mh.appointment_date) + ' · ' + mh.start_time + ' – ' + mh.end_time + ' · ' + mh.staff_name"></p>
+                                        </div>
+                                        <span class="badge shrink-0" :class="STATUS[mh.status]?.cls" x-text="mh.status_label"></span>
+                                    </div>
+                                </template>
+                                <p x-show="!(clientForm.appointments || []).some(x => x.client_membership_id || x.payment_method === 'membership')" class="p-4 text-center text-slate-400">Sin citas agendadas con membresía aún.</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- TAB 5: COMPRAS DE PRODUCTOS -->
                     <div x-show="clientDossierTab === 'orders' && settings.enable_products" class="divide-y divide-slate-100 rounded-2xl border border-slate-200 text-xs">
                         <template x-for="o in (clientForm.orders || [])" :key="'co-' + o.id">
                             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 px-3.5 py-2.5">
@@ -3708,19 +3695,16 @@
                     </div>
                     </div>
 
-                    <!-- Pie fijo -->
+                    <!-- Pie fijo (sin duplicar botón Editar) -->
                     <div class="ms-modal-footer flex flex-col-reverse sm:flex-row sm:justify-end gap-2 border-t border-slate-100 px-4 sm:px-5 py-3.5">
                         <template x-if="clientDossierTab === 'summary' && editMode.client">
                             <div class="flex flex-col-reverse sm:flex-row gap-2 w-full sm:w-auto justify-end">
-                                <button type="button" class="btn-light min-h-[44px]" @click="cancelEdit('client', 'clientForm')">Cancelar edición</button>
+                                <button type="button" class="btn-light min-h-[44px]" @click="cancelEdit('client', 'clientForm')">Cancelar</button>
                                 <button type="submit" class="btn-primary min-h-[44px]" :disabled="saving" x-text="saving ? 'Guardando…' : 'Guardar cambios'"></button>
                             </div>
                         </template>
                         <template x-if="!(clientDossierTab === 'summary' && editMode.client)">
-                            <div class="flex flex-col-reverse sm:flex-row gap-2 w-full sm:w-auto justify-end">
-                                <button type="button" class="btn-light min-h-[44px]" @click="closeModal()">Cerrar</button>
-                                <button type="button" x-show="clientDossierTab === 'summary'" class="btn-primary min-h-[44px]" @click="startEdit('client', 'clientForm')">Editar ficha</button>
-                            </div>
+                            <button type="button" class="btn-light min-h-[44px]" @click="closeModal()">Cerrar</button>
                         </template>
                     </div>
                 </form>
@@ -3831,15 +3815,12 @@
                     <div class="ms-modal-footer flex justify-end gap-2 border-t border-slate-100 px-5 py-3.5">
                         <template x-if="editMode.loyalty">
                             <div class="flex w-full sm:w-auto justify-end gap-2">
-                                <button type="button" class="btn-light min-h-[44px]" @click="loyaltyForm.id ? cancelEdit('loyalty', 'loyaltyForm') : closeModal()" x-text="loyaltyForm.id ? 'Cancelar edición' : 'Cancelar'"></button>
+                                <button type="button" class="btn-light min-h-[44px]" @click="loyaltyForm.id ? cancelEdit('loyalty', 'loyaltyForm') : closeModal()">Cancelar</button>
                                 <button type="submit" class="btn-primary min-h-[44px]" :disabled="saving" x-text="saving ? 'Guardando…' : 'Guardar cambios'"></button>
                             </div>
                         </template>
                         <template x-if="!editMode.loyalty">
-                            <div class="flex w-full sm:w-auto justify-end gap-2">
-                                <button type="button" class="btn-light min-h-[44px]" @click="closeModal()">Cerrar</button>
-                                <button type="button" class="btn-primary min-h-[44px]" @click="startEdit('loyalty', 'loyaltyForm')">Editar</button>
-                            </div>
+                            <button type="button" class="btn-light min-h-[44px]" @click="closeModal()">Cerrar</button>
                         </template>
                     </div>
                 </form>
@@ -3984,15 +3965,12 @@
                     <div class="ms-modal-footer flex justify-end gap-2 border-t border-slate-100 px-5 py-3.5">
                         <template x-if="editMode.membership">
                             <div class="flex w-full sm:w-auto justify-end gap-2">
-                                <button type="button" class="btn-light min-h-[44px]" @click="membershipForm.id ? cancelEdit('membership', 'membershipForm') : closeModal()" x-text="membershipForm.id ? 'Cancelar edición' : 'Cancelar'"></button>
+                                <button type="button" class="btn-light min-h-[44px]" @click="membershipForm.id ? cancelEdit('membership', 'membershipForm') : closeModal()">Cancelar</button>
                                 <button type="submit" class="btn-primary min-h-[44px]" :disabled="saving" x-text="saving ? 'Guardando…' : 'Guardar cambios'"></button>
                             </div>
                         </template>
                         <template x-if="!editMode.membership">
-                            <div class="flex w-full sm:w-auto justify-end gap-2">
-                                <button type="button" class="btn-light min-h-[44px]" @click="closeModal()">Cerrar</button>
-                                <button type="button" class="btn-primary min-h-[44px]" @click="startEdit('membership', 'membershipForm')">Editar</button>
-                            </div>
+                            <button type="button" class="btn-light min-h-[44px]" @click="closeModal()">Cerrar</button>
                         </template>
                     </div>
                 </form>
@@ -4167,7 +4145,7 @@
 
             <!-- ---------------------------------------------------- Chat directo con cliente -->
             <template x-if="modal === 'chat' && chat.client">
-                <div class="flex h-full sm:h-[82vh] sm:max-h-[640px] flex-col">
+                <div class="flex h-full min-h-0 flex-col">
                     <!-- Header fijo -->
                     <div class="flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
                         <div class="flex min-w-0 items-center gap-3">

@@ -2110,6 +2110,35 @@ function admin() {
             }
         },
 
+        membershipDurationInfo(m) {
+            if (!m) return { totalDays: null, remainingLabel: '' };
+            const parseDate = (s) => {
+                if (!s) return null;
+                const d = new Date(String(s).replace(' ', 'T'));
+                return Number.isNaN(d.getTime()) ? null : d;
+            };
+            const start = parseDate(m.starts_at || m.created_at);
+            const end = parseDate(m.expires_at);
+            let totalDays = null;
+            if (start && end) {
+                totalDays = Math.max(1, Math.round((end.getTime() - start.getTime()) / 86400000));
+            }
+            let remainingLabel = '';
+            if (end) {
+                const diffDays = Math.ceil((end.getTime() - Date.now()) / 86400000);
+                if (m.status === 'expired' || diffDays < 0) {
+                    remainingLabel = 'Vencida el ' + Fmt.dateShort(String(m.expires_at).slice(0, 10));
+                } else if (diffDays === 0) {
+                    remainingLabel = 'Vence hoy (' + Fmt.dateShort(String(m.expires_at).slice(0, 10)) + ')';
+                } else if (diffDays === 1) {
+                    remainingLabel = '1 día restante · Vence ' + Fmt.dateShort(String(m.expires_at).slice(0, 10));
+                } else {
+                    remainingLabel = `${diffDays} días restantes · Vence ${Fmt.dateShort(String(m.expires_at).slice(0, 10))}`;
+                }
+            }
+            return { totalDays, remainingLabel };
+        },
+
         async saveClient() {
             if (!this.editMode.client) return;
             this.saving = true;

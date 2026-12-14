@@ -578,6 +578,26 @@
     .ms-modal-footer {
         flex-shrink: 0;
     }
+    /* Modal de Chat unificado para móvil, tablet y escritorio */
+    .ms-chat-dialog {
+        width: 100%;
+        height: 86dvh;
+        max-height: 86dvh;
+        border-radius: 1.5rem 1.5rem 0 0;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+    }
+    @media (min-width: 768px) {
+        .ms-chat-dialog {
+            width: 100%;
+            max-width: 680px;
+            height: 80vh;
+            max-height: 680px;
+            border-radius: 20px;
+            margin: auto;
+        }
+    }
     /* Campos en modo solo lectura (fieldset disabled) */
     fieldset:disabled input:not([type="checkbox"]):not([type="radio"]),
     fieldset:disabled textarea,

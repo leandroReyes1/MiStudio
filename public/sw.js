@@ -1,5 +1,5 @@
 /* Service Worker · MiStudio (PWA instalable + Notificaciones y Llamadas) */
-const SW_VERSION = 'mistudio-pwa-v8';
+const SW_VERSION = 'mistudio-pwa-v9';
 
 self.addEventListener('install', (event) => {
     self.skipWaiting();
@@ -42,12 +42,13 @@ self.addEventListener('message', (event) => {
     if (data.type === 'SHOW_CALL_NOTIFICATION' && data.title) {
         const options = {
             body: data.body || 'Toca para abrir MiStudio y contestar.',
-            icon: data.icon || '/assets/brand/app-icon-192.png',
-            badge: data.badge || '/assets/brand/app-icon-192.png',
+            icon: data.icon || '/pwa-icon-192.png',
+            badge: data.badge || '/pwa-icon-192.png',
             tag: data.tag || 'mistudio-call',
             renotify: true,
             requireInteraction: true,
-            vibrate: [400, 180, 400, 180, 500],
+            silent: false,
+            vibrate: [500, 200, 500, 200, 500, 200, 500],
             data: { url: data.url || '/', callId: data.callId || null },
         };
         event.waitUntil(self.registration.showNotification(data.title, options));
@@ -75,6 +76,7 @@ self.addEventListener('push', (event) => {
     }
     const icon = payload.icon || '/pwa-icon-192.png';
     const badge = payload.badge || '/pwa-icon-192.png';
+    const isCall = Boolean(payload.callId);
     const options = {
         body: payload.body || '',
         icon,
@@ -82,14 +84,16 @@ self.addEventListener('push', (event) => {
         tag: payload.tag || ('mistudio-push-' + Date.now()),
         renotify: true,
         silent: false,
-        vibrate: Array.isArray(payload.vibrate) ? payload.vibrate : [250, 120, 250],
-        requireInteraction: Boolean(payload.requireInteraction),
+        vibrate: Array.isArray(payload.vibrate)
+            ? payload.vibrate
+            : (isCall ? [500, 200, 500, 200, 500, 200, 500] : [250, 120, 250]),
+        requireInteraction: isCall || Boolean(payload.requireInteraction),
         data: {
             url: payload.url || '/',
             callId: payload.callId || null,
         },
         actions: Array.isArray(payload.actions) ? payload.actions : [
-            { action: 'open', title: payload.callId ? 'Contestar' : 'Abrir' },
+            { action: 'open', title: isCall ? 'Contestar' : 'Abrir' },
         ],
     };
     event.waitUntil(self.registration.showNotification(payload.title || 'MiStudio', options));

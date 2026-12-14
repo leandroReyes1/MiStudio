@@ -50,20 +50,97 @@ window.CallManager = (() => {
         let pollingActive = false;
         let durationTimer = null;
         let ringTimer = null;
+        let vibrateTimer = null;
         let audioCtx = null;
+        let ringAudioEl = null;
+        let incomingWavUrl = null;
+        let outgoingWavUrl = null;
         let swReg = null;
         let notifiedCallId = null;
 
-        // Desbloquea AudioContext en el primer toque/clic del usuario
+        function buildRingtoneWavUrl(incoming) {
+            const sampleRate = 8000;
+            const totalSec = incoming ? 2.5 : 3.2;
+            const numSamples = Math.floor(sampleRate * totalSec);
+            const buffer = new ArrayBuffer(44 + numSamples * 2);
+            const view = new DataView(buffer);
+            const writeStr = (off, str) => {
+                for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i));
+            };
+            writeStr(0, 'RIFF');
+            view.setUint32(4, 36 + numSamples * 2, true);
+            writeStr(8, 'WAVE');
+            writeStr(12, 'fmt ');
+            view.setUint32(16, 16, true);
+            view.setUint16(20, 1, true); // PCM
+            view.setUint16(22, 1, true); // Mono
+            view.setUint32(24, sampleRate, true);
+            view.setUint32(28, sampleRate * 2, true);
+            view.setUint16(32, 2, true);
+            view.setUint16(34, 16, true);
+            writeStr(36, 'data');
+            view.setUint32(40, numSamples * 2, true);
+
+            for (let i = 0; i < numSamples; i++) {
+                const t = i / sampleRate;
+                let sample = 0;
+                if (incoming) {
+                    // Doble timbre telefónico claro (0.00-0.42s y 0.50-0.92s) en ciclo de 2.5s
+                    if (t < 0.42) {
+                        const env = Math.min(1, t / 0.02) * Math.min(1, (0.42 - t) / 0.03);
+                        const trem = 0.72 + 0.28 * Math.sin(2 * Math.PI * 18 * t);
+                        sample = env * trem * 0.42 * (Math.sin(2 * Math.PI * 659.25 * t) + Math.sin(2 * Math.PI * 880 * t));
+                    } else if (t >= 0.50 && t < 0.92) {
+                        const lt = t - 0.50;
+                        const env = Math.min(1, lt / 0.02) * Math.min(1, (0.42 - lt) / 0.03);
+                        const trem = 0.72 + 0.28 * Math.sin(2 * Math.PI * 18 * lt);
+                        sample = env * trem * 0.42 * (Math.sin(2 * Math.PI * 783.99 * lt) + Math.sin(2 * Math.PI * 1046.5 * lt));
+                    }
+                } else {
+                    // Tono de espera (ringback) suave 440Hz + 480Hz durante 1.0s cada 3.2s
+                    if (t < 1.0) {
+                        const env = Math.min(1, t / 0.03) * Math.min(1, (1.0 - t) / 0.04);
+                        sample = env * 0.22 * (Math.sin(2 * Math.PI * 440 * t) + Math.sin(2 * Math.PI * 480 * t));
+                    }
+                }
+                const clamped = Math.max(-1, Math.min(1, sample));
+                view.setInt16(44 + i * 2, Math.round(clamped * 32767), true);
+            }
+            return URL.createObjectURL(new Blob([buffer], { type: 'audio/wav' }));
+        }
+
+        function ensureRingAudioEl() {
+            if (ringAudioEl) return ringAudioEl;
+            const el = document.createElement('audio');
+            el.loop = true;
+            el.playsInline = true;
+            el.preload = 'auto';
+            el.style.display = 'none';
+            document.body.appendChild(el);
+            ringAudioEl = el;
+            return el;
+        }
+
+        // Desbloquea AudioContext y precalienta el reproductor de timbre en el primer toque/clic
         const unlockAudio = () => {
             try {
                 const Ctx = window.AudioContext || window.webkitAudioContext;
-                if (!Ctx) return;
-                if (!audioCtx) audioCtx = new Ctx();
-                if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+                if (Ctx) {
+                    if (!audioCtx) audioCtx = new Ctx();
+                    if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+                }
+            } catch (_) {}
+            try {
+                const el = ensureRingAudioEl();
+                if (!el.dataset.unlocked) {
+                    el.dataset.unlocked = '1';
+                    if (!incomingWavUrl) incomingWavUrl = buildRingtoneWavUrl(true);
+                    if (!outgoingWavUrl) outgoingWavUrl = buildRingtoneWavUrl(false);
+                }
             } catch (_) {}
         };
         window.addEventListener('pointerdown', unlockAudio, { passive: true });
+        window.addEventListener('touchstart', unlockAudio, { passive: true });
         window.addEventListener('keydown', unlockAudio, { passive: true });
 
         // Registra SW para alertas nativas (también en /admin)
@@ -120,29 +197,73 @@ window.CallManager = (() => {
             } catch (_) {}
         }
 
-        function startRingtone(incoming) {
-            stopRingtone();
+        function startWebAudioFallback(incoming) {
+            if (ringTimer) clearInterval(ringTimer);
             const pulse = () => {
                 if (incoming) {
-                    playToneBurst([523.25, 659.25], 0.36, 0.12);
+                    playToneBurst([659.25, 880], 0.40, 0.28);
                     setTimeout(() => {
-                        if (state.status === 'incoming') playToneBurst([587.33, 783.99], 0.36, 0.12);
-                    }, 420);
-                    try {
-                        if (navigator.vibrate) navigator.vibrate([380, 140, 380]);
-                    } catch (_) {}
+                        if (state.status === 'incoming') playToneBurst([783.99, 1046.5], 0.40, 0.28);
+                    }, 480);
                 } else {
-                    playToneBurst([440, 480], 0.75, 0.05);
+                    playToneBurst([440, 480], 0.95, 0.14);
                 }
             };
             pulse();
-            ringTimer = setInterval(pulse, incoming ? 2600 : 3200);
+            ringTimer = setInterval(pulse, incoming ? 2500 : 3200);
+        }
+
+        function startRingtone(incoming) {
+            stopRingtone();
+
+            // Vibración continua cada 2.5s para llamadas entrantes
+            if (incoming) {
+                const doVibrate = () => {
+                    try {
+                        if (navigator.vibrate) navigator.vibrate([400, 200, 400]);
+                    } catch (_) {}
+                };
+                doVibrate();
+                vibrateTimer = setInterval(doVibrate, 2500);
+            }
+
+            // Reproductor principal HTML5 <audio loop="true"> con timbre PCM WAV sintetizado en memoria
+            try {
+                if (incoming && !incomingWavUrl) incomingWavUrl = buildRingtoneWavUrl(true);
+                if (!incoming && !outgoingWavUrl) outgoingWavUrl = buildRingtoneWavUrl(false);
+
+                const el = ensureRingAudioEl();
+                el.src = incoming ? incomingWavUrl : outgoingWavUrl;
+                el.loop = true;
+                el.volume = incoming ? 1.0 : 0.6;
+                el.currentTime = 0;
+
+                const playPromise = el.play();
+                if (playPromise && typeof playPromise.catch === 'function') {
+                    playPromise.catch(() => {
+                        // Fallback Web Audio API si el navegador bloqueó autoplay del elemento <audio>
+                        startWebAudioFallback(incoming);
+                    });
+                }
+            } catch (_) {
+                startWebAudioFallback(incoming);
+            }
         }
 
         function stopRingtone() {
             if (ringTimer) {
                 clearInterval(ringTimer);
                 ringTimer = null;
+            }
+            if (vibrateTimer) {
+                clearInterval(vibrateTimer);
+                vibrateTimer = null;
+            }
+            if (ringAudioEl) {
+                try {
+                    ringAudioEl.pause();
+                    ringAudioEl.currentTime = 0;
+                } catch (_) {}
             }
             try {
                 if (navigator.vibrate) navigator.vibrate(0);

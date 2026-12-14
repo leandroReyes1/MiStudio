@@ -2669,10 +2669,9 @@
 
     <!-- ============================================================ MODAL: Chat directo con el estudio -->
     <div x-show="chatModal" x-transition.opacity
-         class="fixed z-50 flex items-end md:inset-0 md:items-center justify-center bg-[#121214]/65 p-0 md:p-4 backdrop-blur-sm"
-         :class="client ? 'chat-sheet-viewport' : 'inset-0'"
+         class="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-[#121214]/65 p-0 md:p-4 backdrop-blur-sm"
          @click.self="closeChat()" @keydown.escape.window="closeChat()">
-        <div class="ms-modal-sheet bg-white shadow-2xl">
+        <div class="ms-chat-dialog bg-white shadow-2xl">
             <!-- Cabecera fija -->
             <div class="flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
                 <div class="flex min-w-0 items-center gap-3">

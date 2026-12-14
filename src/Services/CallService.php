@@ -124,7 +124,7 @@ final class CallService
                 'url'                => "/admin?open=chat&client_id={$clientId}",
                 'callId'             => $call['id'],
                 'requireInteraction' => true,
-                'vibrate'            => [400, 180, 400, 180, 500],
+                'vibrate'            => [500, 200, 500, 200, 500, 200, 500],
             ],
             requireClientsPermission: true,
             urgency: 'high',
@@ -172,7 +172,7 @@ final class CallService
                 'url'                => '/?open=chat',
                 'callId'             => $call['id'],
                 'requireInteraction' => true,
-                'vibrate'            => [400, 180, 400, 180, 500],
+                'vibrate'            => [500, 200, 500, 200, 500, 200, 500],
             ],
             urgency: 'high',
         );
