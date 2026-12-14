@@ -9,7 +9,7 @@ final class ClientRepository extends Repository
     private const WRITABLE = ['name', 'phone', 'technical_notes'];
 
     /** Columnas + estadísticas (las subconsultas se correlacionan por tenant_id). */
-    private const SELECT = "SELECT c.id, c.name, c.phone, c.email, c.technical_notes, c.no_show_count, c.created_at, c.updated_at,
+    private const SELECT = "SELECT c.id, c.name, c.phone, c.email, c.avatar_url, c.technical_notes, c.no_show_count, c.created_at, c.updated_at,
             (SELECT COUNT(*) FROM appointments a
               WHERE a.tenant_id = c.tenant_id AND a.client_id = c.id) AS appointments_count,
             (SELECT MAX(a2.appointment_date) FROM appointments a2
@@ -20,7 +20,12 @@ final class ClientRepository extends Repository
             EXISTS(SELECT 1 FROM client_memberships cmem
               WHERE cmem.tenant_id = c.tenant_id AND cmem.client_id = c.id
                 AND cmem.status = 'active' AND cmem.payment_status = 'paid'
-                AND cmem.expires_at >= NOW() AND cmem.sessions_used < cmem.sessions_total) AS has_active_membership
+                AND cmem.expires_at >= NOW() AND cmem.sessions_used < cmem.sessions_total) AS has_active_membership,
+            (SELECT CONCAT(p.current_stamps, '/', lc.stamps_required)
+              FROM client_loyalty_progress p
+              INNER JOIN loyalty_cards lc ON lc.tenant_id = p.tenant_id AND lc.id = p.loyalty_card_id AND lc.is_active = 1
+              WHERE p.tenant_id = c.tenant_id AND p.client_id = c.id AND p.current_stamps > 0
+              ORDER BY p.ready_to_redeem DESC, p.current_stamps DESC LIMIT 1) AS loyalty_badge
         FROM clients c";
 
     /** @return list<array<string, mixed>> */
@@ -90,7 +95,7 @@ final class ClientRepository extends Repository
     public function findAuthById(int $tenantId, int $id): ?array
     {
         return $this->fetchOne(
-            'SELECT id, global_user_id, name, phone, email, password_hash, google_id FROM clients
+            'SELECT id, global_user_id, name, phone, email, avatar_url, password_hash, google_id FROM clients
              WHERE tenant_id = :tenant_id AND id = :id LIMIT 1',
             ['tenant_id' => $tenantId, 'id' => $id],
         );
@@ -100,7 +105,7 @@ final class ClientRepository extends Repository
     public function findAuthByGlobalUser(int $tenantId, int $globalUserId): ?array
     {
         return $this->fetchOne(
-            'SELECT id, global_user_id, name, phone, email, password_hash, google_id FROM clients
+            'SELECT id, global_user_id, name, phone, email, avatar_url, password_hash, google_id FROM clients
              WHERE tenant_id = :tenant_id AND global_user_id = :global_user_id LIMIT 1',
             ['tenant_id' => $tenantId, 'global_user_id' => $globalUserId],
         );
@@ -110,7 +115,7 @@ final class ClientRepository extends Repository
     public function findAuthByEmail(int $tenantId, string $email): ?array
     {
         return $this->fetchOne(
-            'SELECT id, global_user_id, name, phone, email, password_hash, google_id FROM clients
+            'SELECT id, global_user_id, name, phone, email, avatar_url, password_hash, google_id FROM clients
              WHERE tenant_id = :tenant_id AND email = :email LIMIT 1',
             ['tenant_id' => $tenantId, 'email' => strtolower(trim($email))],
         );
@@ -120,7 +125,7 @@ final class ClientRepository extends Repository
     public function findAuthByPhone(int $tenantId, string $phone): ?array
     {
         return $this->fetchOne(
-            'SELECT id, global_user_id, name, phone, email, password_hash, google_id FROM clients
+            'SELECT id, global_user_id, name, phone, email, avatar_url, password_hash, google_id FROM clients
              WHERE tenant_id = :tenant_id AND phone = :phone LIMIT 1',
             ['tenant_id' => $tenantId, 'phone' => $phone],
         );
@@ -130,7 +135,7 @@ final class ClientRepository extends Repository
     public function findAuthByGoogle(int $tenantId, string $googleId): ?array
     {
         return $this->fetchOne(
-            'SELECT id, global_user_id, name, phone, email, password_hash, google_id FROM clients
+            'SELECT id, global_user_id, name, phone, email, avatar_url, password_hash, google_id FROM clients
              WHERE tenant_id = :tenant_id AND google_id = :google_id LIMIT 1',
             ['tenant_id' => $tenantId, 'google_id' => $googleId],
         );
@@ -139,13 +144,26 @@ final class ClientRepository extends Repository
     /** @param array<string, mixed> $data */
     public function createAccount(int $tenantId, array $data): int
     {
-        return $this->insertRow('clients', $tenantId, self::only($data, ['global_user_id', 'name', 'phone', 'email', 'password_hash', 'google_id']));
+        return $this->insertRow('clients', $tenantId, self::only($data, ['global_user_id', 'name', 'phone', 'email', 'avatar_url', 'password_hash', 'google_id']));
     }
 
     /** @param array<string, mixed> $data */
     public function linkAccount(int $tenantId, int $id, array $data): void
     {
-        $this->updateRow('clients', $tenantId, $id, self::only($data, ['global_user_id', 'name', 'phone', 'email', 'password_hash', 'google_id']));
+        $this->updateRow('clients', $tenantId, $id, self::only($data, ['global_user_id', 'name', 'phone', 'email', 'avatar_url', 'password_hash', 'google_id']));
+    }
+
+    public function updateAvatar(int $tenantId, int $id, ?string $avatarUrl): void
+    {
+        $this->updateRow('clients', $tenantId, $id, ['avatar_url' => $avatarUrl]);
+    }
+
+    public function syncGlobalAvatar(int $globalUserId, ?string $avatarUrl): void
+    {
+        $this->run(
+            'UPDATE clients SET avatar_url = :avatar_url WHERE global_user_id = :global_user_id',
+            ['avatar_url' => $avatarUrl, 'global_user_id' => $globalUserId],
+        );
     }
 
     /** Sincroniza cambios de nombre/contraseña/datos en las fichas locales vinculadas al mismo usuario global. @param array<string, mixed> $data */

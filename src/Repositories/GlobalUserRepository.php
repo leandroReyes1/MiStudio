@@ -9,7 +9,7 @@ namespace App\Repositories;
  */
 final class GlobalUserRepository extends Repository
 {
-    private const COLUMNS = 'id, name, phone, email, password_hash, google_id, external_user_id, password_reset_code_hash, password_reset_expires_at, created_at, updated_at';
+    private const COLUMNS = 'id, name, phone, email, avatar_url, password_hash, google_id, external_user_id, password_reset_code_hash, password_reset_expires_at, created_at, updated_at';
 
     /** @return array<string, mixed>|null */
     public function findById(int $id): ?array
@@ -47,7 +47,7 @@ final class GlobalUserRepository extends Repository
     /** @param array<string, mixed> $data */
     public function create(array $data): int
     {
-        $filtered = self::only($data, ['name', 'phone', 'email', 'password_hash', 'google_id', 'external_user_id']);
+        $filtered = self::only($data, ['name', 'phone', 'email', 'avatar_url', 'password_hash', 'google_id', 'external_user_id']);
         $cols = array_keys($filtered);
         $sql = sprintf(
             'INSERT INTO global_users (%s) VALUES (%s)',
@@ -62,7 +62,7 @@ final class GlobalUserRepository extends Repository
     /** @param array<string, mixed> $data */
     public function update(int $id, array $data): void
     {
-        $filtered = self::only($data, ['name', 'phone', 'email', 'password_hash', 'google_id', 'external_user_id']);
+        $filtered = self::only($data, ['name', 'phone', 'email', 'avatar_url', 'password_hash', 'google_id', 'external_user_id']);
         if ($filtered === []) {
             return;
         }

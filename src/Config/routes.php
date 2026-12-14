@@ -181,6 +181,8 @@ return static function (App $app): void {
         // Cuentas opcionales de clientes (Invitado / Sesión), Perfil, Mis citas y Mis compras
         $group->get('/me', [ClientAuthController::class, 'me']);
         $group->put('/me', [ClientAuthController::class, 'updateProfile']);
+        $group->post('/me/avatar', [ClientAuthController::class, 'uploadAvatar']);
+        $group->delete('/me/avatar', [ClientAuthController::class, 'deleteAvatar']);
         $group->get('/me/studios', [ClientAuthController::class, 'studios']);
         $group->post('/auth/register', [ClientAuthController::class, 'register']);
         $group->post('/auth/login', [ClientAuthController::class, 'login']);

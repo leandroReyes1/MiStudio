@@ -103,6 +103,8 @@ function portal() {
         profileErrors: {},
         profileSaving: false,
         profileShowPassword: false,
+        avatarUploading: false,
+        clientAvatarBroken: false,
 
         bookingModal: false,
         step: 1,
@@ -1691,6 +1693,7 @@ function portal() {
         // -------------------------------------------------------------- Cuenta de Cliente + Mi Perfil, Mis Citas y Mis Compras
         setClient(client) {
             this.client = client;
+            this.clientAvatarBroken = false;
             if (client) {
                 this.form.name = client.name || this.form.name;
                 this.form.phone = client.phone ? Fmt.phone(client.phone) : this.form.phone;
@@ -1972,6 +1975,83 @@ function portal() {
                 }
             } finally {
                 this.profileSaving = false;
+            }
+        },
+
+        compressAvatarFile(file, maxSide = 400) {
+            return new Promise((resolve) => {
+                const reader = new FileReader();
+                reader.onerror = () => resolve(file);
+                reader.onload = () => {
+                    const img = new Image();
+                    img.onerror = () => resolve(file);
+                    img.onload = () => {
+                        const w = img.naturalWidth || img.width;
+                        const h = img.naturalHeight || img.height;
+                        if (!w || !h) { resolve(file); return; }
+                        const side = Math.min(w, h);
+                        const sx = Math.floor((w - side) / 2);
+                        const sy = Math.floor((h - side) / 2);
+                        const outSide = Math.min(maxSide, side);
+                        const canvas = document.createElement('canvas');
+                        canvas.width = outSide;
+                        canvas.height = outSide;
+                        const ctx = canvas.getContext('2d');
+                        if (!ctx) { resolve(file); return; }
+                        ctx.drawImage(img, sx, sy, side, side, 0, 0, outSide, outSide);
+                        canvas.toBlob((blob) => {
+                            if (!blob) { resolve(file); return; }
+                            const ext = blob.type === 'image/webp' ? 'webp' : 'jpg';
+                            resolve(new File([blob], `avatar.${ext}`, { type: blob.type || 'image/jpeg' }));
+                        }, 'image/webp', 0.86);
+                    };
+                    img.src = reader.result;
+                };
+                reader.readAsDataURL(file);
+            });
+        },
+
+        async onClientAvatarSelected(event) {
+            const input = event?.target;
+            const file = input?.files?.[0];
+            if (!file) return;
+            if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+                this.notify('Usa una imagen en formato JPG, PNG o WebP.');
+                input.value = '';
+                return;
+            }
+            if (file.size > 5 * 1024 * 1024) {
+                this.notify('La imagen no debe superar los 5 MB.');
+                input.value = '';
+                return;
+            }
+            this.avatarUploading = true;
+            try {
+                const compressed = await this.compressAvatarFile(file, 400);
+                const { data } = await Api.upload('/api/public/me/avatar', compressed, 'file');
+                this.client = data.client;
+                this.clientAvatarBroken = false;
+                this.notify('Foto de perfil actualizada.');
+            } catch (error) {
+                this.notify(error.message || 'No pudimos subir tu foto. Intenta de nuevo.');
+            } finally {
+                this.avatarUploading = false;
+                if (input) input.value = '';
+            }
+        },
+
+        async removeClientAvatar() {
+            if (!this.client?.avatar_url || this.avatarUploading) return;
+            this.avatarUploading = true;
+            try {
+                const { data } = await Api.del('/api/public/me/avatar');
+                this.client = data.client;
+                this.clientAvatarBroken = false;
+                this.notify('Foto de perfil eliminada.');
+            } catch (error) {
+                this.notify(error.message || 'No pudimos quitar tu foto.');
+            } finally {
+                this.avatarUploading = false;
             }
         },
 

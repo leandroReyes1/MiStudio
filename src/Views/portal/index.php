@@ -85,7 +85,10 @@
                         <button type="button" @click="openProfile('appointments')"
                                 class="relative inline-flex items-center gap-2 rounded-full bg-soft pl-1.5 pr-3 py-1 font-semibold text-soft-contrast ring-1 ring-brand/30 hover:opacity-95 transition"
                                 title="Mi perfil, citas y compras" aria-label="Mi perfil">
-                            <span class="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brand text-[11px] font-extrabold text-brand-contrast" x-text="Fmt.initials(client.name)"></span>
+                            <span class="grid h-7 w-7 shrink-0 place-items-center overflow-hidden rounded-full bg-brand text-[11px] font-extrabold text-brand-contrast">
+                                <img x-show="client.avatar_url && !clientAvatarBroken" :src="client.avatar_url" @error="clientAvatarBroken = true" alt="" class="h-full w-full object-cover">
+                                <span x-show="!client.avatar_url || clientAvatarBroken" x-text="Fmt.initials(client.name)"></span>
+                            </span>
                             <span class="max-w-[110px] truncate" x-text="client.name.split(' ')[0]"></span>
                             <span x-show="profileActivityCount > 0"
                                   class="rounded-full bg-brand px-1.5 py-0.5 text-[10px] font-extrabold text-brand-contrast"
@@ -1847,7 +1850,10 @@
             <div class="shrink-0 border-b border-slate-100 px-5 sm:px-6 pt-5 pb-4">
                 <div class="flex items-start justify-between gap-3">
                     <div class="flex min-w-0 items-center gap-3">
-                        <div class="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-brand text-base font-extrabold text-brand-contrast shadow-sm" x-text="Fmt.initials(client?.name)"></div>
+                        <div class="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-2xl bg-brand text-base font-extrabold text-brand-contrast shadow-sm ring-1 ring-black/5">
+                            <img x-show="client?.avatar_url && !clientAvatarBroken" :src="client?.avatar_url" @error="clientAvatarBroken = true" alt="" class="h-full w-full object-cover">
+                            <span x-show="!client?.avatar_url || clientAvatarBroken" x-text="Fmt.initials(client?.name)"></span>
+                        </div>
                         <div class="min-w-0">
                             <h2 class="truncate text-lg sm:text-xl font-extrabold text-slate-900" x-text="client?.name || 'Mi perfil'"></h2>
                             <p class="truncate text-xs text-slate-500">
@@ -1894,8 +1900,8 @@
                     </div>
                 </div>
 
-                <!-- Selector rápido de estudios vinculados (cuando el cliente usa varios negocios MiStudio) -->
-                <div x-show="myStudios.length > 1" class="mt-3.5 border-t border-slate-100 pt-3">
+                <!-- Selector rápido de estudios vinculados (solo en la vista principal del perfil, nunca en modo edición) -->
+                <div x-show="profileTab !== 'profile' && myStudios.length > 1" class="mt-3.5 border-t border-slate-100 pt-3">
                     <div class="mb-2 flex items-center justify-between gap-2">
                         <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Mis estudios</span>
                         <span class="text-[11px] text-slate-400">Tu misma cuenta en todos</span>
@@ -1955,9 +1961,38 @@
             <!-- Contenido desplazable según pestaña -->
             <div class="overflow-y-auto p-5 sm:p-6">
 
-                <!-- TAB 1: EDITAR PERFIL -->
+                <!-- TAB 1: EDITAR PERFIL (solo datos personales y foto de perfil) -->
                 <div x-show="profileTab === 'profile'" class="space-y-4">
                     <p x-show="profileErrors.general" class="rounded-xl bg-rose-50 p-3 text-xs font-medium text-rose-700" x-text="profileErrors.general"></p>
+
+                    <!-- Foto de perfil del cliente -->
+                    <div class="flex flex-col sm:flex-row items-center gap-4 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+                        <div class="relative grid h-20 w-20 shrink-0 place-items-center overflow-hidden rounded-2xl bg-brand text-xl font-extrabold text-brand-contrast shadow-sm ring-2 ring-white">
+                            <img x-show="client?.avatar_url && !clientAvatarBroken" :src="client?.avatar_url" @error="clientAvatarBroken = true" alt="Foto de perfil" class="h-full w-full object-cover">
+                            <span x-show="!client?.avatar_url || clientAvatarBroken" x-text="Fmt.initials(client?.name)"></span>
+                            <div x-show="avatarUploading" class="absolute inset-0 grid place-items-center bg-black/55 text-[10px] font-bold text-white">
+                                Subiendo…
+                            </div>
+                        </div>
+                        <div class="min-w-0 flex-1 text-center sm:text-left">
+                            <p class="text-sm font-extrabold text-slate-900">Foto de perfil</p>
+                            <p class="mt-0.5 text-xs text-slate-500">JPG, PNG o WebP. Se ajusta automáticamente para cargar rápido.</p>
+                            <div class="mt-2.5 flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                                <label class="btn-light min-h-[36px] cursor-pointer px-3 py-1.5 text-xs"
+                                       :class="avatarUploading && 'pointer-events-none opacity-50'">
+                                    <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6.827 6.175A2.31 2.31 0 0 1 5.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 0 0-1.134-.175 2.31 2.31 0 0 1-1.64-1.055l-.822-1.316a2.192 2.192 0 0 0-1.736-1.039 48.774 48.774 0 0 0-5.232 0 2.192 2.192 0 0 0-1.736 1.039l-.821 1.316Z"/><path stroke-linecap="round" stroke-linejoin="round" d="M16.5 12.75a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0Z"/></svg>
+                                    <span x-text="client?.avatar_url ? 'Cambiar foto' : 'Subir foto'"></span>
+                                    <input type="file" accept="image/jpeg,image/png,image/webp" class="hidden"
+                                           :disabled="avatarUploading"
+                                           @change="onClientAvatarSelected($event)">
+                                </label>
+                                <button type="button" x-show="client?.avatar_url" @click="removeClientAvatar()" :disabled="avatarUploading"
+                                        class="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-rose-200 bg-white px-3 py-1.5 text-xs font-bold text-rose-600 hover:bg-rose-50 disabled:opacity-50 transition">
+                                    Quitar foto
+                                </button>
+                            </div>
+                        </div>
+                    </div>
 
                     <form class="space-y-3.5" @submit.prevent="saveProfile()">
                         <div>
@@ -2016,55 +2051,16 @@
                             </div>
                         </div>
 
-                        <button type="submit" class="btn-primary w-full py-3" :disabled="profileSaving">
-                            <span x-text="profileSaving ? 'Guardando cambios…' : 'Guardar cambios del perfil'"></span>
-                        </button>
+                        <div class="grid grid-cols-2 gap-2.5 pt-1">
+                            <button type="button" @click="syncProfileForm(); switchProfileTab('appointments')"
+                                    class="btn-light min-h-[44px] w-full py-2.5 text-sm font-bold">
+                                Cancelar
+                            </button>
+                            <button type="submit" class="btn-primary min-h-[44px] w-full py-2.5 text-sm font-bold" :disabled="profileSaving">
+                                <span x-text="profileSaving ? 'Guardando…' : 'Guardar cambios'"></span>
+                            </button>
+                        </div>
                     </form>
-
-                    <!-- Mis direcciones guardadas en la cuenta -->
-                    <div class="border-t border-slate-100 pt-4 space-y-2.5">
-                        <div class="flex items-center justify-between">
-                            <p class="text-xs font-extrabold uppercase tracking-wider text-slate-700">Mis direcciones guardadas</p>
-                            <span class="text-[11px] text-slate-400" x-text="myAddresses.length + (myAddresses.length === 1 ? ' dirección' : ' direcciones')"></span>
-                        </div>
-                        <div x-show="!myAddresses.length" class="rounded-2xl bg-slate-50 p-3.5 text-xs text-slate-500">
-                            Aún no tienes direcciones guardadas. Al hacer una compra a domicilio se guardará aquí automáticamente.
-                        </div>
-                        <div x-show="myAddresses.length" class="space-y-2">
-                            <template x-for="addr in myAddresses" :key="'prof-addr-' + addr.id">
-                                <div class="rounded-2xl border border-slate-200 bg-slate-50/70 p-3 text-xs">
-                                    <div class="flex items-start justify-between gap-2">
-                                        <div class="min-w-0">
-                                            <div class="flex flex-wrap items-center gap-1.5">
-                                                <span class="font-extrabold text-slate-900" x-text="client?.name || 'Mi dirección'"></span>
-                                                <span class="rounded-full bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 ring-1 ring-slate-200" x-text="addr.property_label"></span>
-                                                <span x-show="addr.is_default" class="rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">Predeterminada</span>
-                                            </div>
-                                            <p class="mt-1 leading-relaxed text-slate-600" x-text="addr.summary_text"></p>
-                                        </div>
-                                        <div class="flex shrink-0 items-center gap-1">
-                                            <button type="button" x-show="!addr.is_default" @click="setDefaultAddress(addr.id)"
-                                                    class="rounded-lg bg-white px-2 py-1 text-[10px] font-bold text-slate-700 ring-1 ring-slate-200 hover:bg-soft">
-                                                Principal
-                                            </button>
-                                            <button type="button" @click="deleteSavedAddress(addr.id)"
-                                                    class="rounded-lg bg-white px-2 py-1 text-[10px] font-bold text-rose-600 ring-1 ring-rose-200 hover:bg-rose-50">
-                                                Quitar
-                                            </button>
-                                        </div>
-                                    </div>
-                                </div>
-                            </template>
-                        </div>
-                    </div>
-
-                    <div class="border-t border-slate-100 pt-4">
-                        <button type="button" @click="logoutClient()"
-                                class="flex w-full items-center justify-center gap-2 rounded-2xl bg-rose-50 px-4 py-2.5 text-xs font-bold text-rose-700 hover:bg-rose-100 transition">
-                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0-4-4m4 4H7m6 4v1a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h4a3 3 0 0 1 3 3v1"/></svg>
-                            <span>Cerrar sesión</span>
-                        </button>
-                    </div>
                 </div>
 
                 <!-- TAB 2: MIS CITAS -->
@@ -2263,6 +2259,40 @@
                         <p class="font-semibold text-slate-700">Aún no tienes compras registradas</p>
                         <p class="mt-1 text-xs">Agrega productos al carrito y haz tu pedido para recoger en sucursal.</p>
                         <button type="button" class="btn-primary mt-4 text-xs" @click="profileModal = false; scrollToSection('productos')">Explorar productos</button>
+                    </div>
+
+                    <!-- Mis direcciones guardadas en la cuenta -->
+                    <div x-show="myAddresses.length" class="border-t border-slate-100 pt-4 space-y-2.5">
+                        <div class="flex items-center justify-between">
+                            <p class="text-xs font-extrabold uppercase tracking-wider text-slate-700">Mis direcciones guardadas</p>
+                            <span class="text-[11px] text-slate-400" x-text="myAddresses.length + (myAddresses.length === 1 ? ' dirección' : ' direcciones')"></span>
+                        </div>
+                        <div class="space-y-2">
+                            <template x-for="addr in myAddresses" :key="'prof-addr-' + addr.id">
+                                <div class="rounded-2xl border border-slate-200 bg-slate-50/70 p-3 text-xs">
+                                    <div class="flex items-start justify-between gap-2">
+                                        <div class="min-w-0">
+                                            <div class="flex flex-wrap items-center gap-1.5">
+                                                <span class="font-extrabold text-slate-900" x-text="client?.name || 'Mi dirección'"></span>
+                                                <span class="rounded-full bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 ring-1 ring-slate-200" x-text="addr.property_label"></span>
+                                                <span x-show="addr.is_default" class="rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">Predeterminada</span>
+                                            </div>
+                                            <p class="mt-1 leading-relaxed text-slate-600" x-text="addr.summary_text"></p>
+                                        </div>
+                                        <div class="flex shrink-0 items-center gap-1">
+                                            <button type="button" x-show="!addr.is_default" @click="setDefaultAddress(addr.id)"
+                                                    class="rounded-lg bg-white px-2 py-1 text-[10px] font-bold text-slate-700 ring-1 ring-slate-200 hover:bg-soft">
+                                                Principal
+                                            </button>
+                                            <button type="button" @click="deleteSavedAddress(addr.id)"
+                                                    class="rounded-lg bg-white px-2 py-1 text-[10px] font-bold text-rose-600 ring-1 ring-rose-200 hover:bg-rose-50">
+                                                Quitar
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -2905,14 +2935,22 @@
                         </div>
 
                         <template x-for="m in chatMessages" :key="m.id">
-                            <div class="flex" :class="m.sender_type === 'client' ? 'justify-end' : 'justify-start'">
-                                <div class="max-w-[82%] rounded-2xl px-3.5 py-2.5 text-sm shadow-xs"
+                            <div class="flex items-end gap-2" :class="m.sender_type === 'client' ? 'justify-end' : 'justify-start'">
+                                <span x-show="m.sender_type !== 'client'" class="grid h-6 w-6 shrink-0 place-items-center overflow-hidden rounded-full bg-slate-200 text-[9px] font-extrabold text-slate-700 ring-1 ring-black/5">
+                                    <img x-show="config.logo_url" :src="config.logo_url" alt="" class="h-full w-full object-cover">
+                                    <span x-show="!config.logo_url" x-text="Fmt.initials(config.name || 'MS')"></span>
+                                </span>
+                                <div class="max-w-[78%] rounded-2xl px-3.5 py-2.5 text-sm shadow-xs"
                                      :class="m.sender_type === 'client' ? 'rounded-br-md bg-brand text-brand-contrast' : 'rounded-bl-md bg-white text-slate-800 ring-1 ring-slate-200'">
                                     <p class="whitespace-pre-wrap break-words leading-relaxed" x-text="m.message"></p>
                                     <p class="mt-1 text-right text-[10px]"
                                        :class="m.sender_type === 'client' ? 'opacity-75' : 'text-slate-400'"
                                        x-text="formatChatTime(m.created_at)"></p>
                                 </div>
+                                <span x-show="m.sender_type === 'client'" class="grid h-6 w-6 shrink-0 place-items-center overflow-hidden rounded-full bg-brand text-[9px] font-extrabold text-brand-contrast ring-1 ring-black/5">
+                                    <img x-show="client?.avatar_url && !clientAvatarBroken" :src="client?.avatar_url" @error="clientAvatarBroken = true" alt="" class="h-full w-full object-cover">
+                                    <span x-show="!client?.avatar_url || clientAvatarBroken" x-text="Fmt.initials(client?.name)"></span>
+                                </span>
                             </div>
                         </template>
                     </div>
@@ -2989,7 +3027,10 @@
                     :class="(mobileMenuOpen || profileModal) ? 'text-brand font-bold' : 'text-slate-500 hover:text-slate-900'"
                     aria-label="Abrir perfil">
                 <span class="relative">
-                    <span x-show="client" class="grid h-5 w-5 place-items-center rounded-full bg-brand text-[9px] font-extrabold text-brand-contrast" x-text="client ? Fmt.initials(client.name) : ''"></span>
+                    <span x-show="client" class="grid h-5 w-5 place-items-center overflow-hidden rounded-full bg-brand text-[9px] font-extrabold text-brand-contrast">
+                        <img x-show="client?.avatar_url && !clientAvatarBroken" :src="client?.avatar_url" @error="clientAvatarBroken = true" alt="" class="h-full w-full object-cover">
+                        <span x-show="!client?.avatar_url || clientAvatarBroken" x-text="client ? Fmt.initials(client.name) : ''"></span>
+                    </span>
                     <svg x-show="!client" class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM12 14a7 7 0 0 0-7 7h14a7 7 0 0 0-7-7Z"/></svg>
                     <span x-show="client && unreadNotifications > 0"
                           class="absolute -right-2 -top-1.5 grid min-w-[16px] h-[16px] place-items-center rounded-full bg-rose-600 px-1 text-[9px] font-extrabold text-white shadow-sm ring-1 ring-white"
@@ -3022,7 +3063,10 @@
             <div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-4">
                 <template x-if="client">
                     <div class="flex min-w-0 flex-1 items-center gap-3">
-                        <div class="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-brand text-sm font-extrabold text-brand-contrast" x-text="Fmt.initials(client.name)"></div>
+                        <div class="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-2xl bg-brand text-sm font-extrabold text-brand-contrast ring-1 ring-black/5">
+                            <img x-show="client.avatar_url && !clientAvatarBroken" :src="client.avatar_url" @error="clientAvatarBroken = true" alt="" class="h-full w-full object-cover">
+                            <span x-show="!client.avatar_url || clientAvatarBroken" x-text="Fmt.initials(client.name)"></span>
+                        </div>
                         <div class="min-w-0 flex-1">
                             <p class="truncate text-base font-extrabold text-slate-900" x-text="client.name"></p>
                             <p class="truncate text-xs text-slate-500" x-text="client.email || Fmt.phone(client.phone)"></p>

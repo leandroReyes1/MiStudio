@@ -76,7 +76,7 @@ function admin() {
 
     const STAFF_PERMISSION_OPTIONS = [
         { key: 'agenda',     label: 'Agenda y citas',       hint: 'Ver citas del día, agendar y cambiar estados' },
-        { key: 'clients',    label: 'Clientes y fichas',    hint: 'Directorio, ficha técnica, historial y notas' },
+        { key: 'clients',    label: 'Clientes',             hint: 'Directorio, historial y notas de clientes' },
         { key: 'messages',   label: 'Mensajes (Chats)',     hint: 'Bandeja centralizada de chats y llamadas con clientes' },
         { key: 'orders',     label: 'Pedidos y caja',       hint: 'Revisar pedidos de productos y entregas' },
         { key: 'services',   label: 'Servicios',            hint: 'Crear, editar o desactivar servicios' },
@@ -2373,6 +2373,7 @@ function admin() {
                 name: conv.client_name,
                 phone: conv.client_phone,
                 email: conv.client_email,
+                avatar_url: conv.client_avatar_url || null,
             });
         },
 
@@ -2390,7 +2391,7 @@ function admin() {
                     page: 1,
                     per_page: 25,
                 });
-                this.newChatPicker.items = data?.clients || [];
+                this.newChatPicker.items = Array.isArray(data) ? data : (data?.clients || []);
             } catch (_) {
                 this.newChatPicker.items = [];
             } finally {
@@ -2444,6 +2445,7 @@ function admin() {
                 name: client.name,
                 phone: client.phone,
                 email: client.email || null,
+                avatar_url: client.avatar_url || client.client_avatar_url || null,
             };
             this.chat.messages = [];
             this.chat.draft = '';

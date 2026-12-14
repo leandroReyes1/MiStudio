@@ -64,6 +64,26 @@ final class ClientAuthController extends Controller
         return $this->json($response, ['client' => $updated]);
     }
 
+    /** POST /api/public/me/avatar */
+    public function uploadAvatar(Request $request, Response $response): Response
+    {
+        $client = $this->requireClient($request);
+        $files = $request->getUploadedFiles();
+        $file = $files['file'] ?? $files['avatar'] ?? null;
+        $updated = $this->auth->uploadAvatar($this->tenantId($request), (int) $client['id'], $file);
+
+        return $this->json($response, ['client' => $updated]);
+    }
+
+    /** DELETE /api/public/me/avatar */
+    public function deleteAvatar(Request $request, Response $response): Response
+    {
+        $client = $this->requireClient($request);
+        $updated = $this->auth->deleteAvatar($this->tenantId($request), (int) $client['id']);
+
+        return $this->json($response, ['client' => $updated]);
+    }
+
     /** POST /api/public/auth/register */
     public function register(Request $request, Response $response): Response
     {

@@ -487,10 +487,16 @@
                             </div>
                             <div class="hidden w-px shrink-0 bg-slate-100 sm:block"></div>
                             <div class="min-w-0 flex-1">
-                                <div class="flex flex-wrap items-center gap-2">
-                                    <p class="font-semibold text-slate-900" x-text="a.client_name"></p>
-                                    <span class="badge" :class="STATUS[a.status].cls" x-text="STATUS[a.status].label"></span>
-                                    <span x-show="a.client_no_show_count > 0" class="badge bg-rose-50 text-rose-600" x-text="a.client_no_show_count + ' inasistencia(s)'"></span>
+                                <div class="flex items-center gap-2.5">
+                                    <div x-data="{ broken: false }" class="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-full bg-soft text-xs font-extrabold text-soft-contrast ring-1 ring-black/5">
+                                        <img x-show="a.client_avatar_url && !broken" :src="a.client_avatar_url" @error="broken = true" alt="" class="h-full w-full object-cover">
+                                        <span x-show="!a.client_avatar_url || broken" x-text="Fmt.initials(a.client_name)"></span>
+                                    </div>
+                                    <div class="min-w-0 flex flex-wrap items-center gap-1.5">
+                                        <p class="truncate font-semibold text-slate-900" x-text="a.client_name"></p>
+                                        <span class="badge" :class="STATUS[a.status].cls" x-text="STATUS[a.status].label"></span>
+                                        <span x-show="a.client_no_show_count > 0" class="badge bg-rose-50 text-rose-600" x-text="a.client_no_show_count + ' inasistencia(s)'"></span>
+                                    </div>
                                 </div>
                                 <p class="mt-0.5 text-sm text-slate-600 flex flex-wrap items-center gap-1.5">
                                     <span x-show="a.has_active_membership || a.payment_method === 'membership'" class="badge bg-violet-100 text-violet-800">Membresía activa</span>
@@ -742,108 +748,91 @@
 
             <!-- ======================================================== CLIENTES -->
             <section x-show="!booting && section === 'clients'">
-                <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+                <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
                     <div>
                         <h1 class="text-2xl font-extrabold tracking-tight text-slate-900">Clientes</h1>
-                        <p class="text-slate-500">Directorio y ficha técnica de cada cliente.</p>
+                        <p class="text-sm text-slate-500">Directorio, actividad e historial de tus clientes.</p>
                     </div>
-                    <div class="relative sm:w-80">
+                    <div class="relative w-full sm:w-80">
                         <svg class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" d="m21 21-4.35-4.35M17 11A6 6 0 1 1 5 11a6 6 0 0 1 12 0Z"/></svg>
                         <input type="search" class="input pl-9" placeholder="Buscar por nombre o teléfono" x-model="clients.q" @input="searchClientsDebounced()">
                     </div>
                 </div>
 
-                <div class="card mt-6 overflow-hidden">
-                    <!-- Vista escritorio: tabla completa -->
-                    <div class="hidden md:block overflow-x-auto">
-                        <table class="min-w-full divide-y divide-slate-100 text-sm">
-                            <thead class="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
-                                <tr>
-                                    <th class="px-4 py-3">Cliente</th>
-                                    <th class="px-4 py-3">WhatsApp</th>
-                                    <th class="px-4 py-3 text-right">Citas</th>
-                                    <th class="px-4 py-3">Última visita</th>
-                                    <th class="px-4 py-3">Ficha técnica</th>
-                                    <th class="px-4 py-3 text-right">Chat</th>
-                                </tr>
-                            </thead>
-                            <tbody class="divide-y divide-slate-100">
-                                <template x-for="c in clients.items" :key="c.id">
-                                    <tr class="cursor-pointer hover:bg-slate-50/60" @click="openClient(c)">
-                                        <td class="px-4 py-3">
-                                            <div class="flex flex-wrap items-center gap-1.5">
-                                                <p class="font-semibold text-slate-900" x-text="c.name"></p>
-                                                <span x-show="c.has_active_membership" class="badge bg-violet-100 text-violet-800">Membresía activa</span>
-                                            </div>
-                                            <span x-show="c.no_show_count > 0" class="badge bg-rose-50 text-rose-600" x-text="c.no_show_count + ' inasistencia(s)'"></span>
-                                        </td>
-                                        <td class="whitespace-nowrap px-4 py-3">
-                                            <a :href="Fmt.wa(c.phone)" target="_blank" rel="noopener" class="text-emerald-700 hover:underline" @click.stop x-text="Fmt.phone(c.phone)"></a>
-                                        </td>
-                                        <td class="px-4 py-3 text-right font-semibold" x-text="c.appointments_count"></td>
-                                        <td class="whitespace-nowrap px-4 py-3 text-slate-500" x-text="c.last_visit ? Fmt.dateShort(c.last_visit) : '—'"></td>
-                                        <td class="max-w-xs px-4 py-3">
-                                            <p class="line-clamp-1 text-slate-500" x-text="c.technical_notes || 'Sin notas'"></p>
-                                        </td>
-                                        <td class="whitespace-nowrap px-4 py-3 text-right">
-                                            <div class="inline-flex items-center gap-1.5">
-                                                <button type="button" x-show="settings.enable_retouch" @click.stop="openNewRetouch(c)"
-                                                        class="btn-xs ring-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
-                                                        :title="'Agendar retoque para ' + c.name">
-                                                    Retoque
-                                                </button>
-                                                <button type="button" @click.stop="openClientChat(c)"
-                                                        class="relative inline-flex h-9 w-9 items-center justify-center rounded-xl transition"
-                                                        :class="c.unread_chat_count > 0 ? 'bg-brand text-brand-contrast shadow-sm hover:opacity-95' : 'bg-slate-100 text-slate-600 hover:bg-soft hover:text-brand'"
-                                                        :title="'Chatear con ' + c.name"
-                                                        :aria-label="'Chatear con ' + c.name">
-                                                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 0 1-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8Z"/></svg>
-                                                    <span x-show="c.unread_chat_count > 0"
-                                                          class="absolute -right-1.5 -top-1.5 grid h-4 min-w-[16px] place-items-center rounded-full bg-[#1E1E1E] px-1 text-[10px] font-extrabold leading-none text-[#FAF8F5] ring-2 ring-white"
-                                                          x-text="c.unread_chat_count > 99 ? '99+' : c.unread_chat_count"></span>
-                                                </button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                </template>
-                            </tbody>
-                        </table>
+                <div class="card mt-5 overflow-hidden">
+                    <!-- Esqueleto de carga -->
+                    <div x-show="clients.loading && !clients.items.length" class="divide-y divide-slate-100">
+                        <template x-for="i in 5" :key="'cl-sk-' + i">
+                            <div class="flex items-center gap-3.5 px-4 py-3.5 sm:px-5 animate-pulse">
+                                <div class="h-11 w-11 rounded-2xl bg-slate-200/70 shrink-0"></div>
+                                <div class="flex-1 space-y-2">
+                                    <div class="h-3.5 w-40 rounded bg-slate-200/70"></div>
+                                    <div class="h-3 w-28 rounded bg-slate-100"></div>
+                                </div>
+                            </div>
+                        </template>
                     </div>
 
-                    <!-- Vista móvil: tarjetas de clientes sin scroll horizontal -->
-                    <div x-show="clients.items.length" class="divide-y divide-slate-100 md:hidden">
-                        <template x-for="c in clients.items" :key="'mob-c-' + c.id">
-                            <div class="cursor-pointer p-4 space-y-2 hover:bg-slate-50/60 active:bg-soft/40 transition" @click="openClient(c)">
-                                <div class="flex items-start justify-between gap-2">
-                                    <div class="min-w-0">
-                                        <p class="truncate font-bold text-slate-900" x-text="c.name"></p>
-                                        <div class="mt-1 flex flex-wrap gap-1">
-                                            <span x-show="c.has_active_membership" class="badge bg-violet-100 text-violet-800">Membresía activa</span>
-                                            <span x-show="c.no_show_count > 0" class="badge bg-rose-50 text-rose-600" x-text="c.no_show_count + ' inasistencia(s)'"></span>
+                    <!-- Listado unificado y responsivo (móvil, tablet y escritorio) -->
+                    <div x-show="clients.items.length" class="divide-y divide-slate-100">
+                        <template x-for="c in clients.items" :key="'cl-row-' + c.id">
+                            <div @click="openClient(c)"
+                                 class="group flex min-h-[78px] cursor-pointer items-center justify-between gap-2.5 px-3.5 py-3.5 sm:gap-4 sm:px-5 sm:py-4 transition hover:bg-soft/35 active:bg-soft/50">
+                                <!-- Izquierda: Avatar + Nombre + Teléfono + Insignias activas compactas -->
+                                <div class="flex min-w-0 flex-1 items-center gap-3 sm:gap-3.5">
+                                    <div x-data="{ broken: false }"
+                                         class="grid h-11 w-11 sm:h-12 sm:w-12 shrink-0 place-items-center overflow-hidden rounded-2xl bg-soft text-sm font-extrabold text-soft-contrast shadow-2xs ring-1 ring-black/5">
+                                        <img x-show="c.avatar_url && !broken" :src="c.avatar_url" @error="broken = true" alt="" class="h-full w-full object-cover">
+                                        <span x-show="!c.avatar_url || broken" x-text="Fmt.initials(c.name)"></span>
+                                    </div>
+                                    <div class="min-w-0 flex-1">
+                                        <p class="truncate text-sm sm:text-[15px] font-extrabold text-slate-900 leading-snug" x-text="c.name"></p>
+                                        <p class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500">
+                                            <span class="font-medium tabular-nums" x-text="Fmt.phone(c.phone)"></span>
+                                            <span x-show="c.last_visit" class="hidden sm:inline text-slate-400" x-text="'· Última visita ' + Fmt.dateShort(c.last_visit)"></span>
+                                        </p>
+                                        <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
+                                            <span class="badge bg-slate-100 text-slate-700 text-[10px] leading-tight"
+                                                  x-text="c.appointments_count + (c.appointments_count === 1 ? ' cita' : ' citas')"></span>
+                                            <span x-show="c.has_active_membership"
+                                                  class="badge bg-violet-100 text-violet-800 text-[10px] leading-tight">Membresía activa</span>
+                                            <span x-show="c.loyalty_badge"
+                                                  class="badge bg-emerald-100 text-emerald-800 text-[10px] leading-tight"
+                                                  x-text="'Lealtad ' + c.loyalty_badge"></span>
+                                            <span x-show="c.no_show_count > 0"
+                                                  class="badge bg-rose-50 text-rose-600 text-[10px] leading-tight"
+                                                  x-text="c.no_show_count + (c.no_show_count === 1 ? ' inasistencia' : ' inasistencias')"></span>
                                         </div>
                                     </div>
-                                    <div class="flex shrink-0 items-center gap-2">
-                                        <span class="badge bg-soft text-soft-contrast" x-text="c.appointments_count + (c.appointments_count === 1 ? ' cita' : ' citas')"></span>
-                                        <button type="button" x-show="settings.enable_retouch" @click.stop="openNewRetouch(c)"
-                                                class="btn-xs ring-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100">
-                                            Retoque
-                                        </button>
-                                        <button type="button" @click.stop="openClientChat(c)"
-                                                class="relative grid h-9 w-9 place-items-center rounded-xl transition"
-                                                :class="c.unread_chat_count > 0 ? 'bg-brand text-brand-contrast shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-soft hover:text-brand'"
-                                                :aria-label="'Chatear con ' + c.name">
-                                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 0 1-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8Z"/></svg>
-                                            <span x-show="c.unread_chat_count > 0"
-                                                  class="absolute -right-1.5 -top-1.5 grid h-4 min-w-[16px] place-items-center rounded-full bg-[#1E1E1E] px-1 text-[10px] font-extrabold leading-none text-[#FAF8F5] ring-2 ring-white"
-                                                  x-text="c.unread_chat_count > 99 ? '99+' : c.unread_chat_count"></span>
-                                        </button>
-                                    </div>
                                 </div>
-                                <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-                                    <a :href="Fmt.wa(c.phone)" target="_blank" rel="noopener" class="font-semibold text-emerald-700 hover:underline" @click.stop x-text="Fmt.phone(c.phone)"></a>
-                                    <span class="text-slate-400">Última visita: <strong class="text-slate-600" x-text="c.last_visit ? Fmt.dateShort(c.last_visit) : '—'"></strong></span>
+
+                                <!-- Derecha: Acciones rápidas compactas (Retoque opcional · Chat · WhatsApp · Ver detalle >) -->
+                                <div class="flex shrink-0 items-center gap-1.5 sm:gap-2">
+                                    <button type="button" x-show="settings.enable_retouch" @click.stop="openNewRetouch(c)"
+                                            class="hidden sm:inline-flex h-9 items-center rounded-xl border border-amber-200 bg-amber-50 px-2.5 text-xs font-bold text-amber-800 hover:bg-amber-100 transition"
+                                            :title="'Agendar retoque para ' + c.name">
+                                        Retoque
+                                    </button>
+                                    <button type="button" @click.stop="openClientChat(c)"
+                                            class="relative grid h-9 w-9 place-items-center rounded-xl transition"
+                                            :class="c.unread_chat_count > 0 ? 'bg-brand text-brand-contrast shadow-sm hover:opacity-95' : 'bg-slate-100 text-slate-600 hover:bg-soft hover:text-brand'"
+                                            :title="'Chatear con ' + c.name"
+                                            :aria-label="'Chatear con ' + c.name">
+                                        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 0 1-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8Z"/></svg>
+                                        <span x-show="c.unread_chat_count > 0"
+                                              class="absolute -right-1.5 -top-1.5 grid h-4 min-w-[16px] place-items-center rounded-full bg-[#1E1E1E] px-1 text-[10px] font-extrabold leading-none text-[#FAF8F5] ring-2 ring-white"
+                                              x-text="c.unread_chat_count > 99 ? '99+' : c.unread_chat_count"></span>
+                                    </button>
+                                    <a :href="Fmt.wa(c.phone)" target="_blank" rel="noopener" @click.stop
+                                       class="grid h-9 w-9 place-items-center rounded-xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition"
+                                       :title="'WhatsApp de ' + c.name"
+                                       :aria-label="'Abrir WhatsApp de ' + c.name">
+                                        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 5a2 2 0 0 1 2-2h3.28a1 1 0 0 1 .948.684l1.498 4.493a1 1 0 0 1-.502 1.21l-2.257 1.13a11.042 11.042 0 0 0 5.516 5.516l1.13-2.257a1 1 0 0 1 1.21-.502l4.493 1.498a1 1 0 0 1 .684.949V19a2 2 0 0 1-2 2h-1C9.716 21 3 14.284 3 6V5Z"/></svg>
+                                    </a>
+                                    <span class="grid h-8 w-7 place-items-center rounded-lg text-slate-400 group-hover:text-slate-700 transition" aria-hidden="true">
+                                        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="m9 5 7 7-7 7"/></svg>
+                                    </span>
                                 </div>
-                                <p x-show="c.technical_notes" class="line-clamp-2 rounded-xl bg-slate-50 px-3 py-1.5 text-xs text-slate-500" x-text="c.technical_notes"></p>
                             </div>
                         </template>
                     </div>
@@ -928,10 +917,12 @@
                                     class="flex w-full items-center gap-3.5 px-4 py-3.5 text-left transition hover:bg-soft/45"
                                     :class="conv.unread_count > 0 ? 'bg-soft/30' : ''">
                                 <!-- Avatar / Iniciales con punto indicador de no leído -->
-                                <div class="relative shrink-0">
-                                    <div class="grid h-11 w-11 place-items-center rounded-2xl text-sm font-extrabold shadow-xs"
-                                         :class="conv.unread_count > 0 ? 'bg-brand text-brand-contrast' : 'bg-slate-100 text-slate-700'"
-                                         x-text="Fmt.initials(conv.client_name)"></div>
+                                <div class="relative shrink-0" x-data="{ broken: false }">
+                                    <div class="grid h-11 w-11 place-items-center overflow-hidden rounded-2xl text-sm font-extrabold shadow-xs ring-1 ring-black/5"
+                                         :class="conv.unread_count > 0 ? 'bg-brand text-brand-contrast' : 'bg-slate-100 text-slate-700'">
+                                        <img x-show="conv.client_avatar_url && !broken" :src="conv.client_avatar_url" @error="broken = true" alt="" class="h-full w-full object-cover">
+                                        <span x-show="!conv.client_avatar_url || broken" x-text="Fmt.initials(conv.client_name)"></span>
+                                    </div>
                                     <span x-show="conv.unread_count > 0"
                                           class="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full bg-emerald-500 ring-2 ring-white"></span>
                                 </div>
@@ -3804,16 +3795,23 @@
                     <!-- Cabecera fija + pestañas -->
                     <div class="ms-modal-header border-b border-slate-100 px-4 sm:px-5 pt-4 pb-3 space-y-3">
                         <div class="flex items-start justify-between gap-2">
-                            <div class="min-w-0">
-                                <div class="flex flex-wrap items-center gap-2">
-                                    <h2 class="text-base sm:text-lg font-extrabold text-slate-900 truncate" x-text="clientForm.name || 'Expediente del cliente'"></h2>
-                                    <span x-show="clientForm.has_active_membership" class="badge bg-violet-100 text-violet-800 shrink-0">Membresía activa</span>
+                            <div class="flex min-w-0 items-center gap-3">
+                                <div x-data="{ broken: false }"
+                                     class="grid h-11 w-11 sm:h-12 sm:w-12 shrink-0 place-items-center overflow-hidden rounded-2xl bg-brand text-sm font-extrabold text-brand-contrast shadow-xs ring-1 ring-black/5">
+                                    <img x-show="clientForm.avatar_url && !broken" :src="clientForm.avatar_url" @error="broken = true" alt="" class="h-full w-full object-cover">
+                                    <span x-show="!clientForm.avatar_url || broken" x-text="Fmt.initials(clientForm.name)"></span>
                                 </div>
-                                <p class="mt-0.5 text-xs text-slate-500">
-                                    <span x-text="clientForm.appointments_count"></span> citas ·
-                                    <span x-text="clientForm.no_show_count"></span> inasistencias ·
-                                    desde <span x-text="Fmt.dateShort(clientForm.created_at?.slice(0, 10))"></span>
-                                </p>
+                                <div class="min-w-0">
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <h2 class="text-base sm:text-lg font-extrabold text-slate-900 truncate" x-text="clientForm.name || 'Detalle del cliente'"></h2>
+                                        <span x-show="clientForm.has_active_membership" class="badge bg-violet-100 text-violet-800 shrink-0">Membresía activa</span>
+                                    </div>
+                                    <p class="mt-0.5 text-xs text-slate-500">
+                                        <span x-text="clientForm.appointments_count"></span> citas ·
+                                        <span x-text="clientForm.no_show_count"></span> inasistencias ·
+                                        desde <span x-text="Fmt.dateShort(clientForm.created_at?.slice(0, 10))"></span>
+                                    </p>
+                                </div>
                             </div>
                             <div class="flex items-center gap-1.5 shrink-0">
                                 <button type="button" x-show="clientDossierTab === 'summary' && !editMode.client" @click="startEdit('client', 'clientForm')"
@@ -4317,7 +4315,10 @@
                                     @click="openClientChat(c)"
                                     class="flex w-full items-center justify-between gap-3 px-5 py-3 text-left transition hover:bg-soft/50">
                                 <div class="flex min-w-0 items-center gap-3">
-                                    <div class="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-soft text-xs font-extrabold text-soft-contrast" x-text="Fmt.initials(c.name)"></div>
+                                    <div x-data="{ broken: false }" class="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-2xl bg-soft text-xs font-extrabold text-soft-contrast ring-1 ring-black/5">
+                                        <img x-show="c.avatar_url && !broken" :src="c.avatar_url" @error="broken = true" alt="" class="h-full w-full object-cover">
+                                        <span x-show="!c.avatar_url || broken" x-text="Fmt.initials(c.name)"></span>
+                                    </div>
                                     <div class="min-w-0">
                                         <p class="truncate text-sm font-bold text-slate-900" x-text="c.name"></p>
                                         <p class="truncate text-xs text-slate-500" x-text="Fmt.phone(c.phone)"></p>
@@ -4509,7 +4510,10 @@
                     <!-- Header fijo -->
                     <div class="flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
                         <div class="flex min-w-0 items-center gap-3">
-                            <div class="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-brand text-sm font-extrabold text-brand-contrast shadow-xs" x-text="Fmt.initials(chat.client.name)"></div>
+                            <div x-data="{ broken: false }" class="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-2xl bg-brand text-sm font-extrabold text-brand-contrast shadow-xs ring-1 ring-black/5">
+                                <img x-show="chat.client.avatar_url && !broken" :src="chat.client.avatar_url" @error="broken = true" alt="" class="h-full w-full object-cover">
+                                <span x-show="!chat.client.avatar_url || broken" x-text="Fmt.initials(chat.client.name)"></span>
+                            </div>
                             <div class="min-w-0">
                                 <h2 class="truncate text-base font-extrabold text-slate-900" x-text="chat.client.name"></h2>
                                 <p class="truncate text-xs text-slate-500">
@@ -4558,8 +4562,13 @@
                         </div>
 
                         <template x-for="m in chat.messages" :key="m.id">
-                            <div class="flex" :class="m.sender_type === 'admin' ? 'justify-end' : 'justify-start'">
-                                <div class="max-w-[82%] rounded-2xl px-3.5 py-2.5 text-sm shadow-xs"
+                            <div class="flex items-end gap-2" :class="m.sender_type === 'admin' ? 'justify-end' : 'justify-start'">
+                                <span x-show="m.sender_type !== 'admin'" x-data="{ broken: false }"
+                                      class="grid h-6 w-6 shrink-0 place-items-center overflow-hidden rounded-full bg-slate-200 text-[9px] font-extrabold text-slate-700 ring-1 ring-black/5">
+                                    <img x-show="chat.client.avatar_url && !broken" :src="chat.client.avatar_url" @error="broken = true" alt="" class="h-full w-full object-cover">
+                                    <span x-show="!chat.client.avatar_url || broken" x-text="Fmt.initials(chat.client.name)"></span>
+                                </span>
+                                <div class="max-w-[78%] rounded-2xl px-3.5 py-2.5 text-sm shadow-xs"
                                      :class="m.sender_type === 'admin' ? 'rounded-br-md bg-brand text-brand-contrast' : 'rounded-bl-md bg-white text-slate-800 ring-1 ring-slate-200'">
                                     <p class="whitespace-pre-wrap break-words leading-relaxed" x-text="m.message"></p>
                                     <p class="mt-1 text-right text-[10px]"

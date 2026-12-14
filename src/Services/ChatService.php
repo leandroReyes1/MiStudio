@@ -89,10 +89,11 @@ final class ChatService
 
         return [
             'client' => [
-                'id'    => (int) $client['id'],
-                'name'  => $client['name'],
-                'phone' => $client['phone'],
-                'email' => $client['email'],
+                'id'         => (int) $client['id'],
+                'name'       => $client['name'],
+                'phone'      => $client['phone'],
+                'email'      => $client['email'],
+                'avatar_url' => $client['avatar_url'] ?? null,
             ],
             'messages'       => $this->chat->listThread($tenantId, $clientId),
             'unread_count'   => $this->chat->unreadCountFromSender($tenantId, $clientId, 'client'),

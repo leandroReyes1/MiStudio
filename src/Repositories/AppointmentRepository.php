@@ -20,7 +20,7 @@ final class AppointmentRepository extends Repository
             a.start_time, a.end_time, a.buffer_minutes, a.total_price, a.status, a.client_notes,
             a.client_email, a.payment_status, a.payment_method, a.deposit_amount, a.payment_due_at, a.mp_payment_id,
             a.created_at, a.updated_at,
-            c.name AS client_name, c.phone AS client_phone, c.technical_notes AS client_technical_notes,
+            c.name AS client_name, c.phone AS client_phone, c.avatar_url AS client_avatar_url, c.technical_notes AS client_technical_notes,
             c.no_show_count AS client_no_show_count,
             EXISTS(SELECT 1 FROM client_memberships cmem
               WHERE cmem.tenant_id = a.tenant_id AND cmem.client_id = a.client_id

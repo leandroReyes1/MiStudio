@@ -17,6 +17,7 @@ use App\Support\Validator;
 use DateTimeImmutable;
 use Firebase\JWT\JWT;
 use Firebase\JWT\Key;
+use Psr\Http\Message\UploadedFileInterface;
 
 /**
  * Cuentas globales de clientes MiStudio (1 sola cuenta válida en todos los estudios)
@@ -302,14 +303,28 @@ final class ClientAuthService
         $googleId = (string) $info['sub'];
         $email = strtolower(trim((string) $info['email']));
         $name = trim((string) ($info['name'] ?? explode('@', $email)[0]));
+        $picture = trim((string) ($info['picture'] ?? ''));
+        if ($picture !== '' && !str_starts_with($picture, 'https://')) {
+            $picture = '';
+        }
 
         $globalUser = $this->globalUsers->findByGoogle($googleId)
             ?? $this->globalUsers->findByEmail($email);
 
         if ($globalUser !== null) {
+            $gPatch = [];
             if (empty($globalUser['google_id'])) {
-                $this->globalUsers->update((int) $globalUser['id'], ['google_id' => $googleId]);
+                $gPatch['google_id'] = $googleId;
+            }
+            if (empty($globalUser['avatar_url']) && $picture !== '') {
+                $gPatch['avatar_url'] = $picture;
+            }
+            if ($gPatch !== []) {
+                $this->globalUsers->update((int) $globalUser['id'], $gPatch);
                 $globalUser = $this->globalUsers->findById((int) $globalUser['id']);
+                if (isset($gPatch['avatar_url'])) {
+                    $this->clients->syncGlobalAvatar((int) $globalUser['id'], $gPatch['avatar_url']);
+                }
             }
             $local = $this->ensureLocalClient($tenantId, $globalUser);
 
@@ -326,17 +341,22 @@ final class ClientAuthService
         $existingGlobalByPhone = $this->globalUsers->findByPhone($phone);
         if ($existingGlobalByPhone !== null) {
             $gid = (int) $existingGlobalByPhone['id'];
-            $this->globalUsers->update($gid, [
+            $patch = [
                 'name'      => $name ?: $existingGlobalByPhone['name'],
                 'email'     => $existingGlobalByPhone['email'] ?: $email,
                 'google_id' => $googleId,
-            ]);
+            ];
+            if (empty($existingGlobalByPhone['avatar_url']) && $picture !== '') {
+                $patch['avatar_url'] = $picture;
+            }
+            $this->globalUsers->update($gid, $patch);
         } else {
             $gid = $this->globalUsers->create([
-                'name'      => $name,
-                'phone'     => $phone,
-                'email'     => $email,
-                'google_id' => $googleId,
+                'name'       => $name,
+                'phone'      => $phone,
+                'email'      => $email,
+                'avatar_url' => $picture !== '' ? $picture : null,
+                'google_id'  => $googleId,
             ]);
         }
 
@@ -599,6 +619,147 @@ final class ClientAuthService
     }
 
     /**
+     * Sube y redimensiona (máx. 400x400 px) la foto de perfil del cliente, sincronizándola en su cuenta global.
+     *
+     * @return array<string, mixed>
+     */
+    public function uploadAvatar(int $tenantId, int $clientId, ?UploadedFileInterface $file): array
+    {
+        $current = $this->clients->findAuthById($tenantId, $clientId);
+        if ($current === null) {
+            throw new NotFoundException('Tu cuenta no fue encontrada.');
+        }
+
+        if ($file === null || $file->getError() !== UPLOAD_ERR_OK) {
+            throw new ValidationException(['file' => 'Selecciona una imagen válida (JPG, PNG o WebP).']);
+        }
+        if (($file->getSize() ?? 0) > 5 * 1024 * 1024) {
+            throw new ValidationException(['file' => 'La imagen no debe superar los 5 MB.']);
+        }
+
+        $stream = $file->getStream();
+        $stream->rewind();
+        $bytes = $stream->getContents();
+        if ($bytes === '') {
+            throw new ValidationException(['file' => 'El archivo de imagen está vacío.']);
+        }
+
+        $finfo = new \finfo(FILEINFO_MIME_TYPE);
+        $mime = (string) $finfo->buffer($bytes);
+        $allowed = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
+        if (!isset($allowed[$mime])) {
+            throw new ValidationException(['file' => 'Solo se permiten imágenes JPG, PNG o WebP.']);
+        }
+
+        $publicRoot = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'public';
+        $dir = $publicRoot . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPARATOR . 'clients';
+        if (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) {
+            throw new AppException('No se pudo preparar la carpeta de fotos de perfil.', 500, 'UPLOAD_DIR_ERROR');
+        }
+
+        $ext = $allowed[$mime];
+        $outBytes = $bytes;
+
+        // Redimensiona y comprime a cuadrado centrado de máx. 400x400 px si GD está disponible
+        if (function_exists('imagecreatefromstring') && function_exists('imagecreatetruecolor')) {
+            $src = @imagecreatefromstring($bytes);
+            if ($src !== false) {
+                $sw = imagesx($src);
+                $sh = imagesy($src);
+                $side = min($sw, $sh);
+                $sx = (int) floor(($sw - $side) / 2);
+                $sy = (int) floor(($sh - $side) / 2);
+                $targetSize = min(400, max(1, $side));
+
+                $dst = imagecreatetruecolor($targetSize, $targetSize);
+                imagealphablending($dst, false);
+                imagesavealpha($dst, true);
+                $transparent = imagecolorallocatealpha($dst, 0, 0, 0, 127);
+                imagefill($dst, 0, 0, $transparent);
+                imagecopyresampled($dst, $src, 0, 0, $sx, $sy, $targetSize, $targetSize, $side, $side);
+
+                ob_start();
+                if (function_exists('imagewebp')) {
+                    imagewebp($dst, null, 82);
+                    $ext = 'webp';
+                } else {
+                    imagejpeg($dst, null, 84);
+                    $ext = 'jpg';
+                }
+                $rendered = ob_get_clean();
+                imagedestroy($src);
+                imagedestroy($dst);
+                if (is_string($rendered) && $rendered !== '') {
+                    $outBytes = $rendered;
+                }
+            }
+        }
+
+        $filename = sprintf('c%d_%s.%s', $clientId, bin2hex(random_bytes(8)), $ext);
+        $destPath = $dir . DIRECTORY_SEPARATOR . $filename;
+        if (@file_put_contents($destPath, $outBytes) === false) {
+            throw new AppException('No se pudo guardar la foto de perfil.', 500, 'UPLOAD_WRITE_ERROR');
+        }
+
+        $this->deleteLocalAvatarFile($current['avatar_url'] ?? null);
+
+        $prefix = $this->basePath !== '' ? rtrim($this->basePath, '/') : '';
+        $publicUrl = "{$prefix}/uploads/clients/{$filename}";
+
+        $this->clients->updateAvatar($tenantId, $clientId, $publicUrl);
+        $gid = (int) ($current['global_user_id'] ?? 0);
+        if ($gid > 0) {
+            $this->globalUsers->update($gid, ['avatar_url' => $publicUrl]);
+            $this->clients->syncGlobalAvatar($gid, $publicUrl);
+        }
+
+        return $this->publicProfile($this->clients->findAuthById($tenantId, $clientId));
+    }
+
+    /** Elimina la foto de perfil del cliente para volver a mostrar sus iniciales. @return array<string, mixed> */
+    public function deleteAvatar(int $tenantId, int $clientId): array
+    {
+        $current = $this->clients->findAuthById($tenantId, $clientId);
+        if ($current === null) {
+            throw new NotFoundException('Tu cuenta no fue encontrada.');
+        }
+
+        $this->deleteLocalAvatarFile($current['avatar_url'] ?? null);
+        $this->clients->updateAvatar($tenantId, $clientId, null);
+
+        $gid = (int) ($current['global_user_id'] ?? 0);
+        if ($gid > 0) {
+            $this->globalUsers->update($gid, ['avatar_url' => null]);
+            $this->clients->syncGlobalAvatar($gid, null);
+        }
+
+        return $this->publicProfile($this->clients->findAuthById($tenantId, $clientId));
+    }
+
+    private function deleteLocalAvatarFile(?string $url): void
+    {
+        if ($url === null || trim($url) === '' || str_starts_with($url, 'http://') || str_starts_with($url, 'https://')) {
+            return;
+        }
+        $clean = ltrim(explode('?', $url, 2)[0], '/');
+        $prefix = ltrim(rtrim($this->basePath, '/'), '/');
+        if ($prefix !== '' && str_starts_with($clean, $prefix . '/')) {
+            $clean = substr($clean, strlen($prefix) + 1);
+        }
+        if (!str_starts_with($clean, 'uploads/clients/')) {
+            return;
+        }
+        $publicRoot = realpath(dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'public');
+        if ($publicRoot === false) {
+            return;
+        }
+        $full = realpath($publicRoot . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $clean));
+        if ($full !== false && str_starts_with($full, $publicRoot) && is_file($full)) {
+            @unlink($full);
+        }
+    }
+
+    /**
      * Garantiza que exista una ficha local en `clients` para ($tenantId, $globalUser),
      * heredando automáticamente citas previas de invitado si coincide el WhatsApp.
      *
@@ -610,6 +771,11 @@ final class ClientAuthService
         $gid = (int) $globalUser['id'];
         $local = $this->clients->findAuthByGlobalUser($tenantId, $gid);
         if ($local !== null) {
+            if (empty($local['avatar_url']) && !empty($globalUser['avatar_url'])) {
+                $this->clients->updateAvatar($tenantId, (int) $local['id'], (string) $globalUser['avatar_url']);
+                $local['avatar_url'] = $globalUser['avatar_url'];
+            }
+
             return $local;
         }
 
@@ -620,6 +786,7 @@ final class ClientAuthService
                 'global_user_id' => $gid,
                 'name'           => $globalUser['name'],
                 'email'          => $globalUser['email'],
+                'avatar_url'     => $globalUser['avatar_url'] ?? ($byPhone['avatar_url'] ?? null),
                 'password_hash'  => $globalUser['password_hash'],
                 'google_id'      => $globalUser['google_id'],
             ]);
@@ -635,6 +802,7 @@ final class ClientAuthService
                     'global_user_id' => $gid,
                     'name'           => $globalUser['name'],
                     'phone'          => $globalUser['phone'],
+                    'avatar_url'     => $globalUser['avatar_url'] ?? ($byEmail['avatar_url'] ?? null),
                     'password_hash'  => $globalUser['password_hash'],
                     'google_id'      => $globalUser['google_id'],
                 ]);
@@ -648,6 +816,7 @@ final class ClientAuthService
             'name'           => $globalUser['name'],
             'phone'          => $globalUser['phone'],
             'email'          => $globalUser['email'],
+            'avatar_url'     => $globalUser['avatar_url'] ?? null,
             'password_hash'  => $globalUser['password_hash'],
             'google_id'      => $globalUser['google_id'],
         ]);
@@ -696,6 +865,7 @@ final class ClientAuthService
             'name'           => (string) ($row['name'] ?? ''),
             'phone'          => (string) ($row['phone'] ?? ''),
             'email'          => $row['email'] ?? null,
+            'avatar_url'     => $row['avatar_url'] ?? null,
             'has_password'   => !empty($row['password_hash']),
         ];
     }
