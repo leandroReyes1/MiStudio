@@ -4017,7 +4017,7 @@
                             </div>
                         </template>
                         <template x-if="!(clientDossierTab === 'summary' && editMode.client)">
-                            <button type="button" class="btn-light min-h-[44px]" @click="closeModal()">Cerrar</button>
+                            <button type="button" class="btn-light min-h-[44px]" @click="closeModal()" x-text="chatReturnClient ? '← Volver al chat' : 'Cerrar'"></button>
                         </template>
                     </div>
                 </form>
@@ -4507,27 +4507,24 @@
             <!-- ---------------------------------------------------- Chat directo con cliente -->
             <template x-if="modal === 'chat' && chat.client">
                 <div class="flex h-full min-h-0 flex-col">
-                    <!-- Header fijo -->
-                    <div class="flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
-                        <div class="flex min-w-0 items-center gap-3">
+                    <!-- Header fijo minimalista: Foto + Nombre (clic abre historial) · Llamada · Cerrar -->
+                    <div class="flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 px-4 sm:px-5 py-3.5">
+                        <button type="button"
+                                @click="canAccess('clients') && openClientFromChat(chat.client)"
+                                :class="canAccess('clients') ? 'cursor-pointer hover:bg-soft/50 active:scale-[0.99]' : 'cursor-default'"
+                                class="group flex min-w-0 items-center gap-3 rounded-2xl py-1 pl-1 pr-2.5 text-left transition"
+                                :title="canAccess('clients') ? 'Ver historial del cliente' : ''"
+                                :aria-label="canAccess('clients') ? ('Ver historial de ' + chat.client.name) : chat.client.name">
                             <div x-data="{ broken: false }" class="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-2xl bg-brand text-sm font-extrabold text-brand-contrast shadow-xs ring-1 ring-black/5">
                                 <img x-show="chat.client.avatar_url && !broken" :src="chat.client.avatar_url" @error="broken = true" alt="" class="h-full w-full object-cover">
                                 <span x-show="!chat.client.avatar_url || broken" x-text="Fmt.initials(chat.client.name)"></span>
                             </div>
-                            <div class="min-w-0">
-                                <h2 class="truncate text-base font-extrabold text-slate-900" x-text="chat.client.name"></h2>
-                                <p class="truncate text-xs text-slate-500">
-                                    <span x-text="Fmt.phone(chat.client.phone)"></span>
-                                    <span x-show="chat.client.email" x-text="' · ' + chat.client.email"></span>
-                                </p>
-                            </div>
-                        </div>
+                            <span class="flex min-w-0 items-center gap-1">
+                                <h2 class="truncate text-base font-extrabold text-slate-900 group-hover:text-brand-ink transition" x-text="chat.client.name"></h2>
+                                <svg x-show="canAccess('clients')" class="h-4 w-4 shrink-0 text-slate-400 group-hover:translate-x-0.5 group-hover:text-brand transition" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m9 5 7 7-7 7"/></svg>
+                            </span>
+                        </button>
                         <div class="flex shrink-0 items-center gap-1.5">
-                            <button type="button" x-show="canAccess('clients')" @click="openClientFromChat(chat.client)"
-                                    class="grid h-9 w-9 place-items-center rounded-xl bg-slate-100 text-slate-600 hover:bg-soft hover:text-brand transition"
-                                    title="Ver ficha del cliente" aria-label="Ver ficha del cliente">
-                                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21.75c-2.676 0-5.216-.584-7.499-1.632Z"/></svg>
-                            </button>
                             <button type="button" @click="startClientCall(chat.client)"
                                     :disabled="call.status !== 'idle'"
                                     class="grid h-9 w-9 place-items-center rounded-xl bg-soft text-brand hover:bg-brand hover:text-brand-contrast disabled:opacity-40 transition"

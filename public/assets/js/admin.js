@@ -199,7 +199,8 @@ function admin() {
             schedule: false,
         },
         _editSnapshots: {},
-        clientDossierTab: 'summary', // 'summary' | 'appointments' | 'loyalty' | 'orders'
+        clientDossierTab: 'summary', // 'summary' | 'appointments' | 'loyalty' | 'memberships' | 'orders'
+        chatReturnClient: null,
         loyaltyCards: [],
         loyaltyLoading: false,
         loyaltyForm: {},
@@ -2125,15 +2126,17 @@ function admin() {
             this.loadClients();
         },
 
-        async openClient(client) {
+        async openClient(client, { returnToChat = false } = {}) {
             this.errors = {};
             this.clientDossierTab = 'summary';
             this.editMode.client = false;
+            if (!returnToChat) this.chatReturnClient = null;
             try {
                 const { data } = await Api.get(`/api/admin/clients/${client.id}`);
                 this.clientForm = { ...data, phone: Fmt.phone(data.phone) };
                 this.modal = 'client';
             } catch (error) {
+                if (returnToChat) this.chatReturnClient = null;
                 this.notify(error.message, 'error');
             }
         },
@@ -2400,9 +2403,10 @@ function admin() {
         },
 
         async openClientFromChat(client) {
-            if (!client?.id) return;
+            if (!client?.id || !this.canAccess('clients')) return;
+            this.chatReturnClient = { ...client };
             this.stopAdminChatPoll();
-            await this.openClient({ id: client.id });
+            await this.openClient({ id: client.id }, { returnToChat: true });
         },
 
         async loadChatUnread() {
@@ -2438,6 +2442,7 @@ function admin() {
         },
 
         async openClientChat(client) {
+            this.chatReturnClient = null;
             this.stopAdminChatPoll();
             this.errors = {};
             this.chat.client = {
@@ -3806,6 +3811,13 @@ function admin() {
                 this.dismissWelcome();
                 return;
             }
+            if (this.modal === 'client' && this.chatReturnClient) {
+                const backClient = this.chatReturnClient;
+                this.chatReturnClient = null;
+                this.openClientChat(backClient);
+                return;
+            }
+            this.chatReturnClient = null;
             this.stopAdminChatPoll();
             this.clearPendingStaffAvatar();
             this.clearPendingProductImage();
