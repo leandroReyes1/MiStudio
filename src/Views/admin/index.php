@@ -99,6 +99,10 @@
                           :class="section === 'messages' ? 'bg-[#1E1E1E] text-[#FAF8F5]' : 'bg-brand text-brand-contrast'"
                           x-text="chatUnreadTotal > 99 ? '99+' : chatUnreadTotal"></span>
                     <span x-show="item.id === 'closure' && settings.closure?.is_closed" class="h-2.5 w-2.5 rounded-full bg-amber-400 ring-2 ring-white" title="Cierre temporal activo"></span>
+                    <span x-show="item.id === 'reviews' && reviewsUnrepliedCount > 0"
+                          class="rounded-full px-2 py-0.5 text-[10px] font-extrabold"
+                          :class="section === 'reviews' ? 'bg-[#1E1E1E] text-[#FAF8F5]' : 'bg-brand text-brand-contrast'"
+                          x-text="reviewsUnrepliedCount > 99 ? '99+' : reviewsUnrepliedCount"></span>
                 </button>
             </template>
         </nav>
@@ -1629,6 +1633,21 @@
                                 </button>
                             </div>
 
+                            <!-- Comentarios y estrellas -->
+                            <div class="flex items-start justify-between gap-4 rounded-2xl border border-slate-200 p-4 sm:col-span-2">
+                                <div>
+                                    <p class="font-bold text-slate-900">Comentarios y estrellas</p>
+                                    <p class="mt-0.5 text-xs text-slate-500">Muestra la opción <strong>Comentarios</strong> con promedio de estrellas en el footer del portal para que clientes con cita completada califiquen tu estudio y puedas responderles desde el panel.</p>
+                                </div>
+                                <button type="button" @click="toggleModule('enable_reviews')"
+                                        class="relative mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-full transition"
+                                        :class="settings.enable_reviews !== false ? 'bg-brand' : 'bg-slate-200'"
+                                        aria-label="Activar Comentarios y estrellas">
+                                    <span class="inline-block h-5 w-5 transform rounded-full bg-white shadow transition"
+                                          :class="settings.enable_reviews !== false ? 'translate-x-5' : 'translate-x-0.5'"></span>
+                                </button>
+                            </div>
+
                             <!-- Retoques -->
                             <div class="rounded-2xl border border-slate-200 p-4 sm:col-span-2">
                                 <div class="flex items-start justify-between gap-4">
@@ -2245,6 +2264,181 @@
                                 </div>
                             </div>
                         </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ======================================================== COMENTARIOS Y CALIFICACIONES -->
+            <section x-show="!booting && section === 'reviews'">
+                <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+                    <div>
+                        <h1 class="text-2xl font-extrabold tracking-tight text-slate-900">Comentarios</h1>
+                        <p class="text-sm text-slate-500">Reseñas verificadas de clientes con cita completada en tu estudio.</p>
+                    </div>
+                    <button type="button" @click="loadAdminReviews()" class="btn-light min-h-[42px] px-3.5 text-xs self-start sm:self-auto">
+                        <svg class="h-4 w-4" :class="reviewsAdmin.loading && 'animate-spin'" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 0 0 4.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 0 1-15.357-2m15.357 2H15"/></svg>
+                        Actualizar
+                    </button>
+                </div>
+
+                <!-- Tarjetas resumen + distribución por estrellas -->
+                <div class="mt-5 grid gap-4 md:grid-cols-3">
+                    <div class="card p-5 flex items-center gap-4">
+                        <div class="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-soft text-2xl font-extrabold" style="color: #C8AA7E;">★</div>
+                        <div>
+                            <p class="text-xs font-bold uppercase tracking-wider text-slate-400">Calificación promedio</p>
+                            <p class="mt-0.5 text-3xl font-extrabold text-slate-900" x-text="reviewsAdmin.summary.total > 0 ? Number(reviewsAdmin.summary.average || 0).toFixed(1) : '—'"></p>
+                            <div class="mt-0.5 flex items-center gap-0.5 text-xs" style="color: #C8AA7E;">
+                                <template x-for="st in 5" :key="'adm-avg-' + st">
+                                    <span x-text="st <= Math.round(reviewsAdmin.summary.average || 0) ? '★' : '☆'"></span>
+                                </template>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card p-5 flex flex-col justify-center space-y-2">
+                        <div class="flex items-center justify-between">
+                            <p class="text-xs font-bold uppercase tracking-wider text-slate-400">Total de reseñas</p>
+                            <span class="text-2xl font-extrabold text-slate-900" x-text="reviewsAdmin.summary.total"></span>
+                        </div>
+                        <div class="flex items-center justify-between text-xs text-slate-500">
+                            <span>Sin responder</span>
+                            <span class="badge" :class="(reviewsAdmin.summary.unreplied_count || 0) > 0 ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-700'"
+                                  x-text="reviewsAdmin.summary.unreplied_count || 0"></span>
+                        </div>
+                        <div class="flex items-center justify-between text-xs text-slate-500">
+                            <span>Visibles en el portal</span>
+                            <strong class="text-slate-800" x-text="reviewsAdmin.summary.visible_total ?? reviewsAdmin.summary.total"></strong>
+                        </div>
+                    </div>
+
+                    <div class="card p-5 space-y-1.5">
+                        <p class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Distribución por estrellas</p>
+                        <template x-for="s in [5, 4, 3, 2, 1]" :key="'adm-dist-' + s">
+                            <div class="flex items-center gap-2 text-xs">
+                                <span class="w-8 shrink-0 font-bold text-slate-600" x-text="s + ' ★'"></span>
+                                <div class="h-2 flex-1 overflow-hidden rounded-full bg-slate-100">
+                                    <div class="h-full rounded-full transition-all"
+                                         :style="'width:' + (reviewsAdmin.summary.total > 0 ? Math.round(((reviewsAdmin.summary.distribution?.[s] || 0) / reviewsAdmin.summary.total) * 100) : 0) + '%; background-color:#C8AA7E;'"></div>
+                                </div>
+                                <span class="w-6 shrink-0 text-right font-semibold text-slate-500" x-text="reviewsAdmin.summary.distribution?.[s] || 0"></span>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+
+                <!-- Filtros: Todos · Sin responder · Por estrellas -->
+                <div class="mt-5 flex flex-wrap items-center justify-between gap-3">
+                    <div class="inline-flex rounded-2xl bg-slate-100 p-1 text-xs font-bold">
+                        <button type="button" @click="setReviewsFilter('all')"
+                                class="rounded-xl px-3.5 py-2 transition"
+                                :class="reviewsAdmin.filter === 'all' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'">
+                            Todos
+                        </button>
+                        <button type="button" @click="setReviewsFilter('unreplied')"
+                                class="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 transition"
+                                :class="reviewsAdmin.filter === 'unreplied' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'">
+                            <span>Sin responder</span>
+                            <span class="rounded-full px-1.5 py-0.5 text-[10px] font-extrabold leading-none"
+                                  :class="(reviewsAdmin.summary.unreplied_count || 0) > 0 ? 'bg-brand text-brand-contrast' : 'bg-slate-200 text-slate-600'"
+                                  x-text="reviewsAdmin.summary.unreplied_count || 0"></span>
+                        </button>
+                    </div>
+
+                    <div class="no-scrollbar flex items-center gap-1.5 overflow-x-auto text-xs font-bold">
+                        <button type="button" @click="setReviewsRatingFilter('')"
+                                class="shrink-0 rounded-xl border px-3 py-1.5 transition"
+                                :class="reviewsAdmin.rating === '' ? 'border-brand bg-soft text-soft-contrast' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'">
+                            Todas ★
+                        </button>
+                        <template x-for="st in [5, 4, 3, 2, 1]" :key="'rf-' + st">
+                            <button type="button" @click="setReviewsRatingFilter(String(st))"
+                                    class="shrink-0 rounded-xl border px-3 py-1.5 transition"
+                                    :class="reviewsAdmin.rating === String(st) ? 'border-brand bg-soft text-soft-contrast' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'"
+                                    x-text="st + ' ★'"></button>
+                        </template>
+                    </div>
+                </div>
+
+                <!-- Lista de reseñas -->
+                <div class="mt-4 space-y-3">
+                    <div x-show="reviewsAdmin.loading && !reviewsAdmin.items.length" class="card p-8 text-center text-xs text-slate-400">
+                        Cargando comentarios…
+                    </div>
+
+                    <template x-for="rev in reviewsAdmin.items" :key="'adm-rev-' + rev.id">
+                        <div class="card p-4 sm:p-5 space-y-3 transition" :class="!rev.is_visible && 'opacity-70'">
+                            <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                                <div class="min-w-0">
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <p class="font-extrabold text-slate-900" x-text="rev.client_name"></p>
+                                        <span class="flex items-center gap-0.5 text-sm leading-none" style="color: #C8AA7E;">
+                                            <template x-for="st in 5" :key="'ar-' + rev.id + '-' + st">
+                                                <span x-text="st <= rev.rating ? '★' : '☆'"></span>
+                                            </template>
+                                        </span>
+                                        <span class="badge text-[10px]"
+                                              :class="rev.is_visible ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'"
+                                              x-text="rev.is_visible ? 'Visible' : 'Oculto'"></span>
+                                        <span x-show="!rev.owner_reply" class="badge bg-amber-100 text-amber-800 text-[10px]">Sin responder</span>
+                                    </div>
+                                    <p class="mt-0.5 text-xs text-slate-500">
+                                        <span x-text="rev.service_name"></span> ·
+                                        <span x-text="formatDateTime(rev.created_at)"></span>
+                                    </p>
+                                </div>
+
+                                <!-- Controles: Responder + Visibilidad -->
+                                <div class="flex flex-wrap items-center gap-2 shrink-0">
+                                    <button type="button" @click="startReviewReply(rev)"
+                                            class="btn-xs min-h-[36px] border-brand/40 bg-soft/60 text-brand-ink hover:bg-soft">
+                                        <span x-text="rev.owner_reply ? 'Editar respuesta' : 'Responder'"></span>
+                                    </button>
+                                    <label class="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700">
+                                        <span x-text="rev.is_visible ? 'Mostrar' : 'Oculto'"></span>
+                                        <button type="button" @click="toggleReviewVisibility(rev)"
+                                                class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition"
+                                                :class="rev.is_visible ? 'bg-brand' : 'bg-slate-300'"
+                                                :aria-label="rev.is_visible ? 'Ocultar comentario' : 'Mostrar comentario'">
+                                            <span class="inline-block h-4 w-4 transform rounded-full bg-white shadow transition"
+                                                  :class="rev.is_visible ? 'translate-x-4' : 'translate-x-0.5'"></span>
+                                        </button>
+                                    </label>
+                                </div>
+                            </div>
+
+                            <p class="text-sm leading-relaxed text-slate-700 whitespace-pre-line" x-text="rev.comment"></p>
+
+                            <!-- Respuesta guardada -->
+                            <div x-show="rev.owner_reply && reviewsAdmin.replyingId !== rev.id"
+                                 class="rounded-2xl border border-brand/25 bg-soft/45 px-4 py-3 text-xs space-y-1">
+                                <div class="flex items-center justify-between gap-2">
+                                    <p class="font-extrabold text-brand-ink">Tu respuesta pública</p>
+                                    <span x-show="rev.replied_at" class="text-[11px] text-slate-400" x-text="formatDateTime(rev.replied_at)"></span>
+                                </div>
+                                <p class="text-slate-700 whitespace-pre-line" x-text="rev.owner_reply"></p>
+                            </div>
+
+                            <!-- Editor de respuesta -->
+                            <form x-show="reviewsAdmin.replyingId === rev.id" x-transition
+                                  @submit.prevent="saveReviewReply(rev)"
+                                  class="rounded-2xl border border-brand/35 bg-slate-50/80 p-3.5 space-y-2.5">
+                                <label class="label">Respuesta pública del estudio</label>
+                                <textarea rows="3" class="input bg-white" x-model="reviewsAdmin.replyDraft" maxlength="1500"
+                                          placeholder="Agradece a tu cliente o responde a su comentario…"></textarea>
+                                <div class="flex justify-end gap-2">
+                                    <button type="button" class="btn-light min-h-[38px] text-xs" @click="reviewsAdmin.replyingId = null">Cancelar</button>
+                                    <button type="submit" class="btn-primary min-h-[38px] text-xs" :disabled="reviewsAdmin.savingReply"
+                                            x-text="reviewsAdmin.savingReply ? 'Guardando…' : 'Guardar respuesta'"></button>
+                                </div>
+                            </form>
+                        </div>
+                    </template>
+
+                    <div x-show="!reviewsAdmin.loading && !reviewsAdmin.items.length" class="card p-10 text-center space-y-2">
+                        <div class="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-soft text-xl" style="color: #C8AA7E;">★</div>
+                        <p class="text-sm font-bold text-slate-800">No hay comentarios para este filtro</p>
+                        <p class="text-xs text-slate-500">Cuando tus clientes completen una cita podrán calificar tu servicio desde el portal.</p>
                     </div>
                 </div>
             </section>

@@ -16,6 +16,7 @@ final class StaffRepository extends Repository
         'promotions',
         'gallery',
         'closure',
+        'reviews',
     ];
 
     public const DEFAULT_STAFF_PERMISSIONS = ['agenda', 'clients', 'messages', 'orders'];

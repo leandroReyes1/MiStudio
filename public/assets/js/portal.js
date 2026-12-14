@@ -191,6 +191,18 @@ function portal() {
         applyingUpdate: false,
         _lastChatUnread: null,
         legalModal: null, // null | 'privacy' | 'terms'
+        reviewsModal: false,
+        reviews: {
+            loading: false,
+            submitting: false,
+            showForm: false,
+            summary: { average: 0, total: 0, distribution: { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 } },
+            items: [],
+            can_review: false,
+            eligible_appointments: [],
+            has_completed_appointments: false,
+            form: { rating: 5, comment: '', appointment_id: '' },
+        },
         notifPermission: 'default',
         isSecureOrigin: window.isSecureContext,
         isStandalone: false,
@@ -230,6 +242,13 @@ function portal() {
                 Api.get('/api/public/me').catch(() => ({ data: { client: null } })),
             ]);
             this.config = config.data;
+            if (config.data?.reviews_summary) {
+                this.reviews.summary = {
+                    ...this.reviews.summary,
+                    average: Number(config.data.reviews_summary.average || 0),
+                    total: Number(config.data.reviews_summary.total || 0),
+                };
+            }
             this.chatRetentionDays = Number(config.data?.chat_retention_days || 7);
             this.categories = services.data;
             this.staff = staff.data;
@@ -270,6 +289,65 @@ function portal() {
                         this.handlePortalDeepLink(ev.data.url);
                     }
                 });
+            }
+        },
+
+        // -------------------------------------------------------------- Comentarios y Calificación con Estrellas
+        async openReviews() {
+            this.reviews.showForm = false;
+            this.reviewsModal = true;
+            await this.loadReviews();
+        },
+
+        async loadReviews() {
+            this.reviews.loading = true;
+            try {
+                const { data } = await Api.get('/api/public/reviews');
+                this.applyReviewsData(data);
+            } catch (error) {
+                this.notify(error.message || 'No se pudieron cargar los comentarios.');
+            } finally {
+                this.reviews.loading = false;
+            }
+        },
+
+        applyReviewsData(data) {
+            if (!data) return;
+            if (data.summary) this.reviews.summary = data.summary;
+            this.reviews.items = data.reviews || [];
+            this.reviews.can_review = Boolean(data.can_review);
+            this.reviews.eligible_appointments = data.eligible_appointments || [];
+            this.reviews.has_completed_appointments = Boolean(data.has_completed_appointments);
+            if (this.reviews.eligible_appointments.length && !this.reviews.form.appointment_id) {
+                this.reviews.form.appointment_id = String(this.reviews.eligible_appointments[0].id);
+            }
+        },
+
+        async submitReview() {
+            const comment = (this.reviews.form.comment || '').trim();
+            if (!comment || this.reviews.submitting) return;
+            this.reviews.submitting = true;
+            try {
+                const payload = {
+                    rating: Number(this.reviews.form.rating || 5),
+                    comment,
+                };
+                if (this.reviews.form.appointment_id) {
+                    payload.appointment_id = Number(this.reviews.form.appointment_id);
+                }
+                const { data } = await Api.post('/api/public/reviews', payload);
+                if (data?.public) this.applyReviewsData(data.public);
+                this.reviews.form = {
+                    rating: 5,
+                    comment: '',
+                    appointment_id: this.reviews.eligible_appointments[0] ? String(this.reviews.eligible_appointments[0].id) : '',
+                };
+                this.reviews.showForm = false;
+                this.notify('¡Gracias por tu comentario! Ya se publicó en el estudio.');
+            } catch (error) {
+                this.notify(error.message || 'No se pudo publicar tu comentario.');
+            } finally {
+                this.reviews.submitting = false;
             }
         },
 

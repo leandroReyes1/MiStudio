@@ -19,13 +19,13 @@ final class TenantRepository extends Repository
         . 'mp_user_id, mp_public_key, mp_connected_at, deposit_enabled, deposit_percent, '
         . 'accept_online_card, accept_cash, accept_transfer, transfer_bank, transfer_clabe, transfer_holder, '
         . 'tagline, staff_label, address, maps_url, primary_color, secondary_color, theme_mode, '
-        . 'enable_products, products_pickup_enabled, products_delivery_enabled, enable_promotions, enable_retouch, retouch_payment_days_before, auto_confirm_appointments, schedule_slot_mode, chat_retention_days, logo_url, booking_notice, whatsapp_number, instagram_url, facebook_url, tiktok_url, x_url, threads_url, '
+        . 'enable_products, products_pickup_enabled, products_delivery_enabled, enable_promotions, enable_reviews, enable_retouch, retouch_payment_days_before, auto_confirm_appointments, schedule_slot_mode, chat_retention_days, logo_url, booking_notice, whatsapp_number, instagram_url, facebook_url, tiktok_url, x_url, threads_url, '
         . 'closed_until, closure_reason, created_at, updated_at';
 
     /** Campos que el negocio puede personalizar desde su panel. */
     public const BRANDING_FIELDS = [
         'name', 'owner_name', 'owner_phone', 'tagline', 'staff_label', 'address', 'maps_url', 'primary_color', 'secondary_color', 'theme_mode',
-        'enable_products', 'products_pickup_enabled', 'products_delivery_enabled', 'enable_promotions', 'enable_retouch', 'retouch_payment_days_before', 'auto_confirm_appointments', 'schedule_slot_mode', 'chat_retention_days',
+        'enable_products', 'products_pickup_enabled', 'products_delivery_enabled', 'enable_promotions', 'enable_reviews', 'enable_retouch', 'retouch_payment_days_before', 'auto_confirm_appointments', 'schedule_slot_mode', 'chat_retention_days',
         'deposit_enabled', 'deposit_percent', 'accept_online_card', 'accept_cash', 'accept_transfer',
         'transfer_bank', 'transfer_clabe', 'transfer_holder', 'logo_url', 'booking_notice', 'whatsapp_number',
         'instagram_url', 'facebook_url', 'tiktok_url', 'x_url', 'threads_url',

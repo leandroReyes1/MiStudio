@@ -124,6 +124,18 @@ final class AlertsController extends Controller
             // Silencioso si hay error temporal
         }
 
+        $reviewsUnreplied = 0;
+        try {
+            $revStmt = $this->db->prepare(
+                "SELECT COUNT(*) FROM studio_reviews
+                 WHERE tenant_id = :tid AND (owner_reply IS NULL OR TRIM(owner_reply) = '')"
+            );
+            $revStmt->execute(['tid' => $tenantId]);
+            $reviewsUnreplied = (int) $revStmt->fetchColumn();
+        } catch (\Throwable) {
+            // Silencioso si la tabla aún no fue migrada
+        }
+
         return $this->json($response, [
             'latest_appointment' => $latestAppt ? [
                 'id'               => (int) $latestAppt['id'],
@@ -140,9 +152,10 @@ final class AlertsController extends Controller
                 'total_amount' => round((float) $latestOrder['total_amount'], 2),
                 'status'       => (string) $latestOrder['status'],
             ] : null,
-            'pending_orders_count' => $pendingOrders,
-            'chat_unread_total'    => $chatUnreadTotal,
-            'latest_chat'          => $latestChat ? [
+            'pending_orders_count'    => $pendingOrders,
+            'chat_unread_total'       => $chatUnreadTotal,
+            'reviews_unreplied_count' => $reviewsUnreplied,
+            'latest_chat'             => $latestChat ? [
                 'id'          => (int) $latestChat['id'],
                 'client_id'   => (int) $latestChat['client_id'],
                 'client_name' => (string) $latestChat['client_name'],

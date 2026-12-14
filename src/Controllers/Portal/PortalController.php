@@ -9,6 +9,7 @@ use App\Repositories\GalleryRepository;
 use App\Services\AvailabilityService;
 use App\Services\ProductService;
 use App\Services\PromotionService;
+use App\Services\ReviewService;
 use App\Services\ServiceCatalogService;
 use App\Services\StaffService;
 use App\Services\TenantSettingsService;
@@ -26,13 +27,18 @@ final class PortalController extends Controller
         private readonly GalleryRepository $gallery,
         private readonly ProductService $products,
         private readonly PromotionService $promotions,
+        private readonly ReviewService $reviews,
     ) {
     }
 
     /** GET /api/public/config */
     public function config(Request $request, Response $response): Response
     {
-        return $this->json($response, $this->settings->publicConfig($request->getAttribute('tenant')));
+        $tenant = $request->getAttribute('tenant');
+        $config = $this->settings->publicConfig($tenant);
+        $config['reviews_summary'] = $this->reviews->publicBadge((int) $tenant['id']);
+
+        return $this->json($response, $config);
     }
 
     /** GET /api/public/gallery */

@@ -2303,6 +2303,14 @@
                 <button type="button" @click="openChat()" class="hover:text-[#C5A880] transition">
                     Chat<span x-show="client && chatUnread > 0" class="ml-1 rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white" x-text="chatUnread > 9 ? '9+' : chatUnread"></span>
                 </button>
+                <button type="button" x-show="config.enable_reviews !== false" @click="openReviews()"
+                        class="inline-flex items-center gap-1.5 hover:text-[#C5A880] transition">
+                    <span>Comentarios</span>
+                    <span class="inline-flex items-center gap-0.5 rounded-full bg-[#C8AA7E]/20 px-2 py-0.5 text-[10px] font-extrabold text-[#C8AA7E]">
+                        <span>★</span>
+                        <span x-text="(reviews.summary.total > 0) ? (Number(reviews.summary.average || 0).toFixed(1) + ' (' + reviews.summary.total + ')') : 'Nuevo'"></span>
+                    </span>
+                </button>
                 <button type="button" x-show="client" @click="openProfile('appointments')" class="hover:text-[#C5A880] transition">Mi perfil</button>
                 <button type="button" x-show="!client" @click="openAuth('login')" class="hover:text-[#C5A880] transition">Iniciar sesión</button>
             </nav>
@@ -2405,6 +2413,167 @@
 
             <div class="ms-modal-footer border-t border-slate-100 px-5 py-3.5">
                 <button type="button" class="btn-primary min-h-[44px] w-full py-2.5 text-xs" @click="legalModal = null">Entendido</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================================ MODAL: COMENTARIOS Y CALIFICACIÓN CON ESTRELLAS -->
+    <div x-show="reviewsModal" x-cloak x-transition.opacity
+         class="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-[#121214]/65 p-0 md:p-4 backdrop-blur-sm"
+         @click.self="reviewsModal = false" @keydown.escape.window="reviewsModal = false">
+        <div class="ms-modal-sheet bg-white shadow-2xl">
+            <!-- Cabecera fija + Resumen -->
+            <div class="ms-modal-header border-b border-slate-100 px-5 py-4 space-y-3">
+                <div class="flex items-start justify-between gap-3">
+                    <div class="min-w-0">
+                        <h2 class="truncate text-lg font-extrabold text-slate-900">Comentarios y calificaciones</h2>
+                        <p class="truncate text-xs text-slate-500" x-text="config.name"></p>
+                    </div>
+                    <button type="button" @click="reviewsModal = false" class="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Cerrar">
+                        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
+                    </button>
+                </div>
+
+                <!-- Tarjeta resumen de promedio + botón Escribir comentario -->
+                <div class="flex items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/80 px-4 py-3">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <div class="text-center shrink-0">
+                            <p class="text-2xl font-extrabold leading-none text-slate-900" x-text="reviews.summary.total > 0 ? Number(reviews.summary.average || 0).toFixed(1) : '—'"></p>
+                            <div class="mt-1 flex items-center justify-center gap-0.5 text-xs" style="color: #C8AA7E;">
+                                <template x-for="st in 5" :key="'avg-s-' + st">
+                                    <span x-text="st <= Math.round(reviews.summary.average || 0) ? '★' : '☆'"></span>
+                                </template>
+                            </div>
+                        </div>
+                        <div class="min-w-0">
+                            <p class="text-xs font-bold text-slate-800" x-text="reviews.summary.total === 1 ? '1 opinión verificada' : (reviews.summary.total + ' opiniones verificadas')"></p>
+                            <p class="text-[11px] text-slate-500">Solo clientes con cita completada</p>
+                        </div>
+                    </div>
+                    <button type="button"
+                            @click="reviews.showForm = !reviews.showForm"
+                            class="btn-primary min-h-[38px] px-3 py-1.5 text-xs shrink-0">
+                        <span x-text="reviews.showForm ? 'Ver opiniones' : 'Escribir comentario'"></span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Cuerpo scrollable -->
+            <div class="ms-modal-body px-5 py-4 space-y-4">
+                <!-- Formulario para calificar (clientes verificados) -->
+                <div x-show="reviews.showForm" x-transition class="rounded-2xl border border-brand/35 bg-soft/40 p-4 space-y-3">
+                    <!-- Caso 1: Invitado sin sesión -->
+                    <div x-show="!client" class="text-center space-y-2.5 py-2">
+                        <p class="text-sm font-bold text-slate-900">Inicia sesión para dejar tu calificación</p>
+                        <p class="text-xs text-slate-600">Solo los clientes que ya completaron una cita en este estudio pueden publicar un comentario.</p>
+                        <button type="button" @click="reviewsModal = false; openAuth('login')" class="btn-primary min-h-[42px] text-xs">
+                            Iniciar sesión / Crear cuenta
+                        </button>
+                    </div>
+
+                    <!-- Caso 2: Cliente con sesión pero sin citas completadas pendientes de calificar -->
+                    <div x-show="client && !reviews.can_review" class="rounded-xl bg-white/80 p-3.5 text-center space-y-1">
+                        <p class="text-xs font-extrabold text-slate-800"
+                           x-text="reviews.has_completed_appointments ? '¡Gracias! Ya calificaste todas tus citas completadas.' : 'Aún no tienes citas completadas en este estudio.'"></p>
+                        <p class="text-[11px] text-slate-500"
+                           x-text="reviews.has_completed_appointments ? 'Cuando completes una nueva visita podrás publicar otro comentario.' : 'Una vez que asistas y se complete tu primera cita podrás compartir tu experiencia aquí.'"></p>
+                    </div>
+
+                    <!-- Caso 3: Cliente elegible -->
+                    <form x-show="client && reviews.can_review" @submit.prevent="submitReview()" class="space-y-3">
+                        <div x-show="(reviews.eligible_appointments || []).length > 1">
+                            <label class="label">Cita que deseas calificar</label>
+                            <select class="input bg-white text-xs" x-model="reviews.form.appointment_id">
+                                <template x-for="a in reviews.eligible_appointments" :key="'el-a-' + a.id">
+                                    <option :value="a.id" x-text="a.service_name + ' · ' + Fmt.dateShort(a.appointment_date)"></option>
+                                </template>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label class="label">Tu calificación</label>
+                            <div class="mt-1 flex items-center gap-1.5">
+                                <template x-for="star in 5" :key="'pick-s-' + star">
+                                    <button type="button"
+                                            @click="reviews.form.rating = star"
+                                            class="grid h-10 w-10 place-items-center rounded-xl border transition active:scale-95 text-2xl leading-none"
+                                            :class="star <= reviews.form.rating ? 'border-[#C8AA7E] bg-white shadow-xs' : 'border-slate-200 bg-white/60 opacity-45'"
+                                            style="color: #C8AA7E;"
+                                            :aria-label="star + ' estrellas'">★</button>
+                                </template>
+                                <span class="ml-1 text-xs font-bold text-slate-700" x-text="reviews.form.rating + ' / 5'"></span>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="label">Cuéntanos tu experiencia</label>
+                            <textarea rows="3" class="input bg-white" x-model="reviews.form.comment" minlength="3" maxlength="1500" required
+                                      placeholder="¿Qué te pareció la atención, puntualidad y resultado del servicio?"></textarea>
+                        </div>
+
+                        <div class="flex justify-end gap-2">
+                            <button type="button" class="btn-light min-h-[40px] text-xs" @click="reviews.showForm = false">Cancelar</button>
+                            <button type="submit" class="btn-primary min-h-[40px] text-xs" :disabled="reviews.submitting"
+                                    x-text="reviews.submitting ? 'Publicando…' : 'Publicar comentario'"></button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- Desglose rápido por estrellas (cuando hay opiniones) -->
+                <div x-show="reviews.summary.total > 0 && !reviews.showForm" class="space-y-1.5 rounded-2xl border border-slate-100 bg-slate-50/50 p-3">
+                    <template x-for="s in [5, 4, 3, 2, 1]" :key="'dist-' + s">
+                        <div class="flex items-center gap-2 text-[11px]">
+                            <span class="w-8 shrink-0 font-bold text-slate-600" x-text="s + ' ★'"></span>
+                            <div class="h-2 flex-1 overflow-hidden rounded-full bg-slate-200/80">
+                                <div class="h-full rounded-full transition-all"
+                                     style="background-color: #C8AA7E;"
+                                     :style="'width:' + (reviews.summary.total > 0 ? Math.round(((reviews.summary.distribution?.[s] || 0) / reviews.summary.total) * 100) : 0) + '%; background-color:#C8AA7E;'"></div>
+                            </div>
+                            <span class="w-6 shrink-0 text-right font-semibold text-slate-500" x-text="reviews.summary.distribution?.[s] || 0"></span>
+                        </div>
+                    </template>
+                </div>
+
+                <!-- Lista de comentarios públicos -->
+                <div x-show="reviews.loading" class="py-8 text-center text-xs text-slate-400">Cargando comentarios…</div>
+
+                <div x-show="!reviews.loading && reviews.items.length" class="space-y-3">
+                    <template x-for="rev in reviews.items" :key="'pub-rev-' + rev.id">
+                        <article class="rounded-2xl border border-slate-200/80 bg-white p-4 space-y-2 shadow-2xs">
+                            <div class="flex items-start justify-between gap-2">
+                                <div class="min-w-0">
+                                    <p class="truncate text-sm font-extrabold text-slate-900" x-text="rev.client_name"></p>
+                                    <p class="text-[11px] text-slate-500">
+                                        <span x-text="rev.service_name"></span> · <span x-text="Fmt.dateShort((rev.created_at || '').slice(0, 10))"></span>
+                                    </p>
+                                </div>
+                                <div class="flex shrink-0 items-center gap-0.5 text-sm leading-none" style="color: #C8AA7E;" :aria-label="rev.rating + ' de 5 estrellas'">
+                                    <template x-for="st in 5" :key="'rv-' + rev.id + '-' + st">
+                                        <span x-text="st <= rev.rating ? '★' : '☆'"></span>
+                                    </template>
+                                </div>
+                            </div>
+
+                            <p class="text-xs sm:text-sm leading-relaxed text-slate-700 whitespace-pre-line" x-text="rev.comment"></p>
+
+                            <!-- Respuesta oficial del estudio -->
+                            <div x-show="rev.owner_reply" class="mt-2 rounded-xl border border-brand/25 bg-soft/45 px-3.5 py-2.5 text-xs space-y-0.5">
+                                <p class="font-extrabold text-brand-ink" x-text="'Respuesta de ' + (config.name || 'el estudio')"></p>
+                                <p class="text-slate-700 whitespace-pre-line" x-text="rev.owner_reply"></p>
+                            </div>
+                        </article>
+                    </template>
+                </div>
+
+                <div x-show="!reviews.loading && !reviews.items.length" class="rounded-2xl bg-slate-50 p-8 text-center space-y-1">
+                    <p class="text-sm font-bold text-slate-700">Aún no hay comentarios publicados</p>
+                    <p class="text-xs text-slate-500">Sé el primero en compartir tu experiencia tras completar tu cita.</p>
+                </div>
+            </div>
+
+            <!-- Pie fijo -->
+            <div class="ms-modal-footer flex justify-end border-t border-slate-100 px-5 py-3.5">
+                <button type="button" class="btn-light min-h-[44px]" @click="reviewsModal = false">Cerrar</button>
             </div>
         </div>
     </div>

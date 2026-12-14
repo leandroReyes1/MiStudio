@@ -57,7 +57,7 @@ function admin() {
         { value: 0, label: 'Domingo' },
     ];
 
-    const SECTIONS = ['agenda', 'clients', 'messages', 'services', 'products', 'orders', 'promotions', 'staff', 'gallery', 'settings', 'closure'];
+    const SECTIONS = ['agenda', 'clients', 'messages', 'services', 'products', 'orders', 'promotions', 'staff', 'gallery', 'settings', 'closure', 'reviews'];
 
     const SOCIAL_NETWORKS = [
         { key: 'instagram_url', label: 'Instagram', placeholder: '@minegocio' },
@@ -84,6 +84,7 @@ function admin() {
         { key: 'promotions', label: 'Promociones',          hint: 'Publicar y gestionar anuncios, lealtad y membresías' },
         { key: 'gallery',    label: 'Galería de trabajos',  hint: 'Subir, ordenar o quitar fotografías' },
         { key: 'closure',    label: 'Cierre temporal',      hint: 'Activar o levantar cierres del local' },
+        { key: 'reviews',    label: 'Comentarios',          hint: 'Ver, responder y moderar calificaciones con estrellas' },
     ];
 
     const DEFAULT_STAFF_PERMISSIONS = ['agenda', 'clients', 'messages', 'orders'];
@@ -151,6 +152,17 @@ function admin() {
         clients: { q: '', page: 1, items: [], meta: {}, loading: false },
         inbox: { q: '', filter: 'all', items: [], loading: false },
         newChatPicker: { q: '', items: [], loading: false },
+        reviewsUnrepliedCount: 0,
+        reviewsAdmin: {
+            items: [],
+            summary: { average: 0, total: 0, visible_total: 0, unreplied_count: 0, distribution: { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 } },
+            filter: 'all',
+            rating: '',
+            loading: false,
+            replyingId: null,
+            replyDraft: '',
+            savingReply: false,
+        },
         chatUnreadTotal: 0,
         _lastChatUnreadTotal: null,
         _lastApptAlertId: null,
@@ -814,6 +826,9 @@ function admin() {
             if (this.section === 'closure') {
                 this.initClosureForm();
             }
+            if (this.section === 'reviews') {
+                this.loadAdminReviews();
+            }
         },
 
         get staffLabel() { return this.settings.staff_label || 'Especialista'; },
@@ -1044,6 +1059,9 @@ function admin() {
                 { id: 'settings', label: 'Configuración', icon: 'M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 0 0-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 0 0-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 0 0-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 0 0-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 0 0 1.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z' },
                 { id: 'closure', label: 'Cerrar', icon: 'M12 15v2m-6 4h12a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2Zm10-10V7a4 4 0 0 0-8 0v4h8Z' },
             );
+            if (this.settings.enable_reviews !== false) {
+                items.push({ id: 'reviews', label: 'Comentarios', icon: 'M11.48 3.499a.562.562 0 0 1 1.04 0l2.125 5.111a.563.563 0 0 0 .475.345l5.518.442c.499.04.701.663.321.988l-4.204 3.602a.563.563 0 0 0-.182.557l1.285 5.385a.562.562 0 0 1-.84.61l-4.725-2.885a.562.562 0 0 0-.586 0L6.982 20.54a.562.562 0 0 1-.84-.61l1.285-5.386a.562.562 0 0 0-.182-.557l-4.204-3.602a.562.562 0 0 1 .321-.988l5.518-.442a.563.563 0 0 0 .475-.345L11.48 3.5Z' });
+            }
             return items.filter((item) => this.canAccess(item.id));
         },
 
@@ -2270,6 +2288,9 @@ function admin() {
                     this.chatUnreadTotal = data.chat_unread_total;
                     this._lastChatUnreadTotal = data.chat_unread_total;
                 }
+                if (typeof data.reviews_unreplied_count === 'number') {
+                    this.reviewsUnrepliedCount = data.reviews_unreplied_count;
+                }
 
                 // 4. Recordatorios internos de citas próximas (1 hora y 15 min antes) cuando el panel está abierto
                 if (Array.isArray(data.upcoming_reminders) && data.upcoming_reminders.length && this.canAccess('agenda')) {
@@ -2848,8 +2869,89 @@ function admin() {
                 const { data } = await Api.put('/api/admin/settings', { [key]: next });
                 this.settings = data;
                 this.settingsForm[key] = data[key];
-                const label = key === 'enable_products' ? 'Productos' : (key === 'enable_retouch' ? 'Retoques' : 'Promociones');
+                const label = key === 'enable_products'
+                    ? 'Productos'
+                    : (key === 'enable_retouch'
+                        ? 'Retoques'
+                        : (key === 'enable_reviews' ? 'Comentarios y estrellas' : 'Promociones'));
                 this.notify(next ? `Módulo "${label}" habilitado.` : `Módulo "${label}" desactivado.`);
+            } catch (error) {
+                this.notify(error.message, 'error');
+            }
+        },
+
+        // ============================================================ Comentarios y Calificación con Estrellas
+        async loadAdminReviews() {
+            this.reviewsAdmin.loading = true;
+            try {
+                const params = {};
+                if (this.reviewsAdmin.filter && this.reviewsAdmin.filter !== 'all') params.filter = this.reviewsAdmin.filter;
+                if (this.reviewsAdmin.rating) params.rating = this.reviewsAdmin.rating;
+                const { data } = await Api.get('/api/admin/reviews', params);
+                this.reviewsAdmin.items = data?.reviews || [];
+                if (data?.summary) {
+                    this.reviewsAdmin.summary = data.summary;
+                    this.reviewsUnrepliedCount = Number(data.summary.unreplied_count || 0);
+                }
+            } catch (error) {
+                this.notify(error.message, 'error');
+            } finally {
+                this.reviewsAdmin.loading = false;
+            }
+        },
+
+        setReviewsFilter(filter) {
+            if (this.reviewsAdmin.filter === filter) return;
+            this.reviewsAdmin.filter = filter;
+            this.loadAdminReviews();
+        },
+
+        setReviewsRatingFilter(rating) {
+            if (this.reviewsAdmin.rating === rating) return;
+            this.reviewsAdmin.rating = rating;
+            this.loadAdminReviews();
+        },
+
+        startReviewReply(rev) {
+            this.reviewsAdmin.replyingId = rev.id;
+            this.reviewsAdmin.replyDraft = rev.owner_reply || '';
+        },
+
+        async saveReviewReply(rev) {
+            if (this.reviewsAdmin.savingReply) return;
+            this.reviewsAdmin.savingReply = true;
+            try {
+                const { data } = await Api.post(`/api/admin/reviews/${rev.id}/reply`, {
+                    owner_reply: this.reviewsAdmin.replyDraft,
+                });
+                if (data?.review) {
+                    this.reviewsAdmin.items = this.reviewsAdmin.items.map((x) => (x.id === rev.id ? data.review : x));
+                }
+                if (data?.summary) {
+                    this.reviewsAdmin.summary = data.summary;
+                    this.reviewsUnrepliedCount = Number(data.summary.unreplied_count || 0);
+                }
+                this.reviewsAdmin.replyingId = null;
+                this.reviewsAdmin.replyDraft = '';
+                this.notify('Respuesta pública guardada.');
+            } catch (error) {
+                this.notify(error.message, 'error');
+            } finally {
+                this.reviewsAdmin.savingReply = false;
+            }
+        },
+
+        async toggleReviewVisibility(rev) {
+            const next = !rev.is_visible;
+            try {
+                const { data } = await Api.patch(`/api/admin/reviews/${rev.id}/visibility`, { is_visible: next });
+                if (data?.review) {
+                    this.reviewsAdmin.items = this.reviewsAdmin.items.map((x) => (x.id === rev.id ? data.review : x));
+                }
+                if (data?.summary) {
+                    this.reviewsAdmin.summary = data.summary;
+                }
+                this.notify(next ? 'Comentario visible en el portal.' : 'Comentario ocultado del portal.');
             } catch (error) {
                 this.notify(error.message, 'error');
             }

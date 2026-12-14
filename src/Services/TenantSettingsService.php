@@ -66,6 +66,7 @@ final class TenantSettingsService
             'products_pickup_enabled'   => array_key_exists('products_pickup_enabled', $tenant) ? (bool) $tenant['products_pickup_enabled'] : true,
             'products_delivery_enabled' => (bool) ($tenant['products_delivery_enabled'] ?? false),
             'enable_promotions'           => (bool) ($tenant['enable_promotions'] ?? false),
+            'enable_reviews'              => array_key_exists('enable_reviews', $tenant) ? (bool) $tenant['enable_reviews'] : true,
             'enable_retouch'              => (bool) ($tenant['enable_retouch'] ?? false),
             'retouch_payment_days_before' => max(0, min(30, (int) ($tenant['retouch_payment_days_before'] ?? 1))),
             'auto_confirm_appointments'   => (bool) ($tenant['auto_confirm_appointments'] ?? false),
@@ -114,6 +115,7 @@ final class TenantSettingsService
         $tenant['products_pickup_enabled'] = array_key_exists('products_pickup_enabled', $tenant) ? (bool) $tenant['products_pickup_enabled'] : true;
         $tenant['products_delivery_enabled'] = (bool) ($tenant['products_delivery_enabled'] ?? false);
         $tenant['enable_promotions'] = (bool) ($tenant['enable_promotions'] ?? false);
+        $tenant['enable_reviews'] = array_key_exists('enable_reviews', $tenant) ? (bool) $tenant['enable_reviews'] : true;
         $tenant['enable_retouch'] = (bool) ($tenant['enable_retouch'] ?? false);
         $tenant['retouch_payment_days_before'] = max(0, min(30, (int) ($tenant['retouch_payment_days_before'] ?? 1)));
         $tenant['auto_confirm_appointments'] = (bool) ($tenant['auto_confirm_appointments'] ?? false);
@@ -407,6 +409,7 @@ final class TenantSettingsService
             'products_pickup_enabled'   => $v->bool('products_pickup_enabled', default: true),
             'products_delivery_enabled' => $v->bool('products_delivery_enabled', default: false),
             'enable_promotions'           => $v->bool('enable_promotions', default: false),
+            'enable_reviews'              => $v->bool('enable_reviews', default: true),
             'enable_retouch'              => $v->bool('enable_retouch', default: false),
             'retouch_payment_days_before' => $v->int('retouch_payment_days_before', min: 0, max: 30) ?? 1,
             'auto_confirm_appointments'   => $v->bool('auto_confirm_appointments', default: false),

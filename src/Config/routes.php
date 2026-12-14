@@ -13,6 +13,7 @@ use App\Controllers\Admin\MembershipController;
 use App\Controllers\Admin\OrderController as AdminOrderController;
 use App\Controllers\Admin\ProductController;
 use App\Controllers\Admin\PromotionController;
+use App\Controllers\Admin\ReviewController as AdminReviewController;
 use App\Controllers\Admin\ServiceController;
 use App\Controllers\Admin\SettingsController;
 use App\Controllers\Admin\StaffController;
@@ -27,6 +28,7 @@ use App\Controllers\Portal\ClientAuthController;
 use App\Controllers\Portal\LoyaltyMembershipController;
 use App\Controllers\Portal\OrderController as PortalOrderController;
 use App\Controllers\Portal\PortalController;
+use App\Controllers\Portal\ReviewController as PortalReviewController;
 use App\Middlewares\OwnerAuthMiddleware;
 use App\Middlewares\RateLimitMiddleware;
 use App\Middlewares\RoleMiddleware;
@@ -164,6 +166,8 @@ return static function (App $app): void {
         $group->get('/gallery', [PortalController::class, 'gallery']);
         $group->get('/products', [PortalController::class, 'products']);
         $group->get('/promotions', [PortalController::class, 'promotions']);
+        $group->get('/reviews', [PortalReviewController::class, 'index']);
+        $group->post('/reviews', [PortalReviewController::class, 'store']);
         $group->get('/loyalty-cards', [LoyaltyMembershipController::class, 'loyaltyCards']);
         $group->get('/memberships', [LoyaltyMembershipController::class, 'memberships']);
         $group->post('/memberships/{id:[0-9]+}/purchase', [LoyaltyMembershipController::class, 'purchaseMembership']);
@@ -317,6 +321,13 @@ return static function (App $app): void {
         // Módulo: Cierre temporal (permiso 'closure')
         $group->put('/settings/closure', [SettingsController::class, 'updateClosure'])
             ->add(new StaffPermissionMiddleware('closure'));
+
+        // Módulo: Comentarios y calificación con estrellas (permiso 'reviews')
+        $group->group('', function (RouteCollectorProxy $m): void {
+            $m->get('/reviews', [AdminReviewController::class, 'index']);
+            $m->post('/reviews/{id:[0-9]+}/reply', [AdminReviewController::class, 'reply']);
+            $m->patch('/reviews/{id:[0-9]+}/visibility', [AdminReviewController::class, 'visibility']);
+        })->add(new StaffPermissionMiddleware('reviews'));
 
         // Web Push autenticado para Admin y Staff (hereda OwnerAuthMiddleware)
         $group->post('/push/subscribe', [PushController::class, 'subscribe']);
