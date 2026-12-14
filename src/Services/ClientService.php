@@ -23,9 +23,9 @@ final class ClientService
         private readonly ClientRepository $clients,
         private readonly AppointmentRepository $appointments,
         private readonly BookingPolicy $policy,
-        private readonly ?LoyaltyRepository $loyalty = null,
-        private readonly ?MembershipRepository $memberships = null,
-        private readonly ?OrderRepository $orders = null,
+        private readonly LoyaltyRepository $loyalty,
+        private readonly MembershipRepository $memberships,
+        private readonly OrderRepository $orders,
     ) {
     }
 
@@ -75,18 +75,11 @@ final class ClientService
             'client_membership_id' => $a['client_membership_id'] ?? null,
         ], $this->appointments->forClient($tenantId, $id, 50));
 
-        $client['memberships'] = $this->memberships !== null
-            ? $this->memberships->listForClient($tenantId, $id)
-            : [];
-        $client['loyalty_cards'] = $this->loyalty !== null
-            ? $this->loyalty->progressSummaryForClient($tenantId, $id)
-            : [];
-        $client['loyalty_events'] = $this->loyalty !== null
-            ? $this->loyalty->eventsForClient($tenantId, $id, 50)
-            : [];
-        $client['orders'] = $this->orders !== null
-            ? $this->orders->listByClient($tenantId, $id, 30)
-            : [];
+        $relatedIds = $this->clients->relatedIds($tenantId, $client);
+        $client['memberships'] = $this->memberships->listForClient($tenantId, $relatedIds);
+        $client['loyalty_cards'] = $this->loyalty->progressSummaryForClient($tenantId, $relatedIds);
+        $client['loyalty_events'] = $this->loyalty->eventsForClient($tenantId, $relatedIds, 50);
+        $client['orders'] = $this->orders->listByClient($tenantId, $relatedIds, 30);
 
         return $client;
     }

@@ -237,20 +237,39 @@ final class LoyaltyRepository extends Repository
         return ($row !== null && $row['secs'] !== null) ? max(0, (int) $row['secs']) : null;
     }
 
-    /** Resumen de tarjetas de lealtad del cliente para su expediente en Admin. @return list<array<string, mixed>> */
-    public function progressSummaryForClient(int $tenantId, int $clientId): array
+    /**
+     * Resumen de tarjetas de lealtad del cliente para su expediente en Admin.
+     *
+     * @param int|list<int> $clientIds
+     * @return list<array<string, mixed>>
+     */
+    public function progressSummaryForClient(int $tenantId, int|array $clientIds): array
     {
+        $ids = array_values(array_unique(array_filter(array_map('intval', is_array($clientIds) ? $clientIds : [$clientIds]))));
+        if ($ids === []) {
+            return [];
+        }
+
+        $placeholders = [];
+        $params = ['tenant_id' => $tenantId];
+        foreach ($ids as $i => $cid) {
+            $k = "cid_{$i}";
+            $placeholders[] = ":{$k}";
+            $params[$k] = $cid;
+        }
+        $in = implode(', ', $placeholders);
+
         $rows = $this->fetchAll(
-            'SELECT p.id AS progress_id, p.loyalty_card_id, p.current_stamps, p.redemptions_count,
+            "SELECT p.id AS progress_id, p.loyalty_card_id, p.current_stamps, p.redemptions_count,
                     p.ready_to_redeem, p.completed_at, p.last_stamped_at,
                     lc.title, lc.stamps_required, lc.reward_description, lc.validation_mode, lc.is_active,
-                    s.name AS service_name
+                    COALESCE(s.name, 'Servicio') AS service_name
              FROM client_loyalty_progress p
              INNER JOIN loyalty_cards lc ON lc.tenant_id = p.tenant_id AND lc.id = p.loyalty_card_id
-             INNER JOIN services s ON s.tenant_id = lc.tenant_id AND s.id = lc.service_id
-             WHERE p.tenant_id = :tenant_id AND p.client_id = :client_id
-             ORDER BY p.ready_to_redeem DESC, p.updated_at DESC',
-            ['tenant_id' => $tenantId, 'client_id' => $clientId],
+             LEFT JOIN services s ON s.tenant_id = lc.tenant_id AND s.id = lc.service_id
+             WHERE p.tenant_id = :tenant_id AND p.client_id IN ({$in})
+             ORDER BY p.ready_to_redeem DESC, p.updated_at DESC",
+            $params,
         );
 
         return array_map(static fn (array $r): array => [
@@ -267,18 +286,37 @@ final class LoyaltyRepository extends Repository
         ], $rows);
     }
 
-    /** Historial completo de sellos y canjes de un cliente para su expediente. @return list<array<string, mixed>> */
-    public function eventsForClient(int $tenantId, int $clientId, int $limit = 50): array
+    /**
+     * Historial completo de sellos y canjes de un cliente para su expediente.
+     *
+     * @param int|list<int> $clientIds
+     * @return list<array<string, mixed>>
+     */
+    public function eventsForClient(int $tenantId, int|array $clientIds, int $limit = 50): array
     {
+        $ids = array_values(array_unique(array_filter(array_map('intval', is_array($clientIds) ? $clientIds : [$clientIds]))));
+        if ($ids === []) {
+            return [];
+        }
+
+        $placeholders = [];
+        $params = ['tenant_id' => $tenantId, 'limit' => $limit];
+        foreach ($ids as $i => $cid) {
+            $k = "cid_{$i}";
+            $placeholders[] = ":{$k}";
+            $params[$k] = $cid;
+        }
+        $in = implode(', ', $placeholders);
+
         return $this->fetchAll(
-            'SELECT e.id, e.event_type, e.source, e.cycle_number, e.notes, e.created_at,
-                    lc.title AS card_title, s.name AS service_name
+            "SELECT e.id, e.event_type, e.source, e.cycle_number, e.notes, e.created_at,
+                    lc.title AS card_title, COALESCE(s.name, 'Servicio') AS service_name
              FROM client_loyalty_events e
              INNER JOIN loyalty_cards lc ON lc.tenant_id = e.tenant_id AND lc.id = e.loyalty_card_id
-             INNER JOIN services s ON s.tenant_id = lc.tenant_id AND s.id = lc.service_id
-             WHERE e.tenant_id = :tenant_id AND e.client_id = :client_id
-             ORDER BY e.id DESC LIMIT :limit',
-            ['tenant_id' => $tenantId, 'client_id' => $clientId, 'limit' => $limit],
+             LEFT JOIN services s ON s.tenant_id = lc.tenant_id AND s.id = lc.service_id
+             WHERE e.tenant_id = :tenant_id AND e.client_id IN ({$in})
+             ORDER BY e.id DESC LIMIT :limit",
+            $params,
         );
     }
 

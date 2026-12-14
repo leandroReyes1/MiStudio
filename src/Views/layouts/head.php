@@ -102,7 +102,7 @@
 <meta name="theme-color" content="<?= $e($seoThemeColor) ?>">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="<?= ($appConfig['scope'] ?? 'portal') === 'admin' ? 'MiStudio Admin' : 'MiStudio' ?>">
 <?php
     $pwaScope = (string) ($appConfig['scope'] ?? 'portal');
@@ -139,6 +139,12 @@
         window.__pwaDeferredPrompt = event;
         window.dispatchEvent(new CustomEvent('pwa-install-ready'));
     });
+    if ('serviceWorker' in navigator && window.isSecureContext && (window.APP.scope === 'portal' || window.APP.scope === 'admin')) {
+        window.addEventListener('load', function () {
+            var swBase = window.APP.basePath || '';
+            navigator.serviceWorker.register(swBase + '/sw.js', { scope: swBase + '/' }).catch(function () {});
+        });
+    }
     (function () {
         var key = 'citas_theme_' + (window.APP.scope || 'portal') + '_' + (window.APP.tenantSlug || 'default');
         var saved = null;
@@ -532,6 +538,62 @@
     .nagual-logo--dark { display: none; }
     html.dark .nagual-logo--light { display: none; }
     html.dark .nagual-logo--dark { display: block; }
+
+    /* ================================================================
+       Modales y Bottom-Sheets unificados (.ms-modal-sheet / .ms-modal-dialog)
+       ================================================================ */
+    .ms-modal-sheet,
+    .ms-modal-dialog {
+        width: 100%;
+        height: 84dvh;
+        max-height: 700px;
+        border-radius: 1.5rem 1.5rem 0 0;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+    }
+    @media (min-width: 768px) {
+        .ms-modal-sheet,
+        .ms-modal-dialog {
+            width: 100%;
+            max-width: 580px;
+            height: 640px;
+            max-height: 88vh;
+            border-radius: 1.5rem;
+        }
+    }
+    .ms-modal-header {
+        flex-shrink: 0;
+    }
+    .ms-modal-body {
+        flex: 1 1 0%;
+        min-height: 0;
+        overflow-y: auto;
+        overflow-x: hidden;
+    }
+    .ms-modal-footer {
+        flex-shrink: 0;
+    }
+    /* Campos en modo solo lectura (fieldset disabled) */
+    fieldset:disabled input:not([type="checkbox"]):not([type="radio"]),
+    fieldset:disabled textarea,
+    fieldset:disabled select {
+        opacity: 0.88;
+        cursor: default;
+        background-color: #F8FAFC;
+        border-color: #E2E8F0;
+    }
+    fieldset:disabled button.dropdown-trigger {
+        opacity: 0.88;
+        cursor: default;
+        pointer-events: none;
+    }
+    html.dark fieldset:disabled input:not([type="checkbox"]):not([type="radio"]),
+    html.dark fieldset:disabled textarea,
+    html.dark fieldset:disabled select {
+        background-color: rgba(255, 255, 255, 0.04);
+        border-color: rgba(255, 255, 255, 0.08);
+    }
 </style>
 <style type="text/tailwindcss">
     @layer components {

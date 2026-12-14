@@ -62,6 +62,7 @@ return static function (App $app): void {
     $app->get('/forgot-password[/]', [PageController::class, 'forgotPassword']);
     $app->get('/reset-password[/]', [PageController::class, 'resetPassword']);
     $app->get('/manifest.webmanifest', [PageController::class, 'manifest']);
+    $app->get('/manifest.json', [PageController::class, 'manifest']);
     $app->get('/pwa-icon/{size:192|512}.png', [PageController::class, 'pwaIcon']);
     $app->get('/robots.txt', [PageController::class, 'robotsTxt']);
     $app->get('/sitemap.xml', [PageController::class, 'sitemapXml']);

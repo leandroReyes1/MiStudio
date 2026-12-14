@@ -1786,6 +1786,15 @@
                         </button>
 
                         <form x-show="settingsOpen.business" x-transition class="space-y-5 border-t border-slate-100 p-5" @submit.prevent="saveSettings()">
+                        <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5">
+                            <span class="text-xs font-semibold text-slate-600" x-text="editMode.settings ? 'Editando datos del negocio' : 'Modo solo lectura · Pulsa Editar para modificar'"></span>
+                            <button type="button" x-show="!editMode.settings" @click="startEdit('settings', 'settingsForm')"
+                                    class="btn-xs min-h-[36px] border-brand/40 bg-white text-brand-ink hover:bg-soft inline-flex items-center gap-1.5">
+                                <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Z"/></svg>
+                                Editar
+                            </button>
+                        </div>
+                        <fieldset :disabled="!editMode.settings" class="space-y-5 min-w-0">
                         <div class="grid gap-4 sm:grid-cols-2">
                             <div class="sm:col-span-2">
                                 <label class="label">Nombre del negocio, estudio o local</label>
@@ -1860,10 +1869,11 @@
                                 <p class="field-error" x-show="errors.booking_notice" x-text="errors.booking_notice"></p>
                             </div>
                         </div>
+                        </fieldset>
 
-                        <div class="flex justify-end gap-2 border-t border-slate-100 pt-4">
-                            <button type="button" class="btn-light" @click="resetSettingsForm()">Descartar</button>
-                            <button type="submit" class="btn-primary" :disabled="saving" x-text="saving ? 'Guardando…' : 'Guardar cambios'"></button>
+                        <div x-show="editMode.settings" class="flex justify-end gap-2 border-t border-slate-100 pt-4">
+                            <button type="button" class="btn-light min-h-[44px]" @click="cancelEdit('settings', 'settingsForm')">Cancelar edición</button>
+                            <button type="submit" class="btn-primary min-h-[44px]" :disabled="saving" x-text="saving ? 'Guardando…' : 'Guardar cambios'"></button>
                         </div>
                         </form>
                     </div>
@@ -1888,10 +1898,19 @@
                         </button>
 
                         <form x-show="settingsOpen.schedule" x-transition class="space-y-4 border-t border-slate-100 p-5" @submit.prevent="saveBusinessSchedule()">
-                            <div class="flex flex-wrap items-center justify-between gap-3">
-                                <p class="text-xs text-slate-500 max-w-xl">Define el horario habitual de tu local. Quienes tengan <strong>Horario completo</strong> en tu equipo lo usarán automáticamente (si aún no hay equipo registrado, se habilitará atención de planta).</p>
-                                <button type="button" class="btn-xs shrink-0 ring-slate-200 text-slate-600 hover:bg-slate-50" @click="applyDefaultBusinessHours()">Lunes a Sábado 9–19</button>
+                            <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5">
+                                <span class="text-xs font-semibold text-slate-600" x-text="editMode.schedule ? 'Editando horario general' : 'Modo solo lectura · Pulsa Editar para modificar'"></span>
+                                <div class="flex items-center gap-2">
+                                    <button type="button" x-show="editMode.schedule" class="btn-xs shrink-0 ring-slate-200 text-slate-600 hover:bg-slate-50" @click="applyDefaultBusinessHours()">Lunes a Sábado 9–19</button>
+                                    <button type="button" x-show="!editMode.schedule" @click="startEdit('schedule')"
+                                            class="btn-xs min-h-[36px] border-brand/40 bg-white text-brand-ink hover:bg-soft inline-flex items-center gap-1.5">
+                                        <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Z"/></svg>
+                                        Editar
+                                    </button>
+                                </div>
                             </div>
+                            <p class="text-xs text-slate-500 max-w-xl">Define el horario habitual de tu local. Quienes tengan <strong>Horario completo</strong> en tu equipo lo usarán automáticamente (si aún no hay equipo registrado, se habilitará atención de planta).</p>
+                        <fieldset :disabled="!editMode.schedule" class="space-y-4 min-w-0">
 
                         <div class="divide-y divide-slate-100 rounded-2xl border border-slate-200">
                             <template x-for="day in businessScheduleDays" :key="day.day_of_week">
@@ -1928,10 +1947,11 @@
                             </template>
                         </div>
                         <p class="field-error" x-show="businessScheduleErrors.schedules" x-text="businessScheduleErrors.schedules"></p>
+                        </fieldset>
 
-                        <div class="flex justify-end gap-2 border-t border-slate-100 pt-3">
-                            <button type="button" class="btn-light" @click="syncBusinessSchedule()">Descartar</button>
-                            <button type="submit" class="btn-primary" :disabled="savingBusinessSchedule" x-text="savingBusinessSchedule ? 'Guardando…' : 'Guardar horario general'"></button>
+                        <div x-show="editMode.schedule" class="flex justify-end gap-2 border-t border-slate-100 pt-3">
+                            <button type="button" class="btn-light min-h-[44px]" @click="cancelEdit('schedule')">Cancelar edición</button>
+                            <button type="submit" class="btn-primary min-h-[44px]" :disabled="savingBusinessSchedule" x-text="savingBusinessSchedule ? 'Guardando…' : 'Guardar cambios'"></button>
                         </div>
                         </form>
                     </div>
@@ -2103,16 +2123,13 @@
     </div>
 
     <!-- ================================================================ MODALES -->
-    <div x-show="modal" x-transition.opacity class="fixed z-50 flex items-end justify-center bg-[#121214]/65 backdrop-blur-sm sm:inset-0 sm:items-center sm:p-4"
+    <div x-show="modal" x-transition.opacity class="fixed z-50 flex items-end justify-center bg-[#121214]/65 backdrop-blur-sm md:inset-0 md:items-center md:p-4"
          :class="modal === 'chat' ? 'chat-sheet-viewport' : 'inset-0'"
          @keydown.escape.window="closeModal()">
-        <div class="w-full overflow-hidden bg-white shadow-2xl flex flex-col"
-             :class="[
-                modal === 'chat' ? 'h-full max-h-full rounded-none sm:h-auto sm:max-h-[92vh] sm:rounded-3xl' : 'max-h-[92vh] rounded-t-3xl sm:rounded-3xl',
-                modal === 'public_qr' ? 'sm:max-w-sm' : (modal === 'calendar_export' ? 'sm:max-w-md' : ((['schedule', 'client', 'welcome'].includes(modal) || (modal === 'staff' && !staffForm.use_business_schedule)) ? 'sm:max-w-2xl' : 'sm:max-w-lg'))
-             ]"
+        <div class="bg-white shadow-2xl"
+             :class="modal === 'chat' ? 'w-full h-full max-h-full rounded-none flex flex-col overflow-hidden md:ms-modal-dialog' : 'ms-modal-dialog'"
              @click.outside="closeModal()">
-            <div x-show="modal !== 'chat' && modal !== 'calendar_export' && modal !== 'public_qr'" class="flex-1 overflow-y-auto">
+            <div x-show="modal !== 'chat' && modal !== 'calendar_export' && modal !== 'public_qr'" class="flex min-h-0 flex-1 flex-col overflow-y-auto">
 
             <!-- ---------------------------------------------------- Modal de Bienvenida (una sola vez · has_seen_welcome) -->
             <template x-if="modal === 'welcome'">
@@ -2767,12 +2784,18 @@
 
             <!-- ---------------------------------------------------- Nueva cita / Retoque -->
             <template x-if="modal === 'appointment'">
-                <form class="w-full max-w-full overflow-x-hidden p-4 sm:p-6" @submit.prevent="saveAppointment()">
-                    <div class="flex items-center gap-2">
-                        <h2 class="text-lg font-bold text-slate-900" x-text="apptForm.is_retouch ? 'Agendar retoque' : 'Nueva cita manual'"></h2>
-                        <span x-show="apptForm.is_retouch" class="badge bg-amber-100 text-amber-800">Retoque</span>
+                <form class="flex h-full min-h-0 flex-col" @submit.prevent="saveAppointment()">
+                    <div class="ms-modal-header flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <h2 class="truncate text-lg font-bold text-slate-900" x-text="apptForm.is_retouch ? 'Agendar retoque' : 'Nueva cita manual'"></h2>
+                            <span x-show="apptForm.is_retouch" class="badge bg-amber-100 text-amber-800 shrink-0">Retoque</span>
+                        </div>
+                        <button type="button" @click="closeModal()" class="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Cerrar">
+                            <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" d="M6 18 18 6M6 6l12 12"/></svg>
+                        </button>
                     </div>
-                    <div class="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div class="ms-modal-body px-5 py-4">
+                    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <div class="min-w-0 sm:col-span-2" x-data="{ open: false }" @click.outside="open = false">
                             <label class="label" x-text="apptForm.is_retouch ? 'Servicio al que se le hará retoque' : 'Servicio'"></label>
                             <div class="relative">
@@ -2979,18 +3002,35 @@
                             Permitir fuera del horario laboral (requiere elegir <span class="lowercase" x-text="staffLabel"></span>)
                         </label>
                     </div>
-                    <div class="mt-6 flex justify-end gap-2">
-                        <button type="button" class="btn-light" @click="closeModal()">Cancelar</button>
-                        <button type="submit" class="btn-primary" :disabled="saving" x-text="saving ? 'Agendando…' : (apptForm.is_retouch ? 'Agendar retoque' : 'Agendar cita')"></button>
+                    </div>
+                    <div class="ms-modal-footer flex justify-end gap-2 border-t border-slate-100 px-5 py-3.5">
+                        <button type="button" class="btn-light min-h-[44px]" @click="closeModal()">Cancelar</button>
+                        <button type="submit" class="btn-primary min-h-[44px]" :disabled="saving" x-text="saving ? 'Agendando…' : (apptForm.is_retouch ? 'Agendar retoque' : 'Agendar cita')"></button>
                     </div>
                 </form>
             </template>
 
             <!-- ---------------------------------------------------- Producto -->
             <template x-if="modal === 'product'">
-                <form class="p-6" @submit.prevent="saveProduct()">
-                    <h2 class="text-lg font-bold text-slate-900" x-text="productForm.id ? 'Editar producto' : 'Nuevo producto'"></h2>
-                    <div class="mt-5 grid gap-4 sm:grid-cols-2">
+                <form class="flex h-full min-h-0 flex-col" @submit.prevent="saveProduct()">
+                    <div class="ms-modal-header flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+                        <div class="min-w-0">
+                            <h2 class="truncate text-lg font-bold text-slate-900" x-text="productForm.id ? (editMode.product ? 'Editar producto' : 'Detalle del producto') : 'Nuevo producto'"></h2>
+                            <p x-show="productForm.id && !editMode.product" class="text-[11px] text-slate-400">Modo solo lectura</p>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <button type="button" x-show="productForm.id && !editMode.product" @click="startEdit('product', 'productForm')"
+                                    class="btn-xs min-h-[36px] border-brand/40 bg-soft/60 text-brand-ink hover:bg-soft inline-flex items-center gap-1">
+                                <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Z"/></svg>
+                                Editar
+                            </button>
+                            <button type="button" @click="closeModal()" class="grid h-9 w-9 place-items-center rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Cerrar">
+                                <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" d="M6 18 18 6M6 6l12 12"/></svg>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="ms-modal-body px-5 py-4">
+                    <fieldset :disabled="!editMode.product" class="grid gap-4 sm:grid-cols-2 min-w-0">
                         <div class="sm:col-span-2">
                             <label class="label">Foto del producto <span class="normal-case text-slate-400">(opcional)</span></label>
                             <div class="flex items-center gap-4">
@@ -3034,10 +3074,21 @@
                             <textarea rows="3" class="input" x-model="productForm.description" maxlength="2000" placeholder="Características, presentación o uso del producto..."></textarea>
                             <p class="field-error" x-show="errors.description" x-text="errors.description"></p>
                         </div>
+                    </fieldset>
                     </div>
-                    <div class="mt-6 flex justify-end gap-2">
-                        <button type="button" class="btn-light" @click="closeModal()">Cancelar</button>
-                        <button type="submit" class="btn-primary" :disabled="saving" x-text="saving ? 'Guardando…' : 'Guardar producto'"></button>
+                    <div class="ms-modal-footer flex justify-end gap-2 border-t border-slate-100 px-5 py-3.5">
+                        <template x-if="editMode.product">
+                            <div class="flex w-full sm:w-auto justify-end gap-2">
+                                <button type="button" class="btn-light min-h-[44px]" @click="productForm.id ? cancelEdit('product', 'productForm') : closeModal()" x-text="productForm.id ? 'Cancelar edición' : 'Cancelar'"></button>
+                                <button type="submit" class="btn-primary min-h-[44px]" :disabled="saving" x-text="saving ? 'Guardando…' : 'Guardar cambios'"></button>
+                            </div>
+                        </template>
+                        <template x-if="!editMode.product">
+                            <div class="flex w-full sm:w-auto justify-end gap-2">
+                                <button type="button" class="btn-light min-h-[44px]" @click="closeModal()">Cerrar</button>
+                                <button type="button" class="btn-primary min-h-[44px]" @click="startEdit('product', 'productForm')">Editar</button>
+                            </div>
+                        </template>
                     </div>
                 </form>
             </template>
@@ -3069,9 +3120,25 @@
 
             <!-- ---------------------------------------------------- Servicio -->
             <template x-if="modal === 'service'">
-                <form class="p-6" @submit.prevent="saveService()">
-                    <h2 class="text-lg font-bold text-slate-900" x-text="serviceForm.id ? 'Editar servicio' : 'Nuevo servicio'"></h2>
-                    <div class="mt-5 grid gap-4 sm:grid-cols-2">
+                <form class="flex h-full min-h-0 flex-col" @submit.prevent="saveService()">
+                    <div class="ms-modal-header flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+                        <div class="min-w-0">
+                            <h2 class="truncate text-lg font-bold text-slate-900" x-text="serviceForm.id ? (editMode.service ? 'Editar servicio' : 'Detalle del servicio') : 'Nuevo servicio'"></h2>
+                            <p x-show="serviceForm.id && !editMode.service" class="text-[11px] text-slate-400">Modo solo lectura</p>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <button type="button" x-show="serviceForm.id && !editMode.service" @click="startEdit('service', 'serviceForm')"
+                                    class="btn-xs min-h-[36px] border-brand/40 bg-soft/60 text-brand-ink hover:bg-soft inline-flex items-center gap-1">
+                                <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Z"/></svg>
+                                Editar
+                            </button>
+                            <button type="button" @click="closeModal()" class="grid h-9 w-9 place-items-center rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Cerrar">
+                                <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" d="M6 18 18 6M6 6l12 12"/></svg>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="ms-modal-body px-5 py-4">
+                    <fieldset :disabled="!editMode.service" class="grid gap-4 sm:grid-cols-2 min-w-0">
                         <div class="sm:col-span-2">
                             <label class="label">Nombre</label>
                             <input class="input" x-model="serviceForm.name" maxlength="120">
@@ -3134,19 +3201,46 @@
                             Bloque ocupado en agenda: <strong x-text="Fmt.duration((+serviceForm.duration_minutes || 0) + (+serviceForm.buffer_minutes || 0))"></strong>
                             (servicio + limpieza). El cliente ve solo la duración del servicio.
                         </p>
+                    </fieldset>
                     </div>
-                    <div class="mt-6 flex justify-end gap-2">
-                        <button type="button" class="btn-light" @click="closeModal()">Cancelar</button>
-                        <button type="submit" class="btn-primary" :disabled="saving" x-text="saving ? 'Guardando…' : 'Guardar'"></button>
+                    <div class="ms-modal-footer flex justify-end gap-2 border-t border-slate-100 px-5 py-3.5">
+                        <template x-if="editMode.service">
+                            <div class="flex w-full sm:w-auto justify-end gap-2">
+                                <button type="button" class="btn-light min-h-[44px]" @click="serviceForm.id ? cancelEdit('service', 'serviceForm') : closeModal()" x-text="serviceForm.id ? 'Cancelar edición' : 'Cancelar'"></button>
+                                <button type="submit" class="btn-primary min-h-[44px]" :disabled="saving" x-text="saving ? 'Guardando…' : 'Guardar cambios'"></button>
+                            </div>
+                        </template>
+                        <template x-if="!editMode.service">
+                            <div class="flex w-full sm:w-auto justify-end gap-2">
+                                <button type="button" class="btn-light min-h-[44px]" @click="closeModal()">Cerrar</button>
+                                <button type="button" class="btn-primary min-h-[44px]" @click="startEdit('service', 'serviceForm')">Editar</button>
+                            </div>
+                        </template>
                     </div>
                 </form>
             </template>
 
             <!-- ---------------------------------------------------- Profesional -->
             <template x-if="modal === 'staff'">
-                <form class="p-6" @submit.prevent="saveStaff()">
-                    <h2 class="text-lg font-bold text-slate-900" x-text="(staffForm.id ? 'Editar ' : 'Nuevo ') + staffLabel.toLowerCase()"></h2>
-                    <div class="mt-5 grid gap-4 sm:grid-cols-2">
+                <form class="flex h-full min-h-0 flex-col" @submit.prevent="saveStaff()">
+                    <div class="ms-modal-header flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+                        <div class="min-w-0">
+                            <h2 class="truncate text-lg font-bold text-slate-900" x-text="staffForm.id ? (editMode.staff ? 'Editar ' + staffLabel.toLowerCase() : 'Detalle de ' + staffLabel.toLowerCase()) : ('Nuevo ' + staffLabel.toLowerCase())"></h2>
+                            <p x-show="staffForm.id && !editMode.staff" class="text-[11px] text-slate-400">Modo solo lectura</p>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <button type="button" x-show="staffForm.id && !editMode.staff" @click="startEdit('staff', 'staffForm')"
+                                    class="btn-xs min-h-[36px] border-brand/40 bg-soft/60 text-brand-ink hover:bg-soft inline-flex items-center gap-1">
+                                <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Z"/></svg>
+                                Editar
+                            </button>
+                            <button type="button" @click="closeModal()" class="grid h-9 w-9 place-items-center rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Cerrar">
+                                <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" d="M6 18 18 6M6 6l12 12"/></svg>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="ms-modal-body px-5 py-4">
+                    <fieldset :disabled="!editMode.staff" class="grid gap-4 sm:grid-cols-2 min-w-0">
                         <div class="sm:col-span-2">
                             <label class="label">Nombre</label>
                             <input class="input" x-model="staffForm.name" maxlength="120">
@@ -3297,10 +3391,21 @@
                             </div>
                             <p class="field-error" x-show="errors.schedules" x-text="errors.schedules"></p>
                         </div>
+                    </fieldset>
                     </div>
-                    <div class="mt-6 flex justify-end gap-2">
-                        <button type="button" class="btn-light" @click="closeModal()">Cancelar</button>
-                        <button type="submit" class="btn-primary" :disabled="saving" x-text="saving ? 'Guardando…' : 'Guardar'"></button>
+                    <div class="ms-modal-footer flex justify-end gap-2 border-t border-slate-100 px-5 py-3.5">
+                        <template x-if="editMode.staff">
+                            <div class="flex w-full sm:w-auto justify-end gap-2">
+                                <button type="button" class="btn-light min-h-[44px]" @click="staffForm.id ? cancelEdit('staff', 'staffForm') : closeModal()" x-text="staffForm.id ? 'Cancelar edición' : 'Cancelar'"></button>
+                                <button type="submit" class="btn-primary min-h-[44px]" :disabled="saving" x-text="saving ? 'Guardando…' : 'Guardar cambios'"></button>
+                            </div>
+                        </template>
+                        <template x-if="!editMode.staff">
+                            <div class="flex w-full sm:w-auto justify-end gap-2">
+                                <button type="button" class="btn-light min-h-[44px]" @click="closeModal()">Cerrar</button>
+                                <button type="button" class="btn-primary min-h-[44px]" @click="startEdit('staff', 'staffForm')">Editar</button>
+                            </div>
+                        </template>
                     </div>
                 </form>
             </template>
@@ -3382,55 +3487,71 @@
 
             <!-- ---------------------------------------------------- Expediente integral del cliente -->
             <template x-if="modal === 'client' && clientForm">
-                <form class="w-full max-w-full overflow-x-hidden p-4 sm:p-6 space-y-4" @submit.prevent="saveClient()">
-                    <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                        <div class="min-w-0">
-                            <div class="flex flex-wrap items-center gap-2">
-                                <h2 class="text-lg font-extrabold text-slate-900 truncate" x-text="clientForm.name || 'Expediente del cliente'"></h2>
-                                <span x-show="clientForm.has_active_membership" class="badge bg-violet-100 text-violet-800">Membresía activa</span>
+                <form class="flex h-full min-h-0 flex-col" @submit.prevent="saveClient()">
+                    <!-- Cabecera fija + pestañas -->
+                    <div class="ms-modal-header border-b border-slate-100 px-4 sm:px-5 pt-4 pb-3 space-y-3">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="min-w-0">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <h2 class="text-base sm:text-lg font-extrabold text-slate-900 truncate" x-text="clientForm.name || 'Expediente del cliente'"></h2>
+                                    <span x-show="clientForm.has_active_membership" class="badge bg-violet-100 text-violet-800 shrink-0">Membresía activa</span>
+                                </div>
+                                <p class="mt-0.5 text-xs text-slate-500">
+                                    <span x-text="clientForm.appointments_count"></span> citas ·
+                                    <span x-text="clientForm.no_show_count"></span> inasistencias ·
+                                    desde <span x-text="Fmt.dateShort(clientForm.created_at?.slice(0, 10))"></span>
+                                </p>
                             </div>
-                            <p class="mt-0.5 text-xs sm:text-sm text-slate-500">
-                                <span x-text="clientForm.appointments_count"></span> citas ·
-                                <span x-text="clientForm.no_show_count"></span> inasistencias ·
-                                cliente desde <span x-text="Fmt.dateShort(clientForm.created_at?.slice(0, 10))"></span>
-                            </p>
+                            <div class="flex items-center gap-1.5 shrink-0">
+                                <button type="button" x-show="clientDossierTab === 'summary' && !editMode.client" @click="startEdit('client', 'clientForm')"
+                                        class="btn-xs min-h-[36px] border-brand/40 bg-soft/60 text-brand-ink hover:bg-soft inline-flex items-center gap-1">
+                                    <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Z"/></svg>
+                                    Editar
+                                </button>
+                                <button type="button" @click="closeModal()" class="grid h-9 w-9 place-items-center rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Cerrar">
+                                    <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" d="M6 18 18 6M6 6l12 12"/></svg>
+                                </button>
+                            </div>
                         </div>
-                        <div class="flex flex-wrap shrink-0 items-center gap-2">
-                            <button type="button" x-show="settings.enable_retouch" @click="openNewRetouch(clientForm)" class="btn-xs min-h-[36px] ring-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100">
+
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <button type="button" x-show="settings.enable_retouch" @click="openNewRetouch(clientForm)" class="btn-xs min-h-[34px] ring-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100">
                                 Retoque
                             </button>
-                            <button type="button" @click="openClientChat(clientForm)" class="btn-xs min-h-[36px] ring-brand/40 text-brand hover:bg-soft inline-flex items-center gap-1">
+                            <button type="button" @click="openClientChat(clientForm)" class="btn-xs min-h-[34px] ring-brand/40 text-brand hover:bg-soft inline-flex items-center gap-1">
                                 <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 0 1-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8Z"/></svg>
                                 Chat
                             </button>
-                            <a :href="Fmt.wa(clientForm.phone.replace(/\D/g, '').length === 10 ? '52' + clientForm.phone.replace(/\D/g, '') : clientForm.phone.replace(/\D/g, ''))" target="_blank" rel="noopener" class="btn-xs min-h-[36px] inline-flex items-center ring-emerald-200 text-emerald-700 hover:bg-emerald-50">WhatsApp</a>
+                            <a :href="Fmt.wa(clientForm.phone.replace(/\D/g, '').length === 10 ? '52' + clientForm.phone.replace(/\D/g, '') : clientForm.phone.replace(/\D/g, ''))" target="_blank" rel="noopener" class="btn-xs min-h-[34px] inline-flex items-center ring-emerald-200 text-emerald-700 hover:bg-emerald-50">WhatsApp</a>
+                        </div>
+
+                        <!-- Pestañas del expediente integral -->
+                        <div class="no-scrollbar flex gap-1 overflow-x-auto rounded-2xl bg-slate-100 p-1 text-xs font-bold">
+                            <button type="button" @click="clientDossierTab = 'summary'"
+                                    class="shrink-0 flex-1 rounded-xl py-2 px-3 transition"
+                                    :class="clientDossierTab === 'summary' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'">
+                                Resumen y notas
+                            </button>
+                            <button type="button" @click="clientDossierTab = 'appointments'"
+                                    class="shrink-0 flex-1 rounded-xl py-2 px-3 transition"
+                                    :class="clientDossierTab === 'appointments' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'">
+                                Citas (<span x-text="(clientForm.appointments || []).length"></span>)
+                            </button>
+                            <button type="button" @click="clientDossierTab = 'loyalty'"
+                                    class="shrink-0 flex-1 rounded-xl py-2 px-3 transition"
+                                    :class="clientDossierTab === 'loyalty' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'">
+                                Lealtad y Membresías
+                            </button>
+                            <button type="button" x-show="settings.enable_products" @click="clientDossierTab = 'orders'"
+                                    class="shrink-0 flex-1 rounded-xl py-2 px-3 transition"
+                                    :class="clientDossierTab === 'orders' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'">
+                                Compras (<span x-text="(clientForm.orders || []).length"></span>)
+                            </button>
                         </div>
                     </div>
 
-                    <!-- Pestañas del expediente integral -->
-                    <div class="no-scrollbar flex gap-1 overflow-x-auto rounded-2xl bg-slate-100 p-1 text-xs font-bold">
-                        <button type="button" @click="clientDossierTab = 'summary'"
-                                class="shrink-0 flex-1 rounded-xl py-2 px-3 transition"
-                                :class="clientDossierTab === 'summary' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'">
-                            Resumen y notas
-                        </button>
-                        <button type="button" @click="clientDossierTab = 'appointments'"
-                                class="shrink-0 flex-1 rounded-xl py-2 px-3 transition"
-                                :class="clientDossierTab === 'appointments' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'">
-                            Citas (<span x-text="(clientForm.appointments || []).length"></span>)
-                        </button>
-                        <button type="button" @click="clientDossierTab = 'loyalty'"
-                                class="shrink-0 flex-1 rounded-xl py-2 px-3 transition"
-                                :class="clientDossierTab === 'loyalty' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'">
-                            Lealtad y Membresías
-                        </button>
-                        <button type="button" x-show="settings.enable_products" @click="clientDossierTab = 'orders'"
-                                class="shrink-0 flex-1 rounded-xl py-2 px-3 transition"
-                                :class="clientDossierTab === 'orders' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'">
-                            Compras (<span x-text="(clientForm.orders || []).length"></span>)
-                        </button>
-                    </div>
-
+                    <!-- Cuerpo desplazable de altura fija -->
+                    <div class="ms-modal-body px-4 sm:px-5 py-4 space-y-4">
                     <!-- TAB 1: RESUMEN ACTIVO + DATOS Y NOTAS TÉCNICAS -->
                     <div x-show="clientDossierTab === 'summary'" class="space-y-4">
                         <!-- Resumen activo de membresías y tarjetas de lealtad -->
@@ -3457,7 +3578,7 @@
                             </template>
                         </div>
 
-                        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        <fieldset :disabled="!editMode.client" class="grid grid-cols-1 gap-4 sm:grid-cols-2 min-w-0">
                             <div>
                                 <label class="label">Nombre</label>
                                 <input class="input" x-model="clientForm.name" maxlength="120">
@@ -3474,11 +3595,11 @@
                                 <p class="mt-1 text-xs text-slate-400">Solo visible para tu equipo. Aparece en la agenda junto a cada cita.</p>
                                 <p class="field-error" x-show="errors.technical_notes" x-text="errors.technical_notes"></p>
                             </div>
-                        </div>
+                        </fieldset>
                     </div>
 
                     <!-- TAB 2: HISTORIAL DE CITAS Y SERVICIOS -->
-                    <div x-show="clientDossierTab === 'appointments'" class="max-h-80 divide-y divide-slate-100 overflow-y-auto rounded-2xl border border-slate-200 text-sm">
+                    <div x-show="clientDossierTab === 'appointments'" class="divide-y divide-slate-100 rounded-2xl border border-slate-200 text-sm">
                         <template x-for="h in (clientForm.appointments || [])" :key="h.id">
                             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5">
                                 <div class="min-w-0">
@@ -3501,7 +3622,7 @@
                     </div>
 
                     <!-- TAB 3: HISTORIAL DE LEALTAD Y MEMBRESÍAS -->
-                    <div x-show="clientDossierTab === 'loyalty'" class="space-y-4 max-h-80 overflow-y-auto pr-0.5">
+                    <div x-show="clientDossierTab === 'loyalty'" class="space-y-4">
                         <div>
                             <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Membresías compradas</h3>
                             <div class="divide-y divide-slate-100 rounded-2xl border border-slate-200 text-xs">
@@ -3514,11 +3635,30 @@
                                         <div class="flex items-center gap-2">
                                             <span class="font-extrabold text-violet-800" x-text="m.sessions_used + ' / ' + m.sessions_total + ' usadas'"></span>
                                             <span class="badge" :class="m.status === 'active' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600'"
-                                                  x-text="m.status === 'active' ? 'Activa' : (m.status === 'exhausted' ? 'Completada' : 'Vencida')"></span>
+                                                  x-text="m.status === 'active' ? 'Activa' : (m.status === 'exhausted' ? 'Agotada' : 'Vencida')"></span>
                                         </div>
                                     </div>
                                 </template>
                                 <p x-show="!(clientForm.memberships || []).length" class="p-4 text-center text-slate-400">Sin membresías registradas.</p>
+                            </div>
+                        </div>
+
+                        <div>
+                            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Tarjetas de lealtad activas</h3>
+                            <div class="divide-y divide-slate-100 rounded-2xl border border-slate-200 text-xs">
+                                <template x-for="lc in (clientForm.loyalty_cards || [])" :key="'hist-lc-' + lc.loyalty_card_id">
+                                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 px-3.5 py-2.5">
+                                        <div>
+                                            <p class="font-bold text-slate-900" x-text="lc.title + ' (' + lc.service_name + ')'"></p>
+                                            <p class="text-slate-500" x-text="'Recompensa: ' + lc.reward_description + ' · Canjes: ' + lc.redemptions_count"></p>
+                                        </div>
+                                        <div class="flex items-center gap-2 shrink-0">
+                                            <span class="font-extrabold text-emerald-800" x-text="lc.current_stamps + ' de ' + lc.stamps_required + ' sellos'"></span>
+                                            <span x-show="lc.ready_to_redeem" class="badge bg-emerald-600 text-white">Lista para canjear</span>
+                                        </div>
+                                    </div>
+                                </template>
+                                <p x-show="!(clientForm.loyalty_cards || []).length" class="p-4 text-center text-slate-400">Sin tarjetas de lealtad activas.</p>
                             </div>
                         </div>
 
@@ -3531,6 +3671,7 @@
                                             <span class="badge mr-1.5" :class="ev.event_type === 'redeem' ? 'bg-emerald-600 text-white' : 'bg-soft text-soft-contrast'"
                                                   x-text="ev.event_type === 'redeem' ? 'Canje' : 'Sello'"></span>
                                             <strong class="text-slate-900" x-text="ev.card_title"></strong>
+                                            <span class="text-slate-400" x-text="' · ' + ev.service_name"></span>
                                             <p class="mt-0.5 text-slate-500" x-text="ev.notes || (ev.source === 'auto' ? 'Automático' : 'Manual')"></p>
                                         </div>
                                         <span class="text-slate-400 shrink-0" x-text="formatDateTime(ev.created_at)"></span>
@@ -3542,7 +3683,7 @@
                     </div>
 
                     <!-- TAB 4: COMPRAS DE PRODUCTOS -->
-                    <div x-show="clientDossierTab === 'orders' && settings.enable_products" class="max-h-80 divide-y divide-slate-100 overflow-y-auto rounded-2xl border border-slate-200 text-xs">
+                    <div x-show="clientDossierTab === 'orders' && settings.enable_products" class="divide-y divide-slate-100 rounded-2xl border border-slate-200 text-xs">
                         <template x-for="o in (clientForm.orders || [])" :key="'co-' + o.id">
                             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 px-3.5 py-2.5">
                                 <div>
@@ -3557,19 +3698,47 @@
                         </template>
                         <p x-show="!(clientForm.orders || []).length" class="p-6 text-center text-slate-400">Sin compras registradas.</p>
                     </div>
+                    </div>
 
-                    <div class="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 border-t border-slate-100 pt-3">
-                        <button type="button" class="btn-light min-h-[44px]" @click="closeModal()">Cerrar</button>
-                        <button type="submit" x-show="clientDossierTab === 'summary'" class="btn-primary min-h-[44px]" :disabled="saving" x-text="saving ? 'Guardando…' : 'Guardar ficha'"></button>
+                    <!-- Pie fijo -->
+                    <div class="ms-modal-footer flex flex-col-reverse sm:flex-row sm:justify-end gap-2 border-t border-slate-100 px-4 sm:px-5 py-3.5">
+                        <template x-if="clientDossierTab === 'summary' && editMode.client">
+                            <div class="flex flex-col-reverse sm:flex-row gap-2 w-full sm:w-auto justify-end">
+                                <button type="button" class="btn-light min-h-[44px]" @click="cancelEdit('client', 'clientForm')">Cancelar edición</button>
+                                <button type="submit" class="btn-primary min-h-[44px]" :disabled="saving" x-text="saving ? 'Guardando…' : 'Guardar cambios'"></button>
+                            </div>
+                        </template>
+                        <template x-if="!(clientDossierTab === 'summary' && editMode.client)">
+                            <div class="flex flex-col-reverse sm:flex-row gap-2 w-full sm:w-auto justify-end">
+                                <button type="button" class="btn-light min-h-[44px]" @click="closeModal()">Cerrar</button>
+                                <button type="button" x-show="clientDossierTab === 'summary'" class="btn-primary min-h-[44px]" @click="startEdit('client', 'clientForm')">Editar ficha</button>
+                            </div>
+                        </template>
                     </div>
                 </form>
             </template>
 
             <!-- ---------------------------------------------------- Tarjeta de Lealtad -->
             <template x-if="modal === 'loyalty_card'">
-                <form class="p-6" @submit.prevent="saveLoyaltyCard()">
-                    <h2 class="text-lg font-bold text-slate-900" x-text="loyaltyForm.id ? 'Editar tarjeta de lealtad' : 'Nueva tarjeta de lealtad'"></h2>
-                    <div class="mt-5 grid gap-4 sm:grid-cols-2">
+                <form class="flex h-full min-h-0 flex-col" @submit.prevent="saveLoyaltyCard()">
+                    <div class="ms-modal-header flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+                        <div class="min-w-0">
+                            <h2 class="truncate text-lg font-bold text-slate-900" x-text="loyaltyForm.id ? (editMode.loyalty ? 'Editar tarjeta de lealtad' : 'Detalle de tarjeta de lealtad') : 'Nueva tarjeta de lealtad'"></h2>
+                            <p x-show="loyaltyForm.id && !editMode.loyalty" class="text-[11px] text-slate-400">Modo solo lectura</p>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <button type="button" x-show="loyaltyForm.id && !editMode.loyalty" @click="startEdit('loyalty', 'loyaltyForm')"
+                                    class="btn-xs min-h-[36px] border-brand/40 bg-soft/60 text-brand-ink hover:bg-soft inline-flex items-center gap-1">
+                                <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Z"/></svg>
+                                Editar
+                            </button>
+                            <button type="button" @click="closeModal()" class="grid h-9 w-9 place-items-center rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Cerrar">
+                                <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" d="M6 18 18 6M6 6l12 12"/></svg>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="ms-modal-body px-5 py-4">
+                    <fieldset :disabled="!editMode.loyalty" class="grid gap-4 sm:grid-cols-2 min-w-0">
                         <div class="sm:col-span-2">
                             <label class="label">Título de la tarjeta</label>
                             <input class="input" x-model="loyaltyForm.title" maxlength="140" required placeholder="Ej. Club de Cortes Frecuentes">
@@ -3649,24 +3818,38 @@
                                 </label>
                             </div>
                         </div>
+                    </fieldset>
                     </div>
-                    <div class="mt-6 flex justify-end gap-2">
-                        <button type="button" class="btn-light" @click="closeModal()">Cancelar</button>
-                        <button type="submit" class="btn-primary" :disabled="saving" x-text="saving ? 'Guardando…' : 'Guardar tarjeta'"></button>
+                    <div class="ms-modal-footer flex justify-end gap-2 border-t border-slate-100 px-5 py-3.5">
+                        <template x-if="editMode.loyalty">
+                            <div class="flex w-full sm:w-auto justify-end gap-2">
+                                <button type="button" class="btn-light min-h-[44px]" @click="loyaltyForm.id ? cancelEdit('loyalty', 'loyaltyForm') : closeModal()" x-text="loyaltyForm.id ? 'Cancelar edición' : 'Cancelar'"></button>
+                                <button type="submit" class="btn-primary min-h-[44px]" :disabled="saving" x-text="saving ? 'Guardando…' : 'Guardar cambios'"></button>
+                            </div>
+                        </template>
+                        <template x-if="!editMode.loyalty">
+                            <div class="flex w-full sm:w-auto justify-end gap-2">
+                                <button type="button" class="btn-light min-h-[44px]" @click="closeModal()">Cerrar</button>
+                                <button type="button" class="btn-primary min-h-[44px]" @click="startEdit('loyalty', 'loyaltyForm')">Editar</button>
+                            </div>
+                        </template>
                     </div>
                 </form>
             </template>
 
             <!-- ---------------------------------------------------- Escáner QR de Lealtad -->
             <template x-if="modal === 'loyalty_scanner'">
-                <div class="p-6 space-y-4">
-                    <div class="flex items-start justify-between gap-3">
-                        <div>
-                            <h2 class="text-lg font-bold text-slate-900">Escanear QR de Lealtad</h2>
+                <div class="flex h-full min-h-0 flex-col">
+                    <div class="ms-modal-header flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
+                        <div class="min-w-0">
+                            <h2 class="truncate text-lg font-bold text-slate-900">Escanear QR de Lealtad</h2>
                             <p class="text-xs text-slate-500">Apunta al código QR del cliente para validar un sello o confirmar un canje.</p>
                         </div>
-                        <button type="button" @click="closeQrScanner()" class="btn-xs ring-slate-200 text-slate-600">Cerrar</button>
+                        <button type="button" @click="closeQrScanner()" class="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Cerrar">
+                            <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" d="M6 18 18 6M6 6l12 12"/></svg>
+                        </button>
                     </div>
+                    <div class="ms-modal-body px-5 py-4 space-y-4">
 
                     <div x-show="!qrScan.result" class="space-y-3">
                         <div id="loyalty-qr-reader" class="w-full overflow-hidden rounded-2xl border border-slate-200 bg-slate-950 min-h-[240px]"></div>
@@ -3710,22 +3893,22 @@
                             <p class="font-extrabold text-sm" x-text="qrScan.actionMessage"></p>
                             <p class="text-[11px] text-emerald-800">Acción registrada correctamente en el historial del cliente.</p>
                         </div>
-
-                        <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2 pt-2">
-                            <button type="button" class="btn-light min-h-[44px] text-xs" @click="resetQrScanner()">Escanear otro QR</button>
-                            <div class="flex flex-col sm:flex-row gap-2">
-                                <button type="button" x-show="qrScan.actionDone" @click="closeQrScanner()" class="btn-primary min-h-[44px] text-xs">
-                                    Listo · Cerrar
-                                </button>
-                                <button type="button" x-show="!qrScan.actionDone && qrScan.result?.can_stamp" @click="confirmQrStamp()" :disabled="qrScan.busy"
-                                        class="btn-primary min-h-[44px] text-xs">
-                                    <span x-text="qrScan.busy ? 'Validando…' : 'Validar sello (+1)'"></span>
-                                </button>
-                                <button type="button" x-show="!qrScan.actionDone && qrScan.result?.can_redeem" @click="confirmQrRedeem()" :disabled="qrScan.busy"
-                                        class="btn-primary min-h-[44px] bg-emerald-600 hover:bg-emerald-700 text-xs">
-                                    <span x-text="qrScan.busy ? 'Canjeando…' : 'Confirmar canje'"></span>
-                                </button>
-                            </div>
+                    </div>
+                    </div>
+                    <div x-show="qrScan.result" class="ms-modal-footer flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2 border-t border-slate-100 px-5 py-3.5">
+                        <button type="button" class="btn-light min-h-[44px] text-xs" @click="resetQrScanner()">Escanear otro QR</button>
+                        <div class="flex flex-col sm:flex-row gap-2">
+                            <button type="button" x-show="qrScan.actionDone" @click="closeQrScanner()" class="btn-primary min-h-[44px] text-xs">
+                                Listo · Cerrar
+                            </button>
+                            <button type="button" x-show="!qrScan.actionDone && qrScan.result?.can_stamp" @click="confirmQrStamp()" :disabled="qrScan.busy"
+                                    class="btn-primary min-h-[44px] text-xs">
+                                <span x-text="qrScan.busy ? 'Validando…' : 'Validar sello (+1)'"></span>
+                            </button>
+                            <button type="button" x-show="!qrScan.actionDone && qrScan.result?.can_redeem" @click="confirmQrRedeem()" :disabled="qrScan.busy"
+                                    class="btn-primary min-h-[44px] bg-emerald-600 hover:bg-emerald-700 text-xs">
+                                <span x-text="qrScan.busy ? 'Canjeando…' : 'Confirmar canje'"></span>
+                            </button>
                         </div>
                     </div>
                 </div>
@@ -3733,9 +3916,25 @@
 
             <!-- ---------------------------------------------------- Membresía -->
             <template x-if="modal === 'membership'">
-                <form class="p-6" @submit.prevent="saveMembership()">
-                    <h2 class="text-lg font-bold text-slate-900" x-text="membershipForm.id ? 'Editar membresía' : 'Nueva membresía'"></h2>
-                    <div class="mt-5 grid gap-4 sm:grid-cols-2">
+                <form class="flex h-full min-h-0 flex-col" @submit.prevent="saveMembership()">
+                    <div class="ms-modal-header flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+                        <div class="min-w-0">
+                            <h2 class="truncate text-lg font-bold text-slate-900" x-text="membershipForm.id ? (editMode.membership ? 'Editar membresía' : 'Detalle de membresía') : 'Nueva membresía'"></h2>
+                            <p x-show="membershipForm.id && !editMode.membership" class="text-[11px] text-slate-400">Modo solo lectura</p>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <button type="button" x-show="membershipForm.id && !editMode.membership" @click="startEdit('membership', 'membershipForm')"
+                                    class="btn-xs min-h-[36px] border-brand/40 bg-soft/60 text-brand-ink hover:bg-soft inline-flex items-center gap-1">
+                                <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Z"/></svg>
+                                Editar
+                            </button>
+                            <button type="button" @click="closeModal()" class="grid h-9 w-9 place-items-center rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Cerrar">
+                                <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" d="M6 18 18 6M6 6l12 12"/></svg>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="ms-modal-body px-5 py-4">
+                    <fieldset :disabled="!editMode.membership" class="grid gap-4 sm:grid-cols-2 min-w-0">
                         <div class="sm:col-span-2">
                             <label class="label">Nombre de la membresía</label>
                             <input class="input" x-model="membershipForm.name" maxlength="140" required placeholder="Ej. Membresía Mensual 4 Cortes">
@@ -3772,10 +3971,21 @@
                             <label class="label">Descripción <span class="normal-case text-slate-400">(opcional)</span></label>
                             <textarea rows="2" class="input" x-model="membershipForm.description" maxlength="500" placeholder="Beneficios o condiciones de la membresía…"></textarea>
                         </div>
+                    </fieldset>
                     </div>
-                    <div class="mt-6 flex justify-end gap-2">
-                        <button type="button" class="btn-light" @click="closeModal()">Cancelar</button>
-                        <button type="submit" class="btn-primary" :disabled="saving" x-text="saving ? 'Guardando…' : 'Guardar membresía'"></button>
+                    <div class="ms-modal-footer flex justify-end gap-2 border-t border-slate-100 px-5 py-3.5">
+                        <template x-if="editMode.membership">
+                            <div class="flex w-full sm:w-auto justify-end gap-2">
+                                <button type="button" class="btn-light min-h-[44px]" @click="membershipForm.id ? cancelEdit('membership', 'membershipForm') : closeModal()" x-text="membershipForm.id ? 'Cancelar edición' : 'Cancelar'"></button>
+                                <button type="submit" class="btn-primary min-h-[44px]" :disabled="saving" x-text="saving ? 'Guardando…' : 'Guardar cambios'"></button>
+                            </div>
+                        </template>
+                        <template x-if="!editMode.membership">
+                            <div class="flex w-full sm:w-auto justify-end gap-2">
+                                <button type="button" class="btn-light min-h-[44px]" @click="closeModal()">Cerrar</button>
+                                <button type="button" class="btn-primary min-h-[44px]" @click="startEdit('membership', 'membershipForm')">Editar</button>
+                            </div>
+                        </template>
                     </div>
                 </form>
             </template>
@@ -3783,9 +3993,9 @@
 
             <!-- ---------------------------------------------------- Mini ventana: Compartir portal público + QR -->
             <template x-if="modal === 'public_qr'">
-                <div class="flex max-h-[88dvh] flex-col">
+                <div class="flex h-full min-h-0 flex-col">
                     <!-- Cabecera fija -->
-                    <div class="flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 px-5 py-3.5">
+                    <div class="ms-modal-header flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-3.5">
                         <div class="min-w-0">
                             <h2 class="truncate text-base font-extrabold text-slate-900">Compartir portal público</h2>
                             <p class="truncate text-xs text-slate-500" x-text="settings.name || 'Tu estudio'"></p>
@@ -3795,17 +4005,33 @@
                         </button>
                     </div>
 
-                    <!-- Vista previa compacta: QR + enlace copiable -->
-                    <div class="flex flex-1 flex-col items-center justify-center overflow-y-auto px-5 py-5 text-center">
+                    <!-- Vista previa compacta: QR + enlace copiable + instalar app -->
+                    <div class="ms-modal-body flex flex-col items-center justify-center px-5 py-5 text-center space-y-4">
                         <div class="inline-block rounded-3xl border border-brand/35 bg-white p-3.5 shadow-md">
                             <img :src="publicQrUrl" alt="Código QR de tu portal" class="h-44 w-44 sm:h-48 sm:w-48 rounded-xl object-contain">
                         </div>
                         <button type="button" @click="copyPublicLink()"
-                                class="mt-4 flex w-full items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-left hover:border-brand/50 hover:bg-soft/40 transition"
+                                class="flex w-full items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-left hover:border-brand/50 hover:bg-soft/40 transition"
                                 title="Clic para copiar enlace">
                             <span class="min-w-0 flex-1 truncate font-mono text-xs font-semibold text-slate-800" x-text="publicShareUrl"></span>
                             <svg class="h-4 w-4 shrink-0 text-brand-ink" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v2m-6 12h8a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-8a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2Z"/></svg>
                         </button>
+
+                        <!-- Instalar App PWA (sin barra superior del navegador) -->
+                        <div x-show="!isStandalone" class="w-full rounded-2xl border border-slate-200 bg-slate-50/80 p-3 text-left space-y-2">
+                            <div class="flex items-center justify-between gap-2">
+                                <div class="min-w-0">
+                                    <p class="text-xs font-extrabold text-slate-900">Instalar MiStudio Admin</p>
+                                    <p class="text-[11px] text-slate-500">Ábrelo como app nativa sin barra de navegador.</p>
+                                </div>
+                                <button type="button" @click="promptInstallPwa()" class="btn-primary min-h-[38px] px-3 py-1.5 text-xs shrink-0">
+                                    Instalar App
+                                </button>
+                            </div>
+                            <p class="text-[11px] leading-snug text-slate-500">
+                                Si abriste este enlace desde WhatsApp o Instagram, toca <strong>⋮ → Abrir en Chrome / Safari</strong> para instalarla como app real.
+                            </p>
+                        </div>
                     </div>
 
                     <!-- Barra fija inferior: Compartir (apps del dispositivo) · Copiar enlace · Descargar QR -->

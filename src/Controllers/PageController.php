@@ -301,12 +301,12 @@ final class PageController extends Controller
         if (is_array($tenant) && !empty($tenant['slug'])) {
             $slug = (string) $tenant['slug'];
             if ($onTenantSubdomain) {
-                $startUrl = $isAdminPwa ? "{$prefix}/admin/" : ($prefix !== '' ? "{$prefix}/" : '/');
-                // Scope en raíz "/" para que /admin/, /login, /forgot-password y /change-password
+                $startUrl = $isAdminPwa ? "{$prefix}/admin" : ($prefix !== '' ? "{$prefix}/" : '/');
+                // Scope en raíz "/" para que /admin, /login, /forgot-password y /change-password
                 // permanezcan en modo app nativa (standalone) sin mostrar la barra negra de Chrome.
                 $scope = $prefix !== '' ? "{$prefix}/" : '/';
             } else {
-                $startUrl = $isAdminPwa ? "{$prefix}/{$slug}/admin/" : "{$prefix}/{$slug}";
+                $startUrl = $isAdminPwa ? "{$prefix}/{$slug}/admin" : "{$prefix}/{$slug}";
                 $scope = $prefix !== '' ? "{$prefix}/" : '/';
             }
             $rawName = (string) $tenant['name'];
@@ -314,8 +314,8 @@ final class PageController extends Controller
                 ? "Panel administrativo de {$rawName} en MiStudio"
                 : (string) ($tenant['tagline'] ?? 'Agenda y administra tus citas en línea');
         } else {
-            $startUrl = $prefix . '/';
-            $scope = $prefix . '/';
+            $startUrl = $isAdminPwa ? "{$prefix}/admin" : ($prefix !== '' ? "{$prefix}/" : '/');
+            $scope = $prefix !== '' ? "{$prefix}/" : '/';
             $description = 'Agenda, citas y tienda en línea para estudios y salones';
         }
 
@@ -330,10 +330,8 @@ final class PageController extends Controller
 
         // Íconos PNG con dimensiones reales exactas (192x192 y 512x512) requeridos por Chrome/Edge/Android para instalar PWA.
         $icons = [
-            ['src' => $icon192, 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'any'],
-            ['src' => $icon192, 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'maskable'],
-            ['src' => $icon512, 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'any'],
-            ['src' => $icon512, 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'maskable'],
+            ['src' => $icon192, 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'any maskable'],
+            ['src' => $icon512, 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'any maskable'],
         ];
 
         $manifestId = $isAdminPwa ? "{$prefix}/app/admin" : "{$prefix}/app/client";
@@ -347,9 +345,9 @@ final class PageController extends Controller
             'display'                     => 'standalone',
             'display_override'            => ['standalone', 'minimal-ui'],
             'launch_handler'              => ['client_mode' => ['navigate-existing', 'auto']],
-            'orientation'                 => 'portrait-primary',
-            'theme_color'                 => '#1E1E1E',
-            'background_color'            => '#FAF8F5',
+            'orientation'                 => 'portrait',
+            'theme_color'                 => '#161616',
+            'background_color'            => '#161616',
             'lang'                        => 'es-MX',
             'prefer_related_applications' => false,
             'icons'                       => $icons,

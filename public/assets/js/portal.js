@@ -2116,7 +2116,7 @@ function portal() {
             }
 
             if ('serviceWorker' in navigator && window.isSecureContext) {
-                const swUrl = (window.APP.basePath || '') + '/sw.js?v=6';
+                const swUrl = (window.APP.basePath || '') + '/sw.js';
                 navigator.serviceWorker.register(swUrl, { scope: (window.APP.basePath || '') + '/' }).then((reg) => {
                     this.swRegistration = reg;
                 }).catch(() => {});

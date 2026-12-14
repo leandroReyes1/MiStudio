@@ -1,5 +1,5 @@
 /* Service Worker · MiStudio (PWA instalable + Notificaciones y Llamadas) */
-const SW_VERSION = 'mistudio-pwa-v6';
+const SW_VERSION = 'mistudio-pwa-v7';
 
 self.addEventListener('install', (event) => {
     self.skipWaiting();

@@ -176,6 +176,48 @@ final class ClientRepository extends Repository
         );
     }
 
+    /**
+     * Devuelve todos los client.id del mismo tenant asociados al mismo cliente
+     * (por id directo, correo o teléfono normalizado), útil cuando un cliente
+     * agendó antes de vincular cuenta del portal.
+     *
+     * @param array<string, mixed> $client
+     * @return list<int>
+     */
+    public function relatedIds(int $tenantId, array $client): array
+    {
+        $ids = [(int) $client['id']];
+        $conds = [];
+        $params = ['tenant_id' => $tenantId];
+
+        $email = strtolower(trim((string) ($client['email'] ?? '')));
+        if ($email !== '') {
+            $conds[] = 'LOWER(TRIM(email)) = :email';
+            $params['email'] = $email;
+        }
+
+        $phone = trim((string) ($client['phone'] ?? ''));
+        if ($phone !== '') {
+            $conds[] = 'phone = :phone';
+            $params['phone'] = $phone;
+        }
+
+        if ($conds !== []) {
+            $rows = $this->fetchAll(
+                'SELECT id FROM clients WHERE tenant_id = :tenant_id AND (' . implode(' OR ', $conds) . ')',
+                $params,
+            );
+            foreach ($rows as $r) {
+                $cid = (int) $r['id'];
+                if ($cid > 0 && !in_array($cid, $ids, true)) {
+                    $ids[] = $cid;
+                }
+            }
+        }
+
+        return $ids;
+    }
+
     /** @return array{0: string, 1: array<string, mixed>} */
     private function searchFilter(int $tenantId, ?string $query): array
     {

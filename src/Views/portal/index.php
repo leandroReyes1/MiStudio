@@ -1163,9 +1163,9 @@
     </div>
 
     <!-- ============================================================ MODAL: Carrito de compras y Pedido -->
-    <div x-show="cartModal" x-transition.opacity class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#121214]/65 p-0 sm:p-4 backdrop-blur-sm" @click.self="closeCart()" @keydown.escape.window="closeCart()">
-        <div class="max-h-[92dvh] w-full sm:max-w-lg overflow-hidden rounded-t-3xl sm:rounded-3xl bg-white shadow-2xl flex flex-col">
-            <div x-ref="cartScroll" class="overflow-y-auto px-3.5 py-5 sm:p-6">
+    <div x-show="cartModal" x-transition.opacity class="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-[#121214]/65 p-0 md:p-4 backdrop-blur-sm" @click.self="closeCart()" @keydown.escape.window="closeCart()">
+        <div class="ms-modal-sheet bg-white shadow-2xl">
+            <div x-ref="cartScroll" class="ms-modal-body px-3.5 py-5 sm:p-6">
                 <!-- Vista A: Carrito + Entrega (Tienda o Domicilio) + Datos -->
                 <template x-if="cartStep === 'cart'">
                     <div>
@@ -1564,8 +1564,8 @@
     </button>
 
     <!-- ============================================================ MODAL: Notificaciones -->
-    <div x-show="notifModal" x-transition.opacity class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#121214]/65 p-0 sm:p-4 backdrop-blur-sm" @click.self="notifModal = false" @keydown.escape.window="notifModal = false">
-        <div class="max-h-[88vh] w-full sm:max-w-lg overflow-hidden rounded-t-3xl sm:rounded-3xl bg-white shadow-2xl flex flex-col">
+    <div x-show="notifModal" x-transition.opacity class="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-[#121214]/65 p-0 md:p-4 backdrop-blur-sm" @click.self="notifModal = false" @keydown.escape.window="notifModal = false">
+        <div class="ms-modal-sheet bg-white shadow-2xl">
             <div class="shrink-0 flex items-start justify-between gap-4 border-b border-slate-100 px-5 sm:px-6 pt-5 pb-4">
                 <div>
                     <h2 class="text-xl font-extrabold text-slate-900">Notificaciones</h2>
@@ -1621,13 +1621,13 @@
     </div>
 
     <!-- ============================================================ MODAL: Guía rápida para instalar PWA -->
-    <div x-show="installGuideModal" x-transition.opacity class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#121214]/65 p-0 sm:p-4 backdrop-blur-sm" @click.self="installGuideModal = false" @keydown.escape.window="installGuideModal = false">
-        <div class="max-h-[88vh] w-full sm:max-w-md overflow-hidden rounded-t-3xl sm:rounded-3xl bg-white shadow-2xl flex flex-col">
-            <div class="flex-1 overflow-y-auto p-6">
+    <div x-show="installGuideModal" x-transition.opacity class="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-[#121214]/65 p-0 md:p-4 backdrop-blur-sm" @click.self="installGuideModal = false" @keydown.escape.window="installGuideModal = false">
+        <div class="ms-modal-sheet bg-white shadow-2xl">
+            <div class="ms-modal-body p-6">
             <div class="flex items-start justify-between gap-4">
                 <div>
                     <h2 class="text-lg font-extrabold text-slate-900">Instalar MiStudio</h2>
-                    <p class="text-xs text-slate-500">Úsala como app en celular, tablet o computadora.</p>
+                    <p class="text-xs text-slate-500">Úsala como app nativa en celular, tablet o computadora sin barra de navegador.</p>
                 </div>
                 <button type="button" @click="installGuideModal = false" class="rounded-lg p-1 text-slate-400 hover:bg-slate-100">
                     <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
@@ -1638,8 +1638,12 @@
                     <p class="font-bold">Conexión HTTP local detectada</p>
                     <p class="mt-1 text-xs">Los navegadores solo permiten la descarga directa de la app en <strong>HTTPS</strong> (o <code>localhost</code>).</p>
                 </div>
+                <div class="rounded-2xl border border-brand/30 bg-soft/40 p-3.5">
+                    <p class="font-bold text-slate-900">¿Abriste el enlace desde WhatsApp o Instagram?</p>
+                    <p class="mt-1 text-xs">Primero toca el menú <strong>⋮</strong> (arriba a la derecha) y elige <strong>Abrir en Chrome</strong> o <strong>Abrir en Safari</strong> para evitar la barra del navegador e instalarla como app real.</p>
+                </div>
                 <div class="rounded-2xl bg-slate-50 p-3.5">
-                    <p class="font-bold text-slate-900">Android / PC (Chrome, Edge, Brave, Samsung Internet, Firefox)</p>
+                    <p class="font-bold text-slate-900">Android / PC (Chrome, Edge, Brave, Samsung Internet)</p>
                     <p class="mt-1 text-xs">Toca el menú del navegador (<strong>⋮</strong> o <strong>☰</strong>) y selecciona <strong>Instalar aplicación</strong> o <strong>Agregar a pantalla de inicio</strong>.</p>
                 </div>
                 <div class="rounded-2xl bg-slate-50 p-3.5">
@@ -1647,15 +1651,18 @@
                     <p class="mt-1 text-xs">Toca el botón <strong>Compartir</strong> (cuadro con flecha hacia arriba) y selecciona <strong>Agregar a pantalla de inicio</strong>.</p>
                 </div>
             </div>
-            <button type="button" class="btn-primary mt-5 w-full" @click="installGuideModal = false">Entendido</button>
+            <div class="mt-5 flex flex-col gap-2">
+                <button type="button" x-show="canInstallPwa" class="btn-primary min-h-[44px] w-full" @click="promptInstallPwa()">Instalar App ahora</button>
+                <button type="button" class="btn-light min-h-[44px] w-full" @click="installGuideModal = false">Entendido</button>
+            </div>
             </div>
         </div>
     </div>
 
     <!-- ============================================================ MODAL: Iniciar sesión / Crear cuenta (Clientes) -->
-    <div x-show="authModal" x-transition.opacity class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#121214]/65 p-0 sm:p-4 backdrop-blur-sm" @click.self="authModal = false; openCartAfterAuth = false" @keydown.escape.window="authModal = false; openCartAfterAuth = false">
-        <div class="max-h-[90vh] w-full sm:max-w-md overflow-hidden rounded-t-3xl sm:rounded-3xl bg-white shadow-2xl flex flex-col">
-            <div class="flex-1 overflow-y-auto p-6">
+    <div x-show="authModal" x-transition.opacity class="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-[#121214]/65 p-0 md:p-4 backdrop-blur-sm" @click.self="authModal = false; openCartAfterAuth = false" @keydown.escape.window="authModal = false; openCartAfterAuth = false">
+        <div class="ms-modal-sheet bg-white shadow-2xl">
+            <div class="ms-modal-body p-6">
             <div class="flex items-start justify-between gap-4">
                 <div>
                     <h2 class="text-xl font-extrabold text-slate-900"
@@ -1835,8 +1842,8 @@
     </div>
 
     <!-- ============================================================ MODAL UNIFICADO: Mi Perfil · Mis citas · Mis compras -->
-    <div x-show="profileModal" x-transition.opacity class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#121214]/65 p-0 sm:p-4 backdrop-blur-sm" @click.self="profileModal = false" @keydown.escape.window="profileModal = false">
-        <div class="max-h-[92vh] w-full sm:max-w-xl overflow-hidden rounded-t-3xl sm:rounded-3xl bg-white shadow-2xl flex flex-col">
+    <div x-show="profileModal" x-transition.opacity class="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-[#121214]/65 p-0 md:p-4 backdrop-blur-sm" @click.self="profileModal = false" @keydown.escape.window="profileModal = false">
+        <div class="ms-modal-sheet bg-white shadow-2xl">
             <!-- Cabecera del perfil -->
             <div class="shrink-0 border-b border-slate-100 px-5 sm:px-6 pt-5 pb-4">
                 <div class="flex items-start justify-between gap-3">

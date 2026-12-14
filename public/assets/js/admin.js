@@ -173,6 +173,17 @@ function admin() {
         orders: { q: '', status: '', items: [], summary: {}, loading: false },
         promotions: { items: [], loading: false, tab: 'upload', uploading: false, title: '', description: '', media_url: '', link_url: '', file: null, preview: null, fileIsVideo: false },
         promoSubTab: 'ads', // 'ads' | 'loyalty' | 'memberships'
+        editMode: {
+            client: false,
+            service: false,
+            product: false,
+            staff: false,
+            loyalty: false,
+            membership: false,
+            settings: false,
+            schedule: false,
+        },
+        _editSnapshots: {},
         clientDossierTab: 'summary', // 'summary' | 'appointments' | 'loyalty' | 'orders'
         loyaltyCards: [],
         loyaltyLoading: false,
@@ -1546,8 +1557,37 @@ function admin() {
             }
         },
 
+        startEdit(key, formProp = null) {
+            if (formProp && this[formProp]) {
+                try {
+                    this._editSnapshots[key] = JSON.parse(JSON.stringify(this[formProp]));
+                } catch (_) {
+                    this._editSnapshots[key] = null;
+                }
+            }
+            this.errors = {};
+            this.editMode[key] = true;
+        },
+
+        cancelEdit(key, formProp = null) {
+            if (key === 'settings') {
+                this.resetSettingsForm();
+            } else if (key === 'schedule') {
+                this.syncBusinessSchedule();
+            } else if (formProp && this._editSnapshots[key]) {
+                try {
+                    this[formProp] = JSON.parse(JSON.stringify(this._editSnapshots[key]));
+                } catch (_) {}
+            }
+            if (key === 'product') this.clearPendingProductImage();
+            if (key === 'staff') this.clearPendingStaffAvatar();
+            this.errors = {};
+            this.editMode[key] = false;
+        },
+
         openService(service = null) {
             this.errors = {};
+            this.editMode.service = !service;
             const defaultCat = this.activeServiceCategory !== 'ALL'
                 ? this.activeServiceCategory
                 : (this.categories[0] || '');
@@ -1660,6 +1700,7 @@ function admin() {
 
         openStaff(member = null) {
             this.errors = {};
+            this.editMode.staff = !member;
             this._staffScheduleIndex = {};
             this.clearPendingStaffAvatar();
             const useBusiness = member ? !!member.use_business_schedule : true;
@@ -2044,6 +2085,7 @@ function admin() {
         async openClient(client) {
             this.errors = {};
             this.clientDossierTab = 'summary';
+            this.editMode.client = false;
             try {
                 const { data } = await Api.get(`/api/admin/clients/${client.id}`);
                 this.clientForm = { ...data, phone: Fmt.phone(data.phone) };
@@ -2054,12 +2096,14 @@ function admin() {
         },
 
         async saveClient() {
+            if (!this.editMode.client) return;
             this.saving = true;
             this.errors = {};
             const f = this.clientForm;
             try {
-                await Api.put(`/api/admin/clients/${f.id}`, { name: f.name, phone: f.phone, technical_notes: f.technical_notes });
-                this.closeModal();
+                const { data } = await Api.put(`/api/admin/clients/${f.id}`, { name: f.name, phone: f.phone, technical_notes: f.technical_notes });
+                this.clientForm = { ...data, phone: Fmt.phone(data.phone) };
+                this.editMode.client = false;
                 this.notify('Ficha actualizada.');
                 this.loadClients();
             } catch (error) {
@@ -2399,7 +2443,7 @@ function admin() {
             });
 
             if ('serviceWorker' in navigator && window.isSecureContext) {
-                navigator.serviceWorker.register((window.APP?.basePath || '') + '/sw.js?v=6', { scope: (window.APP?.basePath || '') + '/' }).catch(() => {});
+                navigator.serviceWorker.register((window.APP?.basePath || '') + '/sw.js', { scope: (window.APP?.basePath || '') + '/' }).catch(() => {});
             }
 
             if (!this.isStandalone) {
@@ -2556,6 +2600,7 @@ function admin() {
                 this.clearPendingLogo();
                 this.settings = data;
                 this.settingsForm = { ...data };
+                this.editMode.settings = false;
                 this.notify('Configuración guardada. Tu portal público ya muestra los cambios.');
             } catch (error) {
                 this.handleError(error);
@@ -2681,6 +2726,7 @@ function admin() {
 
         openProduct(product = null) {
             this.errors = {};
+            this.editMode.product = !product;
             this.clearPendingProductImage();
             this.productForm = product
                 ? { ...product, stock_quantity: Number(product.stock_quantity ?? 0) }
@@ -2859,6 +2905,7 @@ function admin() {
 
         openLoyaltyCard(card = null) {
             this.errors = {};
+            this.editMode.loyalty = !card;
             this.loyaltyForm = card ? {
                 ...card,
                 unlimited_redemptions: card.max_redemptions === null || card.max_redemptions === undefined,
@@ -3073,6 +3120,7 @@ function admin() {
 
         openMembership(m = null) {
             this.errors = {};
+            this.editMode.membership = !m;
             this.membershipForm = m ? { ...m } : {
                 id: null,
                 service_id: this.activeServices[0]?.id ?? '',
@@ -3271,6 +3319,7 @@ function admin() {
                 const { data } = await Api.put('/api/admin/settings/schedules', { schedules });
                 this.settings = data;
                 this.syncBusinessSchedule();
+                this.editMode.schedule = false;
                 await this.loadStaff();
                 this.notify('Horario general guardado y aplicado a tu equipo de horario completo.');
             } catch (error) {

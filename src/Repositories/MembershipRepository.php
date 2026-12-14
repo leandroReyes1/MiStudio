@@ -119,18 +119,36 @@ final class MembershipRepository extends Repository
         );
     }
 
-    /** @return list<array<string, mixed>> */
-    public function listForClient(int $tenantId, int $clientId): array
+    /**
+     * @param int|list<int> $clientIds
+     * @return list<array<string, mixed>>
+     */
+    public function listForClient(int $tenantId, int|array $clientIds): array
     {
+        $ids = array_values(array_unique(array_filter(array_map('intval', is_array($clientIds) ? $clientIds : [$clientIds]))));
+        if ($ids === []) {
+            return [];
+        }
+
         $this->syncExpired($tenantId);
+
+        $placeholders = [];
+        $params = ['tenant_id' => $tenantId];
+        foreach ($ids as $i => $cid) {
+            $k = "cid_{$i}";
+            $placeholders[] = ":{$k}";
+            $params[$k] = $cid;
+        }
+        $in = implode(', ', $placeholders);
+
         $rows = $this->fetchAll(
-            "SELECT cm.*, s.name AS service_name, s.duration_minutes AS service_duration_minutes
+            "SELECT cm.*, COALESCE(s.name, 'Servicio') AS service_name, s.duration_minutes AS service_duration_minutes
              FROM client_memberships cm
-             INNER JOIN services s ON s.tenant_id = cm.tenant_id AND s.id = cm.service_id
-             WHERE cm.tenant_id = :tenant_id AND cm.client_id = :client_id
+             LEFT JOIN services s ON s.tenant_id = cm.tenant_id AND s.id = cm.service_id
+             WHERE cm.tenant_id = :tenant_id AND cm.client_id IN ({$in})
                AND cm.payment_status = 'paid'
              ORDER BY FIELD(cm.status, 'active', 'exhausted', 'expired', 'cancelled'), cm.expires_at ASC",
-            ['tenant_id' => $tenantId, 'client_id' => $clientId],
+            $params,
         );
 
         return array_map($this->hydrateClientMembership(...), $rows);

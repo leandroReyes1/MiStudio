@@ -41,17 +41,32 @@ final class OrderRepository extends Repository
     }
 
     /**
-     * Pedidos de un cliente específico (para "Mis compras" en el portal público).
+     * Pedidos de un cliente específico (para "Mis compras" y expediente Admin).
      *
+     * @param int|list<int> $clientIds
      * @return list<array<string, mixed>>
      */
-    public function listByClient(int $tenantId, int $clientId, int $limit = 50): array
+    public function listByClient(int $tenantId, int|array $clientIds, int $limit = 50): array
     {
+        $ids = array_values(array_unique(array_filter(array_map('intval', is_array($clientIds) ? $clientIds : [$clientIds]))));
+        if ($ids === []) {
+            return [];
+        }
+
+        $placeholders = [];
+        $params = ['tenant_id' => $tenantId, 'limit' => $limit];
+        foreach ($ids as $i => $cid) {
+            $k = "cid_{$i}";
+            $placeholders[] = ":{$k}";
+            $params[$k] = $cid;
+        }
+        $in = implode(', ', $placeholders);
+
         $rows = $this->fetchAll(
-            'SELECT ' . self::COLUMNS . ' FROM product_orders
-             WHERE tenant_id = :tenant_id AND client_id = :client_id
-             ORDER BY id DESC LIMIT :limit',
-            ['tenant_id' => $tenantId, 'client_id' => $clientId, 'limit' => $limit],
+            'SELECT ' . self::COLUMNS . " FROM product_orders
+             WHERE tenant_id = :tenant_id AND client_id IN ({$in})
+             ORDER BY id DESC LIMIT :limit",
+            $params,
         );
 
         return $this->attachItems($tenantId, array_map($this->hydrate(...), $rows));
