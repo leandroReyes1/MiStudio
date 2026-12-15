@@ -125,7 +125,7 @@
                 <span class="rounded-md bg-brand/20 px-1.5 py-0.5 text-[10px] font-bold">PWA</span>
             </button>
             <div class="flex items-center gap-1.5">
-                <a :href="portalUrl" target="_blank" class="btn-light h-10 flex-1 justify-center px-2.5 py-0 text-xs" title="Abrir portal público">
+                <a :href="portalUrl" target="_blank" rel="noopener noreferrer" class="btn-light h-10 flex-1 justify-center px-2.5 py-0 text-xs" title="Abrir portal público en el navegador">
                     <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
                     <span class="truncate">Ver portal</span>
                 </a>

@@ -71,6 +71,9 @@ return static function (App $app): void {
     $app->get('/reset-password[/]', [PageController::class, 'resetPassword']);
     $app->get('/manifest.webmanifest', [PageController::class, 'manifest']);
     $app->get('/manifest.json', [PageController::class, 'manifest']);
+    $app->get('/admin/manifest.webmanifest', [PageController::class, 'adminManifest']);
+    $app->get('/admin/manifest.json', [PageController::class, 'adminManifest']);
+    $app->get('/s/{slug:[a-z0-9][a-z0-9-]*}/admin/manifest.webmanifest', [PageController::class, 'adminManifest']);
     $app->get('/apple-touch-icon.png', [PageController::class, 'appleTouchIcon']);
     $app->get('/pwa-icon-{size:180|192|512}.png', [PageController::class, 'pwaIcon']);
     $app->get('/pwa-icon/{size:180|192|512}.png', [PageController::class, 'pwaIcon']);

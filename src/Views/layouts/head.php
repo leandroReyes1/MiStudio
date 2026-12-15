@@ -106,20 +106,18 @@
 <?php
     $pwaScope = (string) ($appConfig['scope'] ?? 'portal');
     $pwaSlug = (string) ($appConfig['tenantSlug'] ?? '');
-    $pwaStudioName = trim((string) ($tenant['name'] ?? '')) ?: 'MiStudio';
-    $appleTitle = $pwaScope === 'admin' ? "Admin · {$pwaStudioName}" : $pwaStudioName;
+    $appleTitle = $pwaScope === 'admin' ? 'MiStudio Admin' : 'MiStudio';
 ?>
 <meta name="apple-mobile-web-app-title" content="<?= $e($appleTitle) ?>">
 <?php
-    // Solo las 2 apps son instalables como PWA: Portal del Cliente ('portal') y Panel Admin ('admin').
-    if (in_array($pwaScope, ['portal', 'admin'], true) && $pwaSlug !== '') {
-        $mParams = ['tenant' => $pwaSlug];
-        if ($pwaScope === 'admin') {
-            $mParams['context'] = 'admin';
-        }
-        $mQuery = '?' . http_build_query($mParams);
+    // Dos PWAs independientes con scope e id separados:
+    //  - Portal Cliente ('portal'): /manifest.webmanifest (id: /mistudio-client, scope: /)
+    //  - Panel Admin ('admin'):     /admin/manifest.webmanifest (id: /mistudio-admin, scope: /admin)
+    if ($pwaScope === 'portal' && $pwaSlug !== '') {
 ?>
-<link rel="manifest" href="<?= $e($basePath) ?>/manifest.webmanifest<?= $e($mQuery) ?>">
+<link rel="manifest" href="<?= $e($basePath) ?>/manifest.webmanifest">
+<?php } elseif ($pwaScope === 'admin' && $pwaSlug !== '') { ?>
+<link rel="manifest" href="<?= $e($basePath) ?>/admin/manifest.webmanifest">
 <?php } ?>
 <?php if ($customFavicon !== null && $pwaSlug !== '') { ?>
 <link rel="icon" type="image/png" sizes="192x192" href="<?= $e($basePath) ?>/pwa-icon-192.png">
@@ -149,7 +147,8 @@
             navigator.serviceWorker.register(swBase + '/sw.js', { scope: swBase + '/' }).catch(function () {});
         });
     }
-    // En iOS standalone, mantiene los enlaces internos dentro de la PWA en lugar de abrir Safari externo.
+    // En iOS standalone, mantiene los enlaces internos DENTRO de su propio scope (admin vs portal)
+    // para que MiStudio Admin nunca capture enlaces públicos del Portal Cliente ni viceversa.
     if (window.navigator && window.navigator.standalone === true) {
         document.addEventListener('click', function (ev) {
             if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
@@ -161,6 +160,9 @@
             try {
                 var targetUrl = new URL(link.href, window.location.href);
                 if (targetUrl.origin !== window.location.origin) return;
+                var isAdminTarget = /^\/admin(\/|$)/.test(targetUrl.pathname) || /\/admin(\/|$)/.test(targetUrl.pathname);
+                if (window.APP && window.APP.scope === 'admin' && !isAdminTarget) return;
+                if (window.APP && window.APP.scope === 'portal' && isAdminTarget) return;
                 ev.preventDefault();
                 window.location.href = targetUrl.href;
             } catch (e) {}

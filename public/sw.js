@@ -1,15 +1,20 @@
-/* Service Worker · MiStudio (PWA instalable + Notificaciones y Llamadas) */
-const SW_VERSION = 'mistudio-pwa-v10';
+/* Service Worker · MiStudio (PWA independiente Cliente / Admin + Notificaciones y Llamadas) */
+const SW_VERSION = 'mistudio-pwa-v11';
 
 self.addEventListener('install', (event) => {
     self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
-    event.waitUntil(self.clients.claim());
+    event.waitUntil(
+        caches.keys()
+            .then((keys) => Promise.all(keys.filter((k) => k !== SW_VERSION).map((k) => caches.delete(k))))
+            .catch(() => {})
+            .then(() => self.clients.claim())
+    );
 });
 
-/* Fetch passthrough SOLO para same-origin (requerido para instalabilidad PWA en Chromium sin tocar Mercado Pago/CDNs) */
+/* Fetch passthrough sin mezclar caché entre /admin y portal público; manifiestos siempre directos a red */
 self.addEventListener('fetch', (event) => {
     if (event.request.method !== 'GET') return;
     let url;
@@ -19,6 +24,9 @@ self.addEventListener('fetch', (event) => {
         return;
     }
     if (url.origin !== self.location.origin) return;
+    if (url.pathname.endsWith('manifest.webmanifest') || url.pathname.endsWith('manifest.json')) {
+        return;
+    }
     event.respondWith(fetch(event.request));
 });
 
@@ -151,7 +159,8 @@ self.addEventListener('notificationclick', (event) => {
         self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
             const wantAdmin = target.pathname.startsWith('/admin') || target.pathname.includes('/admin');
 
-            // Prioriza una pestaña ya abierta del mismo contexto (admin vs portal)
+            // Reutiliza ÚNICAMENTE una ventana ya abierta del mismo contexto (admin vs portal);
+            // nunca mezcla ni secuestra una ventana de cliente para abrir /admin ni viceversa.
             const matched = clientList.find((c) => {
                 try {
                     const u = new URL(c.url);
@@ -161,8 +170,6 @@ self.addEventListener('notificationclick', (event) => {
                 } catch (_) {
                     return false;
                 }
-            }) || clientList.find((c) => {
-                try { return new URL(c.url).origin === target.origin; } catch (_) { return false; }
             });
 
             if (matched && 'focus' in matched) {

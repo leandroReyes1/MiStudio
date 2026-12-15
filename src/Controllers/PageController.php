@@ -393,46 +393,59 @@ final class PageController extends Controller
         ];
     }
 
-    /** GET /manifest.webmanifest */
+    /** GET /manifest.webmanifest (PWA Portal Público del Cliente) */
     public function manifest(Request $request, Response $response): Response
+    {
+        $qp = $request->getQueryParams();
+        $scopeParam = strtolower(trim((string) ($qp['app'] ?? $qp['context'] ?? $qp['scope'] ?? 'portal')));
+
+        return $this->buildManifestResponse($request, $response, $scopeParam === 'admin');
+    }
+
+    /** GET /admin/manifest.webmanifest (PWA exclusiva del Panel Admin) */
+    public function adminManifest(Request $request, Response $response): Response
+    {
+        return $this->buildManifestResponse($request, $response, true);
+    }
+
+    private function buildManifestResponse(Request $request, Response $response, bool $isAdminPwa): Response
     {
         $tenant = $request->getAttribute('tenant');
         $basePath = (string) ($this->settings['app']['base_path'] ?? '');
         $prefix = $basePath !== '' ? rtrim($basePath, '/') : '';
-        $qp = $request->getQueryParams();
-        $scopeParam = strtolower(trim((string) ($qp['context'] ?? $qp['scope'] ?? 'portal')));
-        $isAdminPwa = $scopeParam === 'admin';
 
         $useSubdomains = (bool) ($this->settings['tenant']['use_subdomains'] ?? false);
         $baseDomain = strtolower(ltrim((string) ($this->settings['tenant']['base_domain'] ?? ''), '.'));
         $reqHost = strtolower($request->getUri()->getHost());
         $onTenantSubdomain = $useSubdomains && $baseDomain !== '' && str_ends_with($reqHost, '.' . $baseDomain);
 
-        $rawName = 'MiStudio';
-        if (is_array($tenant) && !empty($tenant['slug'])) {
-            $slug = (string) $tenant['slug'];
-            $rawName = trim((string) ($tenant['name'] ?? '')) ?: 'MiStudio';
-            if ($onTenantSubdomain) {
-                $startUrl = $isAdminPwa ? "{$prefix}/admin?source=pwa" : ($prefix !== '' ? "{$prefix}/?source=pwa" : '/?source=pwa');
+        // Nombres fijos de plataforma (nunca incluir el nombre del negocio) y scopes completamente aislados
+        if ($isAdminPwa) {
+            $manifestId = '/mistudio-admin';
+            $name = 'MiStudio Admin';
+            $shortName = 'MiStudio Admin';
+            $description = 'Panel administrativo de MiStudio';
+            if (is_array($tenant) && !empty($tenant['slug']) && !$onTenantSubdomain) {
+                $slug = (string) $tenant['slug'];
+                $startUrl = "{$prefix}/s/{$slug}/admin";
+                $scope = "{$prefix}/s/{$slug}/admin";
+            } else {
+                $startUrl = "{$prefix}/admin";
+                $scope = "{$prefix}/admin";
+            }
+        } else {
+            $manifestId = '/mistudio-client';
+            $name = 'MiStudio';
+            $shortName = 'MiStudio';
+            $description = 'Agenda, citas y tienda en línea en MiStudio';
+            if (is_array($tenant) && !empty($tenant['slug']) && !$onTenantSubdomain) {
+                $slug = (string) $tenant['slug'];
+                $startUrl = "{$prefix}/s/{$slug}";
                 $scope = $prefix !== '' ? "{$prefix}/" : '/';
             } else {
-                $startUrl = $isAdminPwa ? "{$prefix}/{$slug}/admin?source=pwa" : "{$prefix}/{$slug}?source=pwa";
+                $startUrl = $prefix !== '' ? "{$prefix}/" : '/';
                 $scope = $prefix !== '' ? "{$prefix}/" : '/';
             }
-            $description = $isAdminPwa
-                ? "Panel administrativo de {$rawName} en MiStudio"
-                : (string) ($tenant['tagline'] ?? 'Agenda y administra tus citas en línea');
-        } else {
-            $startUrl = $isAdminPwa ? "{$prefix}/admin?source=pwa" : ($prefix !== '' ? "{$prefix}/?source=pwa" : '/?source=pwa');
-            $scope = $prefix !== '' ? "{$prefix}/" : '/';
-            $description = 'Agenda, citas y tienda en línea para estudios y salones';
-        }
-
-        $shortBase = mb_strlen($rawName) > 12 ? trim(mb_substr($rawName, 0, 12)) : $rawName;
-        $name = $isAdminPwa ? "Admin · {$rawName}" : $rawName;
-        $shortName = $isAdminPwa ? trim("Admin {$shortBase}") : $shortBase;
-        if (mb_strlen($shortName) > 14) {
-            $shortName = trim(mb_substr($shortName, 0, 14));
         }
 
         $icon192 = "{$prefix}/pwa-icon-192.png";
@@ -446,7 +459,6 @@ final class PageController extends Controller
             ['src' => $icon512, 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'maskable'],
         ];
 
-        $manifestId = $isAdminPwa ? "{$prefix}/admin" : ($prefix !== '' ? "{$prefix}/" : '/');
         $manifest = [
             'id'                          => $manifestId,
             'name'                        => $name,
@@ -469,7 +481,7 @@ final class PageController extends Controller
 
         return $response
             ->withHeader('Content-Type', 'application/manifest+json; charset=utf-8')
-            ->withHeader('Cache-Control', 'no-cache');
+            ->withHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
     }
 
     /**
