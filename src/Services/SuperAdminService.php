@@ -583,7 +583,8 @@ final class SuperAdminService
     }
 
     /**
-     * Actualiza los precios de los 3 planes globales de MiStudio Plus y los sincroniza con Mercado Pago.
+     * Actualiza precios y duración (frecuencia/unidad) de los 3 planes globales de MiStudio Plus
+     * y los sincroniza con Mercado Pago.
      *
      * @param array<string, mixed> $input
      * @return array<string, mixed>
@@ -604,14 +605,41 @@ final class SuperAdminService
             $id = (int) ($item['id'] ?? 0);
             $amount = isset($item['transaction_amount']) ? (float) $item['transaction_amount'] : 0.0;
 
-            if ($id <= 0 || $this->plans->findById($id) === null) {
+            $existing = $id > 0 ? $this->plans->findById($id) : null;
+            if ($existing === null) {
                 throw new ValidationException(["plans.{$idx}.id" => 'Plan no encontrado.']);
             }
             if ($amount < 1.0 || $amount > 100000.0) {
                 throw new ValidationException(["plans.{$idx}.transaction_amount" => 'El precio debe estar entre $1 y $100,000 MXN.']);
             }
 
-            $this->plans->updateAmount($id, $amount);
+            $freqType = isset($item['frequency_type'])
+                ? strtolower(trim((string) $item['frequency_type']))
+                : (string) ($existing['frequency_type'] ?? 'months');
+            if (!in_array($freqType, ['months', 'days'], true)) {
+                throw new ValidationException(["plans.{$idx}.frequency_type" => 'La unidad de tiempo debe ser meses o días.']);
+            }
+
+            $freq = isset($item['frequency']) && $item['frequency'] !== ''
+                ? (int) $item['frequency']
+                : (int) ($existing['frequency'] ?? 1);
+            $maxFreq = $freqType === 'days' ? 255 : 36;
+            if ($freq < 1 || $freq > $maxFreq) {
+                $unitTxt = $freqType === 'days' ? "días (1 a {$maxFreq})" : "meses (1 a {$maxFreq})";
+                throw new ValidationException(["plans.{$idx}.frequency" => "La duración debe estar entre {$unitTxt}."]);
+            }
+
+            [$billingLabel, $planName] = $this->formatPlanDurationLabels($freq, $freqType);
+            $durationChanged = ((int) $existing['frequency'] !== $freq)
+                || ((string) $existing['frequency_type'] !== $freqType);
+
+            $this->plans->updatePlanConfig($id, $amount, $freq, $freqType, $billingLabel, $planName);
+
+            // Mercado Pago no permite alterar frequency/frequency_type sobre un preapproval_plan existente:
+            // limpiamos el ID para que syncPlansInternal cree un plan nuevo limpio con la nueva duración.
+            if ($durationChanged && !$forceCreate) {
+                $this->plans->clearMercadoPagoPlan($id);
+            }
         }
 
         if (array_key_exists('trial_days', $input)) {
@@ -623,6 +651,25 @@ final class SuperAdminService
         }
 
         return $this->mpService->syncPlansInternal(['force_create' => $forceCreate]);
+    }
+
+    /** @return array{0: string, 1: string} [billing_label, name] */
+    private function formatPlanDurationLabels(int $frequency, string $frequencyType): array
+    {
+        if ($frequencyType === 'days') {
+            $label = $frequency === 1 ? '1 Día' : "{$frequency} Días";
+
+            return [$label, "MiStudio Plus - {$label}"];
+        }
+
+        return match ($frequency) {
+            1       => ['1 Mes', 'MiStudio Plus - Mensual'],
+            3       => ['3 Meses', 'MiStudio Plus - Trimestral'],
+            6       => ['6 Meses', 'MiStudio Plus - Semestral'],
+            12      => ['1 Año', 'MiStudio Plus - Anual'],
+            24      => ['2 Años', 'MiStudio Plus - 2 Años'],
+            default => ["{$frequency} Meses", "MiStudio Plus - {$frequency} Meses"],
+        };
     }
 
     /**

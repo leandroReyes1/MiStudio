@@ -55,6 +55,41 @@ final class SubscriptionPlanRepository extends Repository
         );
     }
 
+    public function updatePlanConfig(
+        int $id,
+        float $amount,
+        int $frequency,
+        string $frequencyType,
+        string $billingLabel,
+        string $name,
+    ): void {
+        $this->run(
+            'UPDATE subscription_plans
+             SET transaction_amount = :amount,
+                 frequency = :frequency,
+                 frequency_type = :frequency_type,
+                 billing_label = :billing_label,
+                 name = :name
+             WHERE id = :id',
+            [
+                'amount'         => round($amount, 2),
+                'frequency'      => $frequency,
+                'frequency_type' => $frequencyType,
+                'billing_label'  => $billingLabel,
+                'name'           => $name,
+                'id'             => $id,
+            ],
+        );
+    }
+
+    public function clearMercadoPagoPlan(int $id): void
+    {
+        $this->run(
+            'UPDATE subscription_plans SET mercado_pago_plan_id = NULL, init_point = NULL WHERE id = :id',
+            ['id' => $id],
+        );
+    }
+
     public function updateTrialDaysForAll(int $trialDays): void
     {
         $days = max(0, min(90, $trialDays));

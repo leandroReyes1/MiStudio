@@ -211,7 +211,8 @@ function superAdminApp() {
                     slug: p.slug,
                     name: p.name,
                     billing_label: p.billing_label,
-                    frequency: p.frequency,
+                    frequency: Number(p.frequency || 1),
+                    frequency_type: p.frequency_type === 'days' ? 'days' : 'months',
                     transaction_amount: Number(p.transaction_amount).toFixed(2),
                     mercado_pago_plan_id: p.mercado_pago_plan_id || '',
                 }));
@@ -370,6 +371,8 @@ function superAdminApp() {
                 owner_phone: sub.owner_phone || '',
                 status: sub.subscription_status || 'active',
                 plan_slug: sub.subscription_plan || 'mistudio-plus-1m',
+                period_mode: '',       // '' (sin cambio) | plan.slug | 'custom'
+                apply_mode: 'from_today', // 'from_today' | 'extend'
                 extend_months: '',
                 extend_days: '',
                 expires_at: rawDate,
@@ -382,27 +385,110 @@ function superAdminApp() {
             this.manageOpen = true;
         },
 
-        applyQuickExtend(months) {
-            this.manageForm.extend_months = String(months);
-            this.manageForm.extend_days = '';
+        planDurationLabel(p) {
+            const freq = Math.max(1, Number(p?.frequency || 1));
+            const type = p?.frequency_type === 'days' ? 'days' : 'months';
+            if (type === 'days') return freq === 1 ? '1 Día' : `${freq} Días`;
+            if (freq === 1) return '1 Mes';
+            if (freq === 12) return '1 Año';
+            if (freq === 24) return '2 Años';
+            return `${freq} Meses`;
+        },
+
+        selectManagePlan(plan) {
+            if (!plan) return;
+            if (this.manageForm.period_mode === plan.slug) {
+                this.manageForm.period_mode = '';
+                this.manageForm.extend_months = '';
+                this.manageForm.extend_days = '';
+                return;
+            }
+            this.manageForm.period_mode = plan.slug;
+            this.manageForm.plan_slug = plan.slug;
+            this.manageForm.payment_amount = Number(plan.transaction_amount || 0).toFixed(2);
             if (['suspended', 'cancelled', 'past_due', 'pending_payment'].includes(this.manageForm.status)) {
                 this.manageForm.status = 'active';
             }
-            if (months === 1) {
-                this.manageForm.plan_slug = 'mistudio-plus-1m';
-                this.manageForm.payment_amount = this.planAmountForPeriod('1m');
-            } else if (months === 3) {
-                this.manageForm.plan_slug = 'mistudio-plus-3m';
-                this.manageForm.payment_amount = this.planAmountForPeriod('3m');
-            } else if (months === 12) {
-                this.manageForm.plan_slug = 'mistudio-plus-12m';
-                this.manageForm.payment_amount = this.planAmountForPeriod('12m');
+            this.recomputeManagePlanExpiry();
+        },
+
+        selectManageCustom() {
+            if (this.manageForm.period_mode === 'custom') {
+                this.manageForm.period_mode = '';
+                return;
+            }
+            this.manageForm.period_mode = 'custom';
+            this.manageForm.extend_months = '';
+            this.manageForm.extend_days = '';
+            if (!this.manageForm.expires_at) {
+                const rawDate = (this.manageTarget?.subscription_expires_at || '').slice(0, 10);
+                this.manageForm.expires_at = rawDate || this.toIsoDate(new Date());
             }
         },
 
-        applyQuickDays(days) {
-            this.manageForm.extend_days = String(days);
+        setManageApplyMode(mode) {
+            this.manageForm.apply_mode = mode === 'extend' ? 'extend' : 'from_today';
+            this.recomputeManagePlanExpiry();
+        },
+
+        onManageCustomDate() {
+            this.manageForm.period_mode = 'custom';
             this.manageForm.extend_months = '';
+            this.manageForm.extend_days = '';
+        },
+
+        toIsoDate(d) {
+            const y = d.getFullYear();
+            const m = String(d.getMonth() + 1).padStart(2, '0');
+            const day = String(d.getDate()).padStart(2, '0');
+            return `${y}-${m}-${day}`;
+        },
+
+        recomputeManagePlanExpiry() {
+            const plan = this.plans.find((p) => p.slug === this.manageForm.period_mode);
+            if (!plan) return;
+            const freq = Math.max(1, Number(plan.frequency || 1));
+            const isDays = plan.frequency_type === 'days';
+
+            if (this.manageForm.apply_mode === 'extend') {
+                this.manageForm.extend_months = isDays ? '' : String(freq);
+                this.manageForm.extend_days = isDays ? String(freq) : '';
+                return;
+            }
+
+            // Fijar desde hoy: calcula la fecha exacta (hoy + duración del plan) y la envía como expires_at
+            this.manageForm.extend_months = '';
+            this.manageForm.extend_days = '';
+            const target = new Date();
+            if (isDays) {
+                target.setDate(target.getDate() + freq);
+            } else {
+                target.setMonth(target.getMonth() + freq);
+            }
+            this.manageForm.expires_at = this.toIsoDate(target);
+        },
+
+        managePreviewDate() {
+            const plan = this.plans.find((p) => p.slug === this.manageForm.period_mode);
+            if (!plan) return '';
+            const freq = Math.max(1, Number(plan.frequency || 1));
+            const isDays = plan.frequency_type === 'days';
+            let base = new Date();
+            if (this.manageForm.apply_mode === 'extend') {
+                const raw = this.manageTarget?.subscription_expires_at;
+                if (raw) {
+                    const parsed = new Date(String(raw).replace(' ', 'T'));
+                    if (!Number.isNaN(parsed.getTime()) && parsed > base) {
+                        base = parsed;
+                    }
+                }
+            }
+            if (isDays) {
+                base.setDate(base.getDate() + freq);
+            } else {
+                base.setMonth(base.getMonth() + freq);
+            }
+            return base.toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: 'numeric' });
         },
 
         async resendCredentials() {
@@ -442,14 +528,22 @@ function superAdminApp() {
                 if (this.manageForm.status === 'suspended') {
                     payload.suspension_reason = (this.manageForm.suspension_reason || '').trim();
                 }
-                if (this.manageForm.extend_months) {
-                    payload.extend_months = Number(this.manageForm.extend_months);
-                } else if (this.manageForm.extend_days) {
-                    payload.extend_days = Number(this.manageForm.extend_days);
-                } else if (this.manageForm.expires_at) {
-                    payload.expires_at = this.manageForm.expires_at;
+                if (this.manageForm.period_mode === 'custom') {
+                    if (this.manageForm.expires_at) {
+                        payload.expires_at = this.manageForm.expires_at;
+                    }
+                } else if (this.manageForm.period_mode) {
+                    if (this.manageForm.apply_mode === 'extend') {
+                        if (this.manageForm.extend_months) {
+                            payload.extend_months = Number(this.manageForm.extend_months);
+                        } else if (this.manageForm.extend_days) {
+                            payload.extend_days = Number(this.manageForm.extend_days);
+                        }
+                    } else if (this.manageForm.expires_at) {
+                        payload.expires_at = this.manageForm.expires_at;
+                    }
                 }
-                if (this.manageForm.record_payment && (this.manageForm.extend_months || this.manageForm.extend_days)) {
+                if (this.manageForm.record_payment && this.manageForm.period_mode) {
                     payload.record_payment = true;
                     payload.payment_amount = this.manageForm.payment_amount === '' ? 0 : Number(this.manageForm.payment_amount);
                     payload.payment_method = this.manageForm.payment_method || 'external_cash';
@@ -538,11 +632,13 @@ function superAdminApp() {
 
         async syncPlans() {
             if (this.plansBusy) return;
-            const summary = this.planEdits.map((p) => `${p.billing_label}: $${p.transaction_amount} MXN`).join(' · ');
+            const summary = this.planEdits
+                .map((p) => `${this.planDurationLabel(p)}: $${p.transaction_amount} MXN`)
+                .join(' · ');
             const trialLine = Number(this.planTrialDays) > 0
                 ? `\nDías de prueba nuevos estudios: ${Number(this.planTrialDays)} días`
                 : '\nDías de prueba: Desactivado (0 días)';
-            if (!window.confirm(`¿Guardar estos precios y sincronizarlos con tu cuenta de Mercado Pago?\n\n${summary}${trialLine}`)) return;
+            if (!window.confirm(`¿Guardar estos planes (precios y duración) y sincronizarlos con tu cuenta de Mercado Pago?\n\n${summary}${trialLine}`)) return;
             this.plansBusy = true;
             try {
                 const res = await api('POST', '/api/superadmin/plans/sync', {
@@ -551,6 +647,8 @@ function superAdminApp() {
                     plans: this.planEdits.map((p) => ({
                         id: p.id,
                         transaction_amount: Number(p.transaction_amount),
+                        frequency: Math.max(1, Number(p.frequency || 1)),
+                        frequency_type: p.frequency_type === 'days' ? 'days' : 'months',
                     })),
                 });
                 this.notify(`Planes sincronizados en Mercado Pago (${res.synced_count || 0} planes · ${res.is_sandbox ? 'Sandbox' : 'Producción'}).`);
