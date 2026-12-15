@@ -817,7 +817,7 @@ final class PageController extends Controller
                     'url'           => $canonical,
                     'name'          => 'MiStudio',
                     'alternateName' => ['MiStudio Style', 'MiStudio Belleza y Estética'],
-                    'description'   => 'Plataforma todo en uno de agenda online, cobros con Mercado Pago, tienda y app instalable para negocios de belleza, estética y bienestar.',
+                    'description'   => 'Plataforma todo en uno de agenda online, cobros con Mercado Pago, tienda y app instalable para negocios de belleza y estética.',
                     'inLanguage'    => 'es-MX',
                     'publisher'     => [
                         '@id' => $canonical . '#organization',
@@ -866,7 +866,7 @@ final class PageController extends Controller
                             'name'           => '¿Qué es MiStudio y para qué tipo de negocios funciona?',
                             'acceptedAnswer' => [
                                 '@type' => 'Answer',
-                                'text'  => 'MiStudio es una plataforma todo en uno diseñada para negocios de belleza, estética y bienestar: salones de belleza, clínicas estéticas, estudios de uñas y pestañas, barberías, spas y cabinas de cuidado personal.',
+                                'text'  => 'MiStudio es una plataforma todo en uno diseñada para negocios de belleza y estética: salones de belleza, clínicas estéticas, estudios de uñas y pestañas, barberías, spas y cabinas de cuidado personal.',
                             ],
                         ],
                         [

@@ -144,7 +144,7 @@
                     <img src="<?= $e($basePath) ?>/assets/brand/app-icon-192.png" alt="MiStudio" class="h-11 w-11 rounded-2xl shadow-md ring-1 ring-[#C8AA7E]/40">
                     <div>
                         <p class="font-['Plus_Jakarta_Sans'] text-xl font-extrabold tracking-tight text-white">Mi<span class="text-[#C8AA7E]">Studio</span></p>
-                        <p class="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#C8AA7E]">Belleza · Estética · Bienestar</p>
+                        <p class="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#C8AA7E]">Belleza · Estética</p>
                     </div>
                 </div>
                 <div class="text-left sm:text-right">
