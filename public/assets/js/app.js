@@ -380,7 +380,22 @@
             return output;
         }
 
-        async function subscribe(context = 'client') {
+        async function ensureServiceWorker() {
+            if (!window.isSecureContext || !('serviceWorker' in navigator)) return null;
+            try {
+                let reg = await navigator.serviceWorker.getRegistration();
+                if (!reg) {
+                    const base = window.APP?.basePath || '';
+                    reg = await navigator.serviceWorker.register(base + '/sw.js', { scope: base + '/' });
+                }
+                return await navigator.serviceWorker.ready;
+            } catch (_) {
+                return null;
+            }
+        }
+
+        async function subscribe(context = 'client', options = {}) {
+            const sendToServer = options?.sendToServer !== false;
             if (!window.isSecureContext || !('serviceWorker' in navigator) || !('PushManager' in window)) {
                 return false;
             }
@@ -391,7 +406,7 @@
                 const { data } = await Api.get('/api/push/vapid-public-key');
                 if (!data?.enabled || !data?.public_key) return false;
 
-                const reg = await navigator.serviceWorker.ready;
+                const reg = await ensureServiceWorker();
                 if (!reg?.pushManager) return false;
 
                 let sub = await reg.pushManager.getSubscription();
@@ -402,6 +417,10 @@
                     });
                 }
                 if (!sub) return false;
+
+                if (!sendToServer) {
+                    return true;
+                }
 
                 const jsonSub = sub.toJSON ? sub.toJSON() : JSON.parse(JSON.stringify(sub));
                 const endpointPath = context === 'admin' ? '/api/admin/push/subscribe' : '/api/push/subscribe';

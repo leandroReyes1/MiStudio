@@ -99,7 +99,6 @@ function portal() {
         pendingGoogle: null,
         profileModal: false,
         profileTab: 'menu', // 'menu' | 'appointments' | 'orders' | 'cart' | 'promotions' | 'studios' | 'profile'
-        lastProfileSection: null,
         profileForm: { name: '', phone: '', email: '', current_password: '', new_password: '' },
         profileErrors: {},
         profileSaving: false,
@@ -2129,17 +2128,6 @@ function portal() {
             return titles[this.profileTab] || 'Mi cuenta';
         },
 
-        toggleProfileMenu() {
-            if (this.profileTab === 'menu') {
-                if (this.lastProfileSection && this.lastProfileSection !== 'menu') {
-                    this.switchProfileTab(this.lastProfileSection);
-                }
-                return;
-            }
-            this.lastProfileSection = this.profileTab;
-            this.profileTab = 'menu';
-        },
-
         openCartShortcut() {
             if (this.client) {
                 this.openProfile('cart');
@@ -2158,7 +2146,6 @@ function portal() {
             if ((tab === 'orders' || tab === 'cart') && !this.showProducts) tab = 'menu';
             if (tab === 'promotions' && !this.config.enable_promotions) tab = 'menu';
             this.profileTab = tab;
-            this.lastProfileSection = tab !== 'menu' ? tab : null;
             this.syncProfileForm();
             this.profileModal = true;
             if (!this.myStudios.length) this.loadMyStudios();
@@ -2171,9 +2158,6 @@ function portal() {
         async switchProfileTab(tab) {
             if ((tab === 'orders' || tab === 'cart') && !this.showProducts) return;
             if (tab === 'promotions' && !this.config.enable_promotions) return;
-            if (tab !== 'menu') {
-                this.lastProfileSection = tab;
-            }
             this.profileTab = tab;
             if (tab === 'appointments') await this.loadMyAppointments();
             if (tab === 'orders' && this.showProducts) await this.loadMyOrders();
@@ -2485,18 +2469,17 @@ function portal() {
             this.isIosDevice = /iphone|ipad|ipod/i.test(navigator.userAgent || '')
                 || (navigator.platform === 'MacIntel' && Number(navigator.maxTouchPoints || 0) > 1);
 
-            if (!window.isSecureContext || !('Notification' in window)) {
+            if (!window.isSecureContext || !('Notification' in window) || !('serviceWorker' in navigator)) {
                 this.notifPermission = 'unsupported';
             } else {
                 this.notifPermission = Notification.permission;
             }
 
-            let notifAlreadyHandled = false;
+            let dismissedForMode = false;
             try {
-                notifAlreadyHandled = localStorage.getItem('mistudio_notif_prompt_handled_portal') === '1'
-                    || localStorage.getItem(this._storageKey('mistudio_first_perms_prompted_portal')) === '1';
+                dismissedForMode = localStorage.getItem(this._notifModeDismissKey()) === '1';
             } catch (_) {}
-            if (notifAlreadyHandled || this.notifPermission !== 'default') {
+            if (dismissedForMode || this.notifPermission !== 'default') {
                 this.notifPromptDismissed = true;
             }
 
@@ -2541,21 +2524,25 @@ function portal() {
                         }
                     }, 900);
                 }
-            } else {
-                // Al abrir la app instalada: siempre pedir permisos en cada instalación nueva (1ra, 2da, 3ra vez)
-                // o cuando el permiso de notificaciones aún está pendiente ('default')
-                let isFreshInstall = false;
-                let dismissedThisSession = false;
-                try {
-                    isFreshInstall = localStorage.getItem('mistudio_pwa_fresh_install_portal') === '1';
-                    dismissedThisSession = sessionStorage.getItem('mistudio_perms_dismissed_session_portal') === '1';
-                } catch (_) {}
-                const notifPending = window.isSecureContext && 'Notification' in window && Notification.permission === 'default';
-                if (window.isSecureContext && (isFreshInstall || (notifPending && !dismissedThisSession))) {
-                    setTimeout(() => {
+            }
+
+            // Solicitud garantizada de Web Push en navegador nuevo Y en PWA recién instalada
+            // (claves separadas entre navegador y standalone para volver a solicitar al abrir la PWA)
+            let isFreshInstall = false;
+            try {
+                isFreshInstall = this.isStandalone && localStorage.getItem('mistudio_pwa_fresh_install_portal') === '1';
+            } catch (_) {}
+            const notifEligible = window.isSecureContext
+                && 'Notification' in window
+                && 'serviceWorker' in navigator
+                && Notification.permission === 'default';
+            if (notifEligible && (isFreshInstall || !dismissedForMode)) {
+                setTimeout(() => {
+                    if (Notification.permission === 'default' && !this.authModal && !this.bookingModal && !this.cartModal) {
                         this.firstLaunchPermsModal = true;
-                    }, 450);
-                }
+                        this.syncBodyScroll();
+                    }
+                }, 400);
             }
 
             if (window.AppUpdater) {
@@ -2581,24 +2568,28 @@ function portal() {
             } catch (_) {}
         },
 
+        _notifModeDismissKey(mode = null) {
+            const m = mode || (this.isStandalone ? 'standalone' : 'browser');
+            return this._storageKey(`mistudio_notif_dismissed_portal_${m}`);
+        },
+
         _markNotifPromptHandled() {
             this.notifPromptDismissed = true;
             this.firstLaunchPermsModal = false;
+            this.syncBodyScroll();
             try {
-                localStorage.setItem('mistudio_notif_prompt_handled_portal', '1');
-                localStorage.setItem(this._storageKey('mistudio_first_perms_prompted_portal'), '1');
-                localStorage.removeItem('mistudio_pwa_fresh_install_portal');
-                sessionStorage.setItem('mistudio_perms_dismissed_session_portal', '1');
+                localStorage.setItem(this._notifModeDismissKey(), '1');
+                if (this.isStandalone) {
+                    localStorage.removeItem('mistudio_pwa_fresh_install_portal');
+                }
             } catch (_) {}
         },
 
         _resetPortalPermsForFreshInstall() {
             this.notifPromptDismissed = false;
             try {
-                localStorage.removeItem('mistudio_notif_prompt_handled_portal');
-                localStorage.removeItem(this._storageKey('mistudio_first_perms_prompted_portal'));
+                localStorage.removeItem(this._notifModeDismissKey('standalone'));
                 localStorage.setItem('mistudio_pwa_fresh_install_portal', '1');
-                sessionStorage.removeItem('mistudio_perms_dismissed_session_portal');
             } catch (_) {}
         },
 
@@ -2611,8 +2602,8 @@ function portal() {
         },
 
         async acceptFirstLaunchPerms() {
-            this._markNotifPromptHandled();
-            await this.enableDeviceNotifications(true);
+            // Ejecuta Notification.requestPermission() de inmediato dentro del gesto de clic del usuario
+            await this.enableDeviceNotifications(false);
         },
 
         async applyAppUpdate() {
@@ -2663,6 +2654,7 @@ function portal() {
         async enableDeviceNotifications(includeMic = false) {
             if (!window.isSecureContext || !('Notification' in window)) {
                 this.notifPermission = 'unsupported';
+                this._markNotifPromptHandled();
                 this.notify('Los avisos están activos dentro de la página. En HTTPS también llegarán como notificación del sistema.');
                 return;
             }
@@ -2671,31 +2663,32 @@ function portal() {
                 this.notifPermission = result;
                 this._markNotifPromptHandled();
 
-                let micGranted = false;
-                if (includeMic && navigator.mediaDevices?.getUserMedia) {
-                    try {
-                        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-                        stream.getTracks().forEach((t) => t.stop());
-                        micGranted = true;
-                    } catch (_) {
-                        // El usuario puede otorgar micrófono luego al contestar o iniciar una llamada
-                    }
-                }
-
                 if (result === 'granted') {
-                    if (this.client) window.PushClient?.subscribe('client').catch(() => {});
+                    // Crea/sincroniza la suscripción Web Push VAPID de inmediato (si es invitado queda lista en el navegador y se asocia al iniciar sesión)
+                    await window.PushClient?.subscribe('client', { sendToServer: Boolean(this.client) }).catch(() => false);
+
+                    let micGranted = false;
+                    if (includeMic && navigator.mediaDevices?.getUserMedia) {
+                        try {
+                            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                            stream.getTracks().forEach((t) => t.stop());
+                            micGranted = true;
+                        } catch (_) {}
+                    }
+
                     this.notify(micGranted
-                        ? '¡Notificaciones y micrófono activados! Recibirás avisos de mensajes, citas y llamadas.'
-                        : '¡Notificaciones activadas! Recibirás avisos de mensajes, citas y llamadas.');
+                        ? '¡Notificaciones y micrófono activados! Recibirás avisos de citas, pedidos y llamadas.'
+                        : '¡Notificaciones activadas! Recibirás recordatorios de tus citas y avisos de tus pedidos.');
                     this.dispatchDeviceNotification({
                         id: 'welcome-' + Date.now(),
                         title: 'MiStudio · Notificaciones activadas',
-                        body: 'Te avisaremos cuando tengas mensajes, llamadas o actualizaciones de tus citas.',
+                        body: 'Recibirás recordatorios de tus citas y avisos de tus pedidos al instante.',
                     });
                 } else if (result === 'denied') {
                     this.notify('Permiso de notificaciones denegado. Puedes activarlo en la configuración del navegador.');
                 }
             } catch (_) {
+                this._markNotifPromptHandled();
                 this.notify('No se pudo solicitar el permiso de notificaciones.');
             }
         },

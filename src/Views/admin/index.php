@@ -257,7 +257,7 @@
             </div>
 
             <!-- Banner de permisos de notificaciones y llamadas en el dispositivo -->
-            <div x-show="!booting && !permBannerDismissed && callNotifPermission === 'default'" x-transition
+            <div x-show="!booting && !permBannerDismissed && !firstLaunchPermsModal && callNotifPermission === 'default'" x-transition
                  class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand/35 bg-soft/60 px-4 py-3 text-xs sm:text-sm text-slate-800 shadow-xs">
                 <div class="flex items-center gap-2.5">
                     <svg class="h-5 w-5 shrink-0 text-brand-ink" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 0 0 5.454-1.31A8.967 8.967 0 0 1 18 9.75V9A6 6 0 0 0 6 9v.75a8.967 8.967 0 0 1-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 0 1-5.714 0m5.714 0a3 3 0 1 1-5.714 0"/></svg>
@@ -4819,40 +4819,23 @@
         </div>
     </div>
 
-    <!-- ================================================================ Modal inicial al abrir la app instalada: Permisos -->
+    <!-- ================================================================ Modal de primer plano: Activa las notificaciones (Navegador nuevo y PWA) -->
     <div x-show="firstLaunchPermsModal" x-transition.opacity
-         class="fixed inset-0 z-[75] flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm">
+         class="fixed inset-0 z-[75] flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm"
+         role="dialog" aria-modal="true" aria-labelledby="admin-notif-prompt-title">
         <div class="w-full max-w-sm rounded-3xl bg-white p-6 shadow-2xl space-y-5 text-center ring-1 ring-black/5">
-            <img src="<?= $e($basePath) ?>/assets/brand/app-icon.png" alt="MiStudio" class="mx-auto h-14 w-14 rounded-2xl shadow-md">
-            <div>
-                <h3 class="text-lg font-extrabold text-slate-900">¡Bienvenido a MiStudio!</h3>
-                <p class="mt-1 text-xs leading-relaxed text-slate-500">Activa estos permisos en tu dispositivo para recibir mensajes y llamadas al instante.</p>
+            <div class="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-soft text-brand-ink shadow-sm ring-1 ring-brand/25">
+                <svg class="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 0 0 5.454-1.31A8.967 8.967 0 0 1 18 9.75V9A6 6 0 0 0 6 9v.75a8.967 8.967 0 0 1-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 0 1-5.714 0m5.714 0a3 3 0 1 1-5.714 0"/></svg>
             </div>
-            <div class="space-y-2.5 text-left text-xs">
-                <div class="flex items-start gap-3 rounded-2xl bg-slate-50 p-3">
-                    <span class="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-soft text-brand-ink">
-                        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 0 0 5.454-1.31A8.967 8.967 0 0 1 18 9.75V9A6 6 0 0 0 6 9v.75a8.967 8.967 0 0 1-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 0 1-5.714 0m5.714 0a3 3 0 1 1-5.714 0"/></svg>
-                    </span>
-                    <div>
-                        <p class="font-bold text-slate-900">Notificaciones</p>
-                        <p class="text-slate-500">Alertas de nuevos mensajes de clientes, citas y llamadas entrantes.</p>
-                    </div>
-                </div>
-                <div class="flex items-start gap-3 rounded-2xl bg-slate-50 p-3">
-                    <span class="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-soft text-brand-ink">
-                        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18.75a6 6 0 0 0 6-6v-1.5m-6 7.5a6 6 0 0 1-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 0 1-3-3V4.5a3 3 0 1 1 6 0v8.25a3 3 0 0 1-3 3Z"/></svg>
-                    </span>
-                    <div>
-                        <p class="font-bold text-slate-900">Micrófono para llamadas</p>
-                        <p class="text-slate-500">Permite contestar y hacer llamadas de voz dentro de la app.</p>
-                    </div>
-                </div>
+            <div>
+                <h3 id="admin-notif-prompt-title" class="text-lg font-extrabold text-slate-900">Activa las notificaciones</h3>
+                <p class="mt-1.5 text-sm leading-relaxed text-slate-500">Recibe alertas al instante cuando agenden una cita o hagan un pedido</p>
             </div>
             <div class="space-y-2 pt-1">
-                <button type="button" @click="acceptFirstLaunchPerms()" class="btn-primary w-full py-3 text-sm font-extrabold shadow-md">
-                    Permitir notificaciones y llamadas
+                <button type="button" @click="acceptFirstLaunchPerms()" class="btn-primary min-h-[46px] w-full py-3 text-sm font-extrabold shadow-md">
+                    Permitir notificaciones
                 </button>
-                <button type="button" @click="dismissFirstLaunchPerms()" class="w-full rounded-xl py-2 text-xs font-semibold text-slate-500 hover:bg-slate-100 transition">
+                <button type="button" @click="dismissFirstLaunchPerms()" class="min-h-[42px] w-full rounded-xl py-2 text-xs font-semibold text-slate-500 hover:bg-slate-100 transition">
                     Ahora no
                 </button>
             </div>

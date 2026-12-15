@@ -2575,24 +2575,28 @@ function admin() {
         toggleCallSpeaker() { this._callMgr?.toggleSpeaker(); },
         setCallMinimized(val) { this._callMgr?.setMinimized(val); },
 
+        _permsPromptKey(mode = null) {
+            const m = mode || (this.isStandalone ? 'standalone' : 'browser');
+            return `mistudio_notif_dismissed_admin_${m}_${window.APP?.tenantSlug || 'default'}`;
+        },
+
         _markAdminNotifHandled() {
             this.permBannerDismissed = true;
             this.firstLaunchPermsModal = false;
+            this.syncBodyScroll();
             try {
-                localStorage.setItem('mistudio_notif_prompt_handled_admin', '1');
                 localStorage.setItem(this._permsPromptKey(), '1');
-                localStorage.removeItem('mistudio_pwa_fresh_install_admin');
-                sessionStorage.setItem('mistudio_perms_dismissed_session_admin', '1');
+                if (this.isStandalone) {
+                    localStorage.removeItem('mistudio_pwa_fresh_install_admin');
+                }
             } catch (_) {}
         },
 
         _resetAdminPermsForFreshInstall() {
             this.permBannerDismissed = false;
             try {
-                localStorage.removeItem('mistudio_notif_prompt_handled_admin');
-                localStorage.removeItem(this._permsPromptKey());
+                localStorage.removeItem(this._permsPromptKey('standalone'));
                 localStorage.setItem('mistudio_pwa_fresh_install_admin', '1');
-                sessionStorage.removeItem('mistudio_perms_dismissed_session_admin');
             } catch (_) {}
         },
 
@@ -2607,22 +2611,23 @@ function admin() {
             } catch (_) {}
         },
 
-        _permsPromptKey() {
-            return `mistudio_first_perms_prompted_admin_${window.APP?.tenantSlug || 'default'}`;
-        },
-
         initAdminPwa() {
             this.isStandalone = window.matchMedia?.('(display-mode: standalone)').matches
                 || window.navigator.standalone === true;
             this.isIosDevice = /iphone|ipad|ipod/i.test(navigator.userAgent || '')
                 || (navigator.platform === 'MacIntel' && Number(navigator.maxTouchPoints || 0) > 1);
 
-            let notifAlreadyHandled = false;
+            if (!window.isSecureContext || !('Notification' in window) || !('serviceWorker' in navigator)) {
+                this.callNotifPermission = 'unsupported';
+            } else {
+                this.callNotifPermission = Notification.permission;
+            }
+
+            let dismissedForMode = false;
             try {
-                notifAlreadyHandled = localStorage.getItem('mistudio_notif_prompt_handled_admin') === '1'
-                    || localStorage.getItem(this._permsPromptKey()) === '1';
+                dismissedForMode = localStorage.getItem(this._permsPromptKey()) === '1';
             } catch (_) {}
-            if (notifAlreadyHandled || this.callNotifPermission !== 'default') {
+            if (dismissedForMode || this.callNotifPermission !== 'default') {
                 this.permBannerDismissed = true;
             }
             try {
@@ -2655,7 +2660,7 @@ function admin() {
                 this.deferredInstallPrompt = null;
                 window.__pwaDeferredPrompt = null;
                 this._resetAdminPermsForFreshInstall();
-                this.notify('¡App MiStudio instalada! Ábrela desde tu pantalla de inicio.');
+                this.notify('¡App MiStudio Admin instalada! Ábrela desde tu pantalla de inicio.');
             });
 
             if ('serviceWorker' in navigator && window.isSecureContext) {
@@ -2672,22 +2677,25 @@ function admin() {
                         if (!this.isStandalone && window.innerWidth < 1024) this.installBannerOpen = true;
                     }, 900);
                 }
-                return;
             }
 
-            // Al abrir la app instalada: siempre pedir permisos en cada instalación nueva (1ra, 2da, 3ra vez)
-            // o cuando el permiso de notificaciones aún está pendiente ('default')
+            // Solicitud garantizada de Web Push en navegador nuevo Y en PWA recién instalada
+            // (claves separadas entre navegador y standalone para volver a solicitar al abrir la PWA)
             let isFreshInstall = false;
-            let dismissedThisSession = false;
             try {
-                isFreshInstall = localStorage.getItem('mistudio_pwa_fresh_install_admin') === '1';
-                dismissedThisSession = sessionStorage.getItem('mistudio_perms_dismissed_session_admin') === '1';
+                isFreshInstall = this.isStandalone && localStorage.getItem('mistudio_pwa_fresh_install_admin') === '1';
             } catch (_) {}
-            const notifPending = window.isSecureContext && 'Notification' in window && Notification.permission === 'default';
-            if (window.isSecureContext && (isFreshInstall || (notifPending && !dismissedThisSession))) {
+            const notifEligible = window.isSecureContext
+                && 'Notification' in window
+                && 'serviceWorker' in navigator
+                && Notification.permission === 'default';
+            if (notifEligible && (isFreshInstall || !dismissedForMode)) {
                 setTimeout(() => {
-                    this.firstLaunchPermsModal = true;
-                }, 450);
+                    if (Notification.permission === 'default' && !this.modal) {
+                        this.firstLaunchPermsModal = true;
+                        this.syncBodyScroll();
+                    }
+                }, 400);
             }
         },
 
@@ -2724,8 +2732,8 @@ function admin() {
         },
 
         async acceptFirstLaunchPerms() {
-            this._markAdminNotifHandled();
-            await this.requestDevicePermissions();
+            // Ejecuta Notification.requestPermission() directo dentro del clic del usuario
+            await this.requestDevicePermissions(false);
         },
 
         async applyAppUpdate() {
@@ -2752,8 +2760,10 @@ function admin() {
             }
         },
 
-        async requestDevicePermissions() {
-            if (!('Notification' in window)) {
+        async requestDevicePermissions(includeMic = true) {
+            if (!window.isSecureContext || !('Notification' in window)) {
+                this.callNotifPermission = 'unsupported';
+                this._markAdminNotifHandled();
                 this.notify('Tu navegador no soporta notificaciones del sistema.', 'error');
                 return;
             }
@@ -2762,31 +2772,32 @@ function admin() {
                 this.callNotifPermission = perm;
                 this._markAdminNotifHandled();
 
-                let micOk = false;
-                if (navigator.mediaDevices?.getUserMedia) {
-                    try {
-                        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-                        stream.getTracks().forEach((t) => t.stop());
-                        micOk = true;
-                    } catch (_) {
-                        // Puede habilitar micrófono al hacer/contestar llamada
-                    }
-                }
-
                 if (perm === 'granted') {
-                    window.PushClient?.subscribe('admin').catch(() => {});
+                    // Registra y guarda la suscripción Web Push VAPID inmediatamente en el backend
+                    await window.PushClient?.subscribe('admin').catch(() => false);
+
+                    let micOk = false;
+                    if (includeMic && navigator.mediaDevices?.getUserMedia) {
+                        try {
+                            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                            stream.getTracks().forEach((t) => t.stop());
+                            micOk = true;
+                        } catch (_) {}
+                    }
+
                     this.notify(micOk
-                        ? '¡Permisos activados! Recibirás notificaciones de mensajes y llamadas en este dispositivo.'
-                        : '¡Notificaciones activadas para mensajes y llamadas en este dispositivo!');
+                        ? '¡Permisos activados! Recibirás alertas de citas, pedidos, mensajes y llamadas.'
+                        : '¡Notificaciones activadas! Recibirás alertas al instante de citas y pedidos.');
                     this.dispatchDeviceNotification({
-                        title: 'MiStudio · Notificaciones activadas',
-                        body: 'Recibirás alertas de nuevos mensajes y llamadas de tus clientes.',
+                        title: 'MiStudio Admin · Notificaciones activadas',
+                        body: 'Recibirás alertas al instante cuando agenden una cita o hagan un pedido.',
                         tag: 'mistudio-admin-welcome',
                     });
-                } else {
+                } else if (perm === 'denied') {
                     this.notify('Permiso de notificaciones denegado en el navegador.', 'error');
                 }
             } catch (_) {
+                this._markAdminNotifHandled();
                 this.notify('No se pudo solicitar el permiso de notificaciones.', 'error');
             }
         },
