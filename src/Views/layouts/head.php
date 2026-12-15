@@ -333,10 +333,10 @@
     /* Texto dorado legible sobre fondo claro (#8C6F47 Bronce Oscuro) */
     .text-brand { color: rgb(var(--brand-ink)) !important; }
 
-    /* Neutros armonizados en Modo Claro */
+    /* Neutros armonizados en Modo Claro (contraste AA reforzado) */
     .text-slate-900, .text-slate-800 { color: #1E1E1E !important; }
     .text-slate-700, .text-slate-600, .text-slate-500 { color: #4B5563 !important; }
-    .text-slate-400 { color: #9CA3AF !important; }
+    .text-slate-400 { color: #6B7280 !important; }
     .bg-slate-50 { background-color: #F9FAFB !important; }
     .bg-slate-100 { background-color: #F3F4F6 !important; }
     .bg-slate-200 { background-color: #E5E7EB !important; }
@@ -431,8 +431,8 @@
     html.dark .text-slate-800 { color: #F3F4F6 !important; }
     html.dark .text-slate-700 { color: #E5E7EB !important; }
     html.dark .text-slate-600 { color: #D1D5DB !important; }
-    html.dark .text-slate-500 { color: #9CA3AF !important; }
-    html.dark .text-slate-400 { color: #7C828D !important; }
+    html.dark .text-slate-500 { color: #B4BAC4 !important; }
+    html.dark .text-slate-400 { color: #9CA3AF !important; }
     html.dark .hover\:text-slate-900:hover,
     html.dark .hover\:text-slate-800:hover,
     html.dark .hover\:text-slate-700:hover { color: #FAF8F5 !important; }
@@ -595,6 +595,20 @@
     .ms-modal-footer {
         flex-shrink: 0;
     }
+    @media (max-width: 767px) {
+        .ms-modal-footer {
+            padding-bottom: max(0.85rem, env(safe-area-inset-bottom, 0px)) !important;
+        }
+        .ms-modal-sheet,
+        .ms-modal-dialog {
+            padding-bottom: env(safe-area-inset-bottom, 0px);
+        }
+    }
+    /* Evitar desbordamientos horizontales en tablas pequeñas */
+    .overflow-x-auto {
+        -webkit-overflow-scrolling: touch;
+        max-width: 100%;
+    }
     /* Modal de Chat unificado para móvil, tablet y escritorio */
     .ms-chat-dialog {
         width: 100%;
@@ -638,17 +652,17 @@
 </style>
 <style type="text/tailwindcss">
     @layer components {
-        .btn { @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 disabled:cursor-not-allowed disabled:opacity-50; }
+        .btn { @apply inline-flex min-h-[40px] items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 disabled:cursor-not-allowed disabled:opacity-50; }
         .btn-primary { @apply btn bg-brand text-brand-contrast shadow-sm hover:bg-brand-hover active:scale-[0.99]; }
         .btn-light { @apply btn bg-white text-[#1E1E1E] ring-1 ring-[#D1D5DB] hover:bg-[#FAF8F5] hover:ring-[#C5A880]/70; }
         .btn-danger { @apply btn bg-[#C86D6D] text-white hover:bg-[#B45A5A] shadow-sm; }
-        .btn-xs { @apply inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold ring-1 transition; }
-        .input { @apply block w-full rounded-xl border-[#D1D5DB] bg-[#F3F4F6] text-sm text-[#1E1E1E] shadow-sm placeholder:text-[#9CA3AF] focus:border-brand focus:bg-white focus:ring-brand/35 transition; }
+        .btn-xs { @apply inline-flex min-h-[32px] items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold ring-1 transition; }
+        .input { @apply block min-h-[42px] w-full rounded-xl border-[#D1D5DB] bg-[#F3F4F6] text-sm text-[#1E1E1E] shadow-sm placeholder:text-[#6B7280] focus:border-brand focus:bg-white focus:ring-brand/35 transition; }
         .label { @apply mb-1 block text-xs font-semibold uppercase tracking-wide text-[#4B5563]; }
         .field-error { @apply mt-1 text-xs font-medium text-[#9B4444]; }
         .card { @apply rounded-2xl border border-[#D1D5DB]/80 bg-white shadow-[0_2px_12px_-4px_rgba(30,30,30,0.06)]; }
         .badge { @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold; }
-        .dropdown-trigger { @apply flex w-full items-center justify-between gap-2 rounded-xl border border-[#D1D5DB] bg-[#F3F4F6] px-3.5 py-2 text-left text-sm font-medium text-[#1E1E1E] shadow-sm transition hover:border-[#C5A880]/70 hover:bg-white focus:border-brand focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand/35; }
+        .dropdown-trigger { @apply flex min-h-[42px] w-full items-center justify-between gap-2 rounded-xl border border-[#D1D5DB] bg-[#F3F4F6] px-3.5 py-2 text-left text-sm font-medium text-[#1E1E1E] shadow-sm transition hover:border-[#C5A880]/70 hover:bg-white focus:border-brand focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand/35; }
         .dropdown-panel { @apply absolute left-0 z-40 mt-1.5 w-full overflow-hidden rounded-2xl border border-[#D1D5DB] bg-white shadow-2xl; }
         .dropdown-item { @apply flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-sm transition; }
     }

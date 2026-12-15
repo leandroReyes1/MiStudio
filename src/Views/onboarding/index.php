@@ -908,7 +908,8 @@
     </main>
 
     <!-- ============================================================ PIE DE PÁGINA OFICIAL -->
-    <footer class="border-t border-[#C5A880]/20 bg-[#121214] py-6 text-[11px] text-[#9CA3AF]">
+    <footer class="border-t border-[#C5A880]/20 bg-[#121214] py-6 text-[11px] text-[#9CA3AF]"
+            style="padding-bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));">
         <div class="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 px-4 text-center sm:flex-row sm:px-6 sm:text-left">
             <div class="flex flex-col items-center gap-1 sm:flex-row sm:gap-3">
                 <p>© <?= date('Y') ?> <strong class="font-semibold text-[#FAF8F5]">MiStudio</strong> · Operado por Desarrollo Tecnológico de Antequera S.A.S. de C.V.</p>
@@ -925,8 +926,25 @@
         </div>
     </footer>
 
-    <!-- Toast -->
-    <div x-show="toast" x-transition class="fixed inset-x-4 bottom-5 z-50 mx-auto max-w-md rounded-2xl bg-slate-900 px-4 py-3 text-sm text-white shadow-xl" x-text="toast"></div>
+    <!-- Toast unificado (parte superior con cierre táctil) -->
+    <div x-show="toast"
+         x-transition:enter="transition ease-out duration-200"
+         x-transition:enter-start="opacity-0 -translate-y-3"
+         x-transition:enter-end="opacity-100 translate-y-0"
+         x-transition:leave="transition ease-in duration-150"
+         x-transition:leave-start="opacity-100 translate-y-0"
+         x-transition:leave-end="opacity-0 -translate-y-3"
+         class="pointer-events-none fixed inset-x-4 z-[80] flex justify-center sm:left-auto sm:right-5 sm:justify-end"
+         style="top: calc(0.75rem + env(safe-area-inset-top, 0px));">
+        <div class="pointer-events-auto flex max-w-md items-center gap-2.5 rounded-2xl bg-[#1E1E1E]/95 pl-4 pr-2 py-2 text-sm font-medium text-white shadow-2xl ring-1 ring-white/10 backdrop-blur-md">
+            <span class="flex-1 leading-snug" x-text="toast"></span>
+            <button type="button" @click="toast = null"
+                    class="grid h-8 w-8 shrink-0 place-items-center rounded-xl text-white/75 hover:bg-white/15 hover:text-white transition"
+                    aria-label="Cerrar notificación">
+                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
+            </button>
+        </div>
+    </div>
 </div>
 
 <script src="<?= $e($basePath) ?>/assets/js/onboarding.js?v=<?= $assetVer ?? '10' ?>"></script>

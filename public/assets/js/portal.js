@@ -450,7 +450,8 @@ function portal() {
                 this.bookingModal || this.cartModal || this.notifModal || this.chatModal ||
                 this.installGuideModal || this.authModal || this.profileModal ||
                 this.mobileMenuOpen || this.activePhoto || this.legalModal ||
-                this.reviewsModal || this.helpModal || this.switchingStudio
+                this.reviewsModal || this.helpModal || this.switchingStudio ||
+                this.firstLaunchPermsModal
             );
             document.documentElement.classList.toggle('modal-scroll-lock', locked);
             document.body.classList.toggle('modal-scroll-lock', locked);
@@ -2373,11 +2374,17 @@ function portal() {
             });
 
             if (!this.isStandalone) {
-                setTimeout(() => {
-                    if (!this.isStandalone) {
-                        this.installBannerOpen = true;
-                    }
-                }, 900);
+                let bannerDismissed = false;
+                try {
+                    bannerDismissed = localStorage.getItem('mistudio_pwa_banner_dismissed_portal') === '1';
+                } catch (_) {}
+                if (!bannerDismissed && window.innerWidth < 1024) {
+                    setTimeout(() => {
+                        if (!this.isStandalone && window.innerWidth < 1024) {
+                            this.installBannerOpen = true;
+                        }
+                    }, 900);
+                }
             } else {
                 // Al abrir la app instalada: siempre pedir permisos en cada instalación nueva (1ra, 2da, 3ra vez)
                 // o cuando el permiso de notificaciones aún está pendiente ('default')
@@ -2413,6 +2420,9 @@ function portal() {
 
         dismissInstallBanner() {
             this.installBannerOpen = false;
+            try {
+                localStorage.setItem('mistudio_pwa_banner_dismissed_portal', '1');
+            } catch (_) {}
         },
 
         _markNotifPromptHandled() {
@@ -3076,9 +3086,11 @@ function portal() {
         },
 
         notify(message) {
-            this.toast = message;
+            const text = String(message || '').trim();
+            if (!text) return;
+            this.toast = text;
             clearTimeout(this._toastTimer);
-            this._toastTimer = setTimeout(() => { this.toast = null; }, 3000);
+            this._toastTimer = setTimeout(() => { this.toast = null; }, 3200);
         },
     };
 }

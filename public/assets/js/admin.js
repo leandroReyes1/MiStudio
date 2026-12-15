@@ -344,7 +344,7 @@ function admin() {
         },
 
         syncBodyScroll() {
-            const locked = Boolean(this.modal || this.sidebarOpen);
+            const locked = Boolean(this.modal || this.sidebarOpen || this.installGuideOpen || this.firstLaunchPermsModal);
             document.documentElement.classList.toggle('modal-scroll-lock', locked);
             document.body.classList.toggle('modal-scroll-lock', locked);
         },
@@ -2659,9 +2659,15 @@ function admin() {
             }
 
             if (!this.isStandalone) {
-                setTimeout(() => {
-                    if (!this.isStandalone) this.installBannerOpen = true;
-                }, 900);
+                let bannerDismissed = false;
+                try {
+                    bannerDismissed = localStorage.getItem('mistudio_pwa_banner_dismissed_admin') === '1';
+                } catch (_) {}
+                if (!bannerDismissed && window.innerWidth < 1024) {
+                    setTimeout(() => {
+                        if (!this.isStandalone && window.innerWidth < 1024) this.installBannerOpen = true;
+                    }, 900);
+                }
                 return;
             }
 
@@ -2683,6 +2689,9 @@ function admin() {
 
         dismissInstallBanner() {
             this.installBannerOpen = false;
+            try {
+                localStorage.setItem('mistudio_pwa_banner_dismissed_admin', '1');
+            } catch (_) {}
         },
 
         async promptInstallPwa() {
@@ -3838,10 +3847,17 @@ function admin() {
         },
 
         notify(message, type = 'success') {
-            const id = Date.now() + Math.random();
+            const text = String(message || '').trim();
+            if (!text) return;
             clearTimeout(this._toastTimer);
-            this.toasts = [{ id, message, type }];
-            this._toastTimer = setTimeout(() => { this.toasts = this.toasts.filter((t) => t.id !== id); }, 3000);
+            const current = this.toasts[0];
+            if (current && current.message === text && current.type === type) {
+                this._toastTimer = setTimeout(() => { this.toasts = this.toasts.filter((t) => t.id !== current.id); }, 3200);
+                return;
+            }
+            const id = Date.now() + Math.random();
+            this.toasts = [{ id, message: text, type }];
+            this._toastTimer = setTimeout(() => { this.toasts = this.toasts.filter((t) => t.id !== id); }, 3200);
         },
     };
 }

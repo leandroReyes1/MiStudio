@@ -108,8 +108,8 @@
         </nav>
 
         <div class="shrink-0 space-y-2 border-t border-slate-100 p-3">
-            <button type="button" x-show="callNotifPermission === 'default' && (canAccess('messages') || canAccess('clients'))" @click="enableCallNotifications()"
-                    class="btn-light w-full justify-between px-3 py-1.5 text-xs">
+            <button type="button" x-show="permBannerDismissed && callNotifPermission === 'default' && (canAccess('messages') || canAccess('clients'))" @click="enableCallNotifications()"
+                    class="btn-light w-full justify-between px-3 py-2 text-xs">
                 <span class="inline-flex items-center gap-2">
                     <svg class="h-3.5 w-3.5 text-brand" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 5a2 2 0 0 1 2-2h3.28a1 1 0 0 1 .948.684l1.498 4.493a1 1 0 0 1-.502 1.21l-2.257 1.13a11.042 11.042 0 0 0 5.516 5.516l1.13-2.257a1 1 0 0 1 1.21-.502l4.493 1.498a1 1 0 0 1 .684.949V19a2 2 0 0 1-2 2h-1C9.716 21 3 14.284 3 6V5Z"/></svg>
                     <span>Alertas de llamadas</span>
@@ -117,7 +117,7 @@
                 <span class="h-2 w-2 rounded-full bg-brand"></span>
             </button>
             <button type="button" x-show="!isStandalone" @click="promptInstallPwa()"
-                    class="flex w-full items-center justify-between gap-2 rounded-xl border border-brand/40 bg-soft/70 px-3 py-2 text-xs font-extrabold text-soft-contrast hover:bg-soft transition">
+                    class="flex min-h-[40px] w-full items-center justify-between gap-2 rounded-xl border border-brand/40 bg-soft/70 px-3 py-2 text-xs font-extrabold text-soft-contrast hover:bg-soft transition">
                 <span class="flex items-center gap-2">
                     <svg class="h-4 w-4 text-brand" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2M7 10l5 5 5-5M12 15V3"/></svg>
                     <span>Instalar App</span>
@@ -125,18 +125,18 @@
                 <span class="rounded-md bg-brand/20 px-1.5 py-0.5 text-[10px] font-bold">PWA</span>
             </button>
             <div class="flex items-center gap-1.5">
-                <a :href="portalUrl" target="_blank" class="btn-light h-9 flex-1 justify-center px-2.5 py-0 text-xs" title="Abrir portal público">
+                <a :href="portalUrl" target="_blank" class="btn-light h-10 flex-1 justify-center px-2.5 py-0 text-xs" title="Abrir portal público">
                     <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
                     <span class="truncate">Ver portal</span>
                 </a>
                 <button type="button" @click="openPublicShare()"
-                        class="btn-light h-9 w-9 shrink-0 justify-center p-0 text-brand-ink hover:bg-soft"
+                        class="btn-light h-10 w-10 shrink-0 justify-center p-0 text-brand-ink hover:bg-soft"
                         title="Compartir portal público y QR" aria-label="Compartir portal público y QR">
                     <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M7.217 10.907a2.25 2.25 0 1 0 0 2.186m0-2.186c.18.324.283.696.283 1.093s-.103.77-.283 1.093m0-2.186 9.566-5.314m-9.566 7.5 9.566 5.314m0 0a2.25 2.25 0 1 0 3.935 2.186 2.25 2.25 0 0 0-3.935-2.186Zm0-12.814a2.25 2.25 0 1 0 3.933-2.185 2.25 2.25 0 0 0-3.933 2.185Z"/></svg>
                 </button>
                 <button type="button" @click="applyAppUpdate()"
                         :disabled="applyingUpdate"
-                        class="relative btn-light h-9 w-9 shrink-0 justify-center p-0 transition"
+                        class="relative btn-light h-10 w-10 shrink-0 justify-center p-0 transition"
                         :class="appUpdateCount > 0 ? 'text-emerald-700 ring-emerald-300 bg-emerald-50 hover:bg-emerald-100' : 'text-slate-600'"
                         :title="appUpdateCount > 0 ? `Hay ${appUpdateCount} actualización(es) disponible(s). Toca para actualizar.` : 'Buscar actualizaciones de MiStudio'"
                         aria-label="Actualizar aplicación">
@@ -146,7 +146,7 @@
                           x-text="appUpdateCount > 9 ? '9+' : appUpdateCount"></span>
                 </button>
                 <button type="button" @click="toggleTheme()"
-                        class="btn-light h-9 w-9 shrink-0 justify-center p-0"
+                        class="btn-light h-10 w-10 shrink-0 justify-center p-0"
                         :title="darkMode ? 'Cambiar a modo claro' : 'Cambiar a modo nocturno'"
                         :aria-label="darkMode ? 'Cambiar a modo claro' : 'Cambiar a modo nocturno'">
                     <svg x-show="!darkMode" class="h-4 w-4 text-slate-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/></svg>
@@ -154,11 +154,11 @@
                 </button>
             </div>
             <div class="grid grid-cols-2 gap-1.5">
-                <button type="button" @click="openAccountSecurity()" class="btn-light h-9 justify-center px-2 py-0 text-xs" title="Mi cuenta, perfil, pagos y seguridad">
+                <button type="button" @click="openAccountSecurity()" class="btn-light h-10 justify-center px-2 py-0 text-xs" title="Mi cuenta, perfil, pagos y seguridad">
                     <svg class="h-4 w-4 shrink-0 text-brand-ink" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21.75c-2.676 0-5.216-.584-7.499-1.632Z"/></svg>
                     <span class="truncate">Mi cuenta</span>
                 </button>
-                <button type="button" @click="logoutOwner()" class="btn-light h-9 justify-center px-2 py-0 text-xs text-rose-600 hover:bg-rose-50 hover:text-rose-700" title="Cerrar sesión">
+                <button type="button" @click="logoutOwner()" class="btn-light h-10 justify-center px-2 py-0 text-xs text-rose-600 hover:bg-rose-50 hover:text-rose-700" title="Cerrar sesión">
                     <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0-4-4m4 4H7m6 4v1a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h4a3 3 0 0 1 3 3v1"/></svg>
                     <span class="truncate">Salir</span>
                 </button>
@@ -4389,33 +4389,20 @@
                         </button>
                     </div>
 
-                    <!-- Vista previa compacta: QR + enlace copiable + instalar app -->
+                    <!-- Vista previa compacta: QR + enlace copiable -->
                     <div class="ms-modal-body flex flex-col items-center justify-center px-5 py-5 text-center space-y-4">
                         <div class="inline-block rounded-3xl border border-brand/35 bg-white p-3.5 shadow-md">
                             <img :src="publicQrUrl" alt="Código QR de tu portal" class="h-44 w-44 sm:h-48 sm:w-48 rounded-xl object-contain">
                         </div>
                         <button type="button" @click="copyPublicLink()"
-                                class="flex w-full items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-left hover:border-brand/50 hover:bg-soft/40 transition"
+                                class="flex min-h-[44px] w-full items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-left hover:border-brand/50 hover:bg-soft/40 transition"
                                 title="Clic para copiar enlace">
                             <span class="min-w-0 flex-1 truncate font-mono text-xs font-semibold text-slate-800" x-text="publicShareUrl"></span>
                             <svg class="h-4 w-4 shrink-0 text-brand-ink" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v2m-6 12h8a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-8a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2Z"/></svg>
                         </button>
-
-                        <!-- Instalar App PWA (sin barra superior del navegador) -->
-                        <div x-show="!isStandalone" class="w-full rounded-2xl border border-slate-200 bg-slate-50/80 p-3 text-left space-y-2">
-                            <div class="flex items-center justify-between gap-2">
-                                <div class="min-w-0">
-                                    <p class="text-xs font-extrabold text-slate-900">Instalar MiStudio Admin</p>
-                                    <p class="text-[11px] text-slate-500">Ábrelo como app nativa sin barra de navegador.</p>
-                                </div>
-                                <button type="button" @click="promptInstallPwa()" class="btn-primary min-h-[38px] px-3 py-1.5 text-xs shrink-0">
-                                    Instalar App
-                                </button>
-                            </div>
-                            <p class="text-[11px] leading-snug text-slate-500">
-                                Si abriste este enlace desde WhatsApp o Instagram, toca <strong>⋮ → Abrir en Chrome / Safari</strong> para instalarla como app real.
-                            </p>
-                        </div>
+                        <p class="max-w-xs text-xs leading-relaxed text-slate-500">
+                            Comparte este enlace o código QR en Instagram, WhatsApp o en tu recepción para que tus clientes agenden en segundos.
+                        </p>
                     </div>
 
                     <!-- Barra fija inferior: Compartir (apps del dispositivo) · Copiar enlace · Descargar QR -->
@@ -4710,15 +4697,15 @@
         </div>
     </div>
 
-    <!-- ================================================================ Banner flotante: Instalar App MiStudio (Admin) -->
-    <div x-show="installBannerOpen && !booting && !isStandalone && !modal && !firstLaunchPermsModal && !installGuideOpen"
+    <!-- ================================================================ Banner flotante: Instalar App MiStudio (Admin · SOLO móvil/tablet; en desktop ya vive fijo en el sidebar) -->
+    <div x-show="installBannerOpen && !booting && !isStandalone && !modal && !sidebarOpen && !firstLaunchPermsModal && !installGuideOpen"
          x-transition:enter="transition ease-out duration-300"
          x-transition:enter-start="opacity-0 translate-y-4"
          x-transition:enter-end="opacity-100 translate-y-0"
          x-transition:leave="transition ease-in duration-200"
          x-transition:leave-start="opacity-100 translate-y-0"
          x-transition:leave-end="opacity-0 translate-y-4"
-         class="fixed inset-x-3 bottom-4 z-40 mx-auto max-w-md pointer-events-none"
+         class="fixed inset-x-3 bottom-4 z-40 mx-auto max-w-md pointer-events-none lg:hidden"
          style="margin-bottom: env(safe-area-inset-bottom, 0px);">
         <div class="pointer-events-auto flex items-center gap-3 rounded-[26px] bg-[#1E1E1E]/95 px-3.5 py-3 text-[#FAF8F5] shadow-2xl ring-1 ring-[#C5A880]/30 backdrop-blur-md">
             <div class="h-11 w-11 shrink-0 overflow-hidden rounded-2xl bg-[#121214] shadow-sm">
@@ -4729,11 +4716,11 @@
                 <p class="mt-0.5 text-[11px] leading-snug text-[#D1D5DB]">Abre tu Panel Admin directo desde tu pantalla de inicio.</p>
             </div>
             <button type="button" @click="promptInstallPwa()"
-                    class="shrink-0 rounded-full bg-brand px-4 py-2 text-xs font-extrabold text-brand-contrast shadow-sm hover:bg-brand-hover active:scale-95 transition">
+                    class="shrink-0 min-h-[40px] rounded-full bg-brand px-4 py-2 text-xs font-extrabold text-brand-contrast shadow-sm hover:bg-brand-hover active:scale-95 transition">
                 Instalar
             </button>
             <button type="button" @click="dismissInstallBanner()"
-                    class="grid h-7 w-7 shrink-0 place-items-center rounded-full text-[#9CA3AF] hover:bg-white/10 hover:text-white transition"
+                    class="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[#9CA3AF] hover:bg-white/10 hover:text-white transition"
                     aria-label="Cerrar aviso">
                 <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
             </button>
@@ -4847,7 +4834,7 @@
                  :class="t.type === 'error' ? 'bg-rose-600/95' : 'bg-[#1E1E1E]/95'">
                 <span class="flex-1 leading-snug" x-text="t.message"></span>
                 <button type="button" @click="toasts = toasts.filter((x) => x.id !== t.id)"
-                        class="grid h-7 w-7 shrink-0 place-items-center rounded-xl text-white/75 hover:bg-white/15 hover:text-white transition"
+                        class="grid h-8 w-8 shrink-0 place-items-center rounded-xl text-white/75 hover:bg-white/15 hover:text-white transition"
                         aria-label="Cerrar notificación">
                     <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
                 </button>
