@@ -473,16 +473,28 @@ final class PageController extends Controller
     }
 
     /**
-     * GET /pwa-icon/{size:192|512}.png?tenant={slug}
-     * Genera y cachea un ícono PNG cuadrado exacto (192x192 o 512x512) a partir del logo del estudio.
+     * GET /apple-touch-icon.png
+     * Sirve siempre un ícono PNG opaco de 180x180 para iOS Safari (sin transparencia).
+     */
+    public function appleTouchIcon(Request $request, Response $response): Response
+    {
+        return $this->pwaIcon($request, $response, ['size' => '180']);
+    }
+
+    /**
+     * GET /pwa-icon-{size:180|192|512}.png y /pwa-icon/{size:180|192|512}.png
+     * Genera y cachea un ícono PNG cuadrado opaco (180x180, 192x192 o 512x512) a partir del logo del estudio.
      *
      * @param array<string, string> $args
      */
     public function pwaIcon(Request $request, Response $response, array $args): Response
     {
-        $size = ((int) ($args['size'] ?? 512)) === 192 ? 192 : 512;
+        $rawSize = (int) ($args['size'] ?? 512);
+        $size = in_array($rawSize, [180, 192, 512], true) ? $rawSize : 512;
         $publicRoot = rtrim((string) ($this->settings['paths']['public'] ?? dirname(__DIR__, 2) . '/public'), '/\\');
-        $fallback = $publicRoot . "/assets/brand/app-icon-{$size}.png";
+        $fallback = $size === 180
+            ? $publicRoot . '/apple-touch-icon.png'
+            : $publicRoot . "/assets/brand/app-icon-{$size}.png";
 
         $tenant = $request->getAttribute('tenant');
         $logoPath = is_array($tenant) ? $this->resolveTenantRasterLogoPath($tenant) : null;
@@ -490,7 +502,7 @@ final class PageController extends Controller
         $pngBytes = null;
         if ($logoPath !== null && function_exists('imagecreatetruecolor')) {
             $cacheDir = dirname(__DIR__, 2) . '/var/cache/pwa';
-            $cacheKey = md5($logoPath . '|' . (string) (@filemtime($logoPath) ?: '') . "|{$size}");
+            $cacheKey = md5($logoPath . '|' . (string) (@filemtime($logoPath) ?: '') . "|{$size}|opaque_v2");
             $cacheFile = "{$cacheDir}/{$cacheKey}.png";
 
             if (is_file($cacheFile)) {
@@ -513,6 +525,10 @@ final class PageController extends Controller
 
         if ($pngBytes === null && is_file($fallback)) {
             $pngBytes = @file_get_contents($fallback) ?: '';
+        }
+
+        if (($pngBytes === null || $pngBytes === '') && is_file($publicRoot . '/assets/brand/app-icon-192.png') && function_exists('imagecreatetruecolor')) {
+            $pngBytes = $this->renderSquareLogoPng($publicRoot . '/assets/brand/app-icon-192.png', $size, [22, 22, 22]);
         }
 
         $response->getBody()->write((string) $pngBytes);
@@ -557,7 +573,8 @@ final class PageController extends Controller
         return $full;
     }
 
-    private function renderSquareLogoPng(string $filePath, int $size): ?string
+    /** @param array{0:int,1:int,2:int} $bgRgb */
+    private function renderSquareLogoPng(string $filePath, int $size, array $bgRgb = [22, 22, 22]): ?string
     {
         $raw = @file_get_contents($filePath);
         if (!is_string($raw) || $raw === '') {
@@ -582,11 +599,11 @@ final class PageController extends Controller
             return null;
         }
 
-        // Fondo limpio (#FFFFFF) + ajuste centrado con margen seguro del 10% (compatible con íconos maskable en Android/iOS)
-        $bg = imagecolorallocate($canvas, 255, 255, 255);
+        // Fondo sólido opaco (sin canal alpha final) para compatibilidad estricta con iOS apple-touch-icon y maskable
+        $bg = imagecolorallocate($canvas, $bgRgb[0], $bgRgb[1], $bgRgb[2]);
         imagefill($canvas, 0, 0, $bg);
         imagealphablending($canvas, true);
-        imagesavealpha($canvas, true);
+        imagesavealpha($canvas, false);
 
         $pad = (int) round($size * 0.10);
         $maxInner = $size - ($pad * 2);

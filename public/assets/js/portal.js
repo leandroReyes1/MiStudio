@@ -2251,7 +2251,8 @@ function portal() {
         // -------------------------------------------------------------- PWA y Notificaciones en tiempo real
         initPwa() {
             this.isStandalone = window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true;
-            this.isIosDevice = /iphone|ipad|ipod/i.test(navigator.userAgent || '');
+            this.isIosDevice = /iphone|ipad|ipod/i.test(navigator.userAgent || '')
+                || (navigator.platform === 'MacIntel' && Number(navigator.maxTouchPoints || 0) > 1);
 
             if (!window.isSecureContext || !('Notification' in window)) {
                 this.notifPermission = 'unsupported';

@@ -175,6 +175,7 @@ function admin() {
         permBannerDismissed: false,
         subBannerDismissed: false,
         isStandalone: false,
+        isIosDevice: false,
         canInstallPwa: false,
         installBannerOpen: false,
         installGuideOpen: false,
@@ -2609,6 +2610,8 @@ function admin() {
         initAdminPwa() {
             this.isStandalone = window.matchMedia?.('(display-mode: standalone)').matches
                 || window.navigator.standalone === true;
+            this.isIosDevice = /iphone|ipad|ipod/i.test(navigator.userAgent || '')
+                || (navigator.platform === 'MacIntel' && Number(navigator.maxTouchPoints || 0) > 1);
 
             let notifAlreadyHandled = false;
             try {

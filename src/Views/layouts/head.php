@@ -121,9 +121,9 @@
 ?>
 <link rel="manifest" href="<?= $e($basePath) ?>/manifest.webmanifest<?= $e($mQuery) ?>">
 <?php } ?>
-<?php if ($customFavicon !== null) { ?>
-<link rel="icon" type="image/png" sizes="192x192" href="<?= $e($customFavicon) ?>">
-<link rel="apple-touch-icon" sizes="180x180" href="<?= $e($customFavicon) ?>">
+<?php if ($customFavicon !== null && $pwaSlug !== '') { ?>
+<link rel="icon" type="image/png" sizes="192x192" href="<?= $e($basePath) ?>/pwa-icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="<?= $e($basePath) ?>/pwa-icon-180.png">
 <?php } else { ?>
 <link rel="icon" href="<?= $e($basePath) ?>/favicon.ico" sizes="any">
 <link rel="icon" type="image/png" sizes="48x48" href="<?= $e($basePath) ?>/favicon-48x48.png">
@@ -148,6 +148,23 @@
             var swBase = window.APP.basePath || '';
             navigator.serviceWorker.register(swBase + '/sw.js', { scope: swBase + '/' }).catch(function () {});
         });
+    }
+    // En iOS standalone, mantiene los enlaces internos dentro de la PWA en lugar de abrir Safari externo.
+    if (window.navigator && window.navigator.standalone === true) {
+        document.addEventListener('click', function (ev) {
+            if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+            var link = ev.target && ev.target.closest ? ev.target.closest('a[href]') : null;
+            if (!link) return;
+            var href = link.getAttribute('href');
+            if (!href || href.charAt(0) === '#' || /^(mailto:|tel:|javascript:)/i.test(href) || link.hasAttribute('download')) return;
+            if (link.getAttribute('target') === '_blank') return;
+            try {
+                var targetUrl = new URL(link.href, window.location.href);
+                if (targetUrl.origin !== window.location.origin) return;
+                ev.preventDefault();
+                window.location.href = targetUrl.href;
+            } catch (e) {}
+        }, false);
     }
     (function () {
         var key = 'citas_theme_' + (window.APP.scope || 'portal') + '_' + (window.APP.tenantSlug || 'default');

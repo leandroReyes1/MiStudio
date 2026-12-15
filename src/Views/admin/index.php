@@ -4742,18 +4742,59 @@
 
     <!-- ================================================================ Guía rápida de instalación (iOS / navegador sin prompt) -->
     <div x-show="installGuideOpen" x-transition.opacity
-         class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs"
-         @click.self="installGuideOpen = false">
-        <div class="w-full max-w-sm rounded-3xl bg-white p-6 shadow-2xl space-y-4 text-center">
-            <img src="<?= $e($basePath) ?>/assets/brand/app-icon.png" alt="MiStudio" class="mx-auto h-14 w-14 rounded-2xl shadow-md">
-            <div>
-                <h3 class="text-lg font-extrabold text-slate-900">Instalar MiStudio Admin</h3>
-                <p class="mt-1 text-xs leading-relaxed text-slate-500">
-                    En <strong>Android / PC</strong> (Chrome, Edge, Brave, Samsung Internet, Firefox) toca el menú <strong>⋮ / ☰ → Instalar aplicación</strong>.<br>
-                    En <strong>iPhone / Safari</strong> toca <strong>Compartir ↑ → Agregar a pantalla de inicio</strong>.
-                </p>
+         class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#121214]/65 p-0 sm:p-4 backdrop-blur-sm"
+         @click.self="installGuideOpen = false" @keydown.escape.window="installGuideOpen = false">
+        <div class="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-white p-5 sm:p-6 shadow-2xl space-y-4">
+            <div class="flex items-start justify-between gap-3">
+                <div class="flex items-center gap-3 min-w-0">
+                    <img src="<?= $e($basePath) ?>/apple-touch-icon.png" alt="MiStudio" class="h-12 w-12 shrink-0 rounded-2xl shadow-md">
+                    <div class="min-w-0">
+                        <h3 class="truncate text-base sm:text-lg font-extrabold text-slate-900" x-text="isIosDevice ? 'Instalar en iPhone / iPad' : 'Instalar MiStudio Admin'"></h3>
+                        <p class="text-xs text-slate-500">Acceso directo en pantalla completa sin barra de navegador.</p>
+                    </div>
+                </div>
+                <button type="button" @click="installGuideOpen = false" class="grid h-8 w-8 shrink-0 place-items-center rounded-xl text-slate-400 hover:bg-slate-100" aria-label="Cerrar">
+                    <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" d="M6 18 18 6M6 6l12 12"/></svg>
+                </button>
             </div>
-            <button type="button" @click="installGuideOpen = false" class="btn-primary w-full py-2.5 text-sm">Entendido</button>
+
+            <!-- Guía visual 3 pasos para iOS Safari -->
+            <div x-show="isIosDevice" class="space-y-2.5 text-left">
+                <div class="flex items-start gap-3 rounded-2xl border border-brand/35 bg-soft/45 p-3">
+                    <span class="grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-brand text-xs font-extrabold text-brand-contrast">1</span>
+                    <p class="text-xs leading-relaxed text-slate-700">Asegúrate de abrir este enlace en <strong>Safari</strong> (si estás en WhatsApp o Instagram, toca la <strong>brújula / Safari</strong> abajo a la derecha).</p>
+                </div>
+                <div class="flex items-start gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-3">
+                    <span class="grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-brand text-xs font-extrabold text-brand-contrast">2</span>
+                    <div class="text-xs leading-relaxed text-slate-700">
+                        <span class="inline-flex items-center gap-1 font-extrabold text-slate-900">
+                            Toca Compartir
+                            <span class="inline-grid h-5 w-5 place-items-center rounded-md bg-white text-brand-ink ring-1 ring-slate-200">
+                                <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v12m0-12-4 4m4-4 4 4M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>
+                            </span>
+                        </span>
+                        (cuadro con flecha hacia arriba <strong>↑</strong>) en la barra inferior de Safari.
+                    </div>
+                </div>
+                <div class="flex items-start gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-3">
+                    <span class="grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-brand text-xs font-extrabold text-brand-contrast">3</span>
+                    <p class="text-xs leading-relaxed text-slate-700">Desliza hacia abajo y selecciona <strong>Agregar a pantalla de inicio</strong>, luego pulsa <strong>Agregar</strong>.</p>
+                </div>
+            </div>
+
+            <!-- Guía Android / PC -->
+            <div x-show="!isIosDevice" class="space-y-2.5 text-left text-xs leading-relaxed text-slate-600">
+                <div class="rounded-2xl bg-slate-50 p-3.5">
+                    <p class="font-bold text-slate-900">Android / PC (Chrome, Edge, Brave, Samsung Internet)</p>
+                    <p class="mt-0.5">Toca el menú <strong>⋮ / ☰ → Instalar aplicación</strong> o <strong>Agregar a pantalla de inicio</strong>.</p>
+                </div>
+                <div class="rounded-2xl bg-slate-50 p-3.5">
+                    <p class="font-bold text-slate-900">iPhone / iPad (Safari)</p>
+                    <p class="mt-0.5">Abre en <strong>Safari</strong>, toca <strong>Compartir (↑)</strong> abajo y selecciona <strong>Agregar a pantalla de inicio</strong>.</p>
+                </div>
+            </div>
+
+            <button type="button" @click="installGuideOpen = false" class="btn-primary min-h-[44px] w-full py-2.5 text-sm">Entendido</button>
         </div>
     </div>
 

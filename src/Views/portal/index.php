@@ -95,8 +95,8 @@
 
                 <template x-if="!client">
                     <button type="button" @click="openAuth('login')"
-                            class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3.5 py-2 font-semibold text-slate-700 hover:bg-slate-200 transition">
-                        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM12 14a7 7 0 0 0-7 7h14a7 7 0 0 0-7-7Z"/></svg>
+                            class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-2 sm:px-3.5 text-[13px] sm:text-xs font-semibold text-slate-700 hover:bg-slate-200 transition whitespace-nowrap">
+                        <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM12 14a7 7 0 0 0-7 7h14a7 7 0 0 0-7-7Z"/></svg>
                         <span>Iniciar sesión</span>
                     </button>
                 </template>
@@ -1655,38 +1655,71 @@
     <!-- ============================================================ MODAL: Guía rápida para instalar PWA -->
     <div x-show="installGuideModal" x-transition.opacity class="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-[#121214]/65 p-0 md:p-4 backdrop-blur-sm" @click.self="installGuideModal = false" @keydown.escape.window="installGuideModal = false">
         <div class="ms-modal-sheet bg-white shadow-2xl">
-            <div class="ms-modal-body p-6">
-            <div class="flex items-start justify-between gap-4">
+            <div class="ms-modal-header flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4">
                 <div>
-                    <h2 class="text-lg font-extrabold text-slate-900">Instalar MiStudio</h2>
-                    <p class="text-xs text-slate-500">Úsala como app nativa en celular, tablet o computadora sin barra de navegador.</p>
+                    <h2 class="text-lg font-extrabold text-slate-900" x-text="isIosDevice ? 'Instalar en iPhone / iPad' : ('Instalar ' + (config.name || 'MiStudio'))"></h2>
+                    <p class="text-xs text-slate-500">Ábrela como app nativa en pantalla completa sin barra de navegador.</p>
                 </div>
-                <button type="button" @click="installGuideModal = false" class="rounded-lg p-1 text-slate-400 hover:bg-slate-100">
+                <button type="button" @click="installGuideModal = false" class="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-slate-400 hover:bg-slate-100" aria-label="Cerrar">
                     <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
                 </button>
             </div>
-            <div class="mt-4 space-y-3 text-sm text-slate-600">
+            <div class="ms-modal-body px-5 py-4 space-y-3 text-sm text-slate-600">
                 <div x-show="!isSecureOrigin" class="rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-amber-900">
                     <p class="font-bold">Conexión HTTP local detectada</p>
-                    <p class="mt-1 text-xs">Los navegadores solo permiten la descarga directa de la app en <strong>HTTPS</strong> (o <code>localhost</code>).</p>
+                    <p class="mt-1 text-xs">Los navegadores solo permiten instalar la app en <strong>HTTPS</strong> (o <code>localhost</code>).</p>
                 </div>
-                <div class="rounded-2xl border border-brand/30 bg-soft/40 p-3.5">
-                    <p class="font-bold text-slate-900">¿Abriste el enlace desde WhatsApp o Instagram?</p>
-                    <p class="mt-1 text-xs">Primero toca el menú <strong>⋮</strong> (arriba a la derecha) y elige <strong>Abrir en Chrome</strong> o <strong>Abrir en Safari</strong> para evitar la barra del navegador e instalarla como app real.</p>
+
+                <!-- Guía visual 3 pasos para iPhone / iPad (iOS Safari) -->
+                <div x-show="isIosDevice" class="space-y-2.5">
+                    <div class="flex items-start gap-3 rounded-2xl border border-brand/35 bg-soft/45 p-3.5">
+                        <span class="grid h-7 w-7 shrink-0 place-items-center rounded-xl bg-brand text-xs font-extrabold text-brand-contrast">1</span>
+                        <div class="min-w-0 text-xs leading-relaxed">
+                            <p class="font-extrabold text-slate-900">Abre este enlace en Safari</p>
+                            <p class="mt-0.5 text-slate-600">Si llegaste desde <strong>WhatsApp</strong> o <strong>Instagram</strong>, toca el ícono de <strong>brújula / Safari</strong> abajo a la derecha.</p>
+                        </div>
+                    </div>
+                    <div class="flex items-start gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-3.5">
+                        <span class="grid h-7 w-7 shrink-0 place-items-center rounded-xl bg-brand text-xs font-extrabold text-brand-contrast">2</span>
+                        <div class="min-w-0 text-xs leading-relaxed">
+                            <p class="flex items-center gap-1.5 font-extrabold text-slate-900">
+                                <span>Toca el botón Compartir</span>
+                                <span class="inline-grid h-6 w-6 place-items-center rounded-lg bg-white text-brand-ink ring-1 ring-slate-200">
+                                    <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v12m0-12-4 4m4-4 4 4M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>
+                                </span>
+                            </p>
+                            <p class="mt-0.5 text-slate-600">Lo encontrarás en la barra inferior de <strong>Safari</strong> (cuadro con flecha hacia arriba <strong>↑</strong>).</p>
+                        </div>
+                    </div>
+                    <div class="flex items-start gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-3.5">
+                        <span class="grid h-7 w-7 shrink-0 place-items-center rounded-xl bg-brand text-xs font-extrabold text-brand-contrast">3</span>
+                        <div class="min-w-0 text-xs leading-relaxed">
+                            <p class="font-extrabold text-slate-900">Agregar a pantalla de inicio</p>
+                            <p class="mt-0.5 text-slate-600">Desliza hacia abajo en el menú, toca <strong>Agregar a pantalla de inicio</strong> y confirma en <strong>Agregar</strong>.</p>
+                        </div>
+                    </div>
                 </div>
-                <div class="rounded-2xl bg-slate-50 p-3.5">
-                    <p class="font-bold text-slate-900">Android / PC (Chrome, Edge, Brave, Samsung Internet)</p>
-                    <p class="mt-1 text-xs">Toca el menú del navegador (<strong>⋮</strong> o <strong>☰</strong>) y selecciona <strong>Instalar aplicación</strong> o <strong>Agregar a pantalla de inicio</strong>.</p>
-                </div>
-                <div class="rounded-2xl bg-slate-50 p-3.5">
-                    <p class="font-bold text-slate-900">iPhone / iPad (Safari)</p>
-                    <p class="mt-1 text-xs">Toca el botón <strong>Compartir</strong> (cuadro con flecha hacia arriba) y selecciona <strong>Agregar a pantalla de inicio</strong>.</p>
+
+                <!-- Guía para Android / PC (y referencia iOS secundaria) -->
+                <div x-show="!isIosDevice" class="space-y-3">
+                    <div class="rounded-2xl border border-brand/30 bg-soft/40 p-3.5">
+                        <p class="font-bold text-slate-900">¿Abriste el enlace desde WhatsApp o Instagram?</p>
+                        <p class="mt-1 text-xs">Primero toca el menú <strong>⋮</strong> (arriba a la derecha) y elige <strong>Abrir en Chrome</strong> para evitar la barra del navegador e instalarla como app real.</p>
+                    </div>
+                    <div class="rounded-2xl bg-slate-50 p-3.5">
+                        <p class="font-bold text-slate-900">Android / PC (Chrome, Edge, Brave, Samsung Internet)</p>
+                        <p class="mt-1 text-xs">Toca el menú del navegador (<strong>⋮</strong> o <strong>☰</strong>) y selecciona <strong>Instalar aplicación</strong> o <strong>Agregar a pantalla de inicio</strong>.</p>
+                    </div>
+                    <div class="rounded-2xl bg-slate-50 p-3.5">
+                        <p class="font-bold text-slate-900">iPhone / iPad (Safari)</p>
+                        <p class="mt-1 text-xs">Abre en <strong>Safari</strong>, toca <strong>Compartir (↑)</strong> en la barra inferior y selecciona <strong>Agregar a pantalla de inicio</strong>.</p>
+                    </div>
                 </div>
             </div>
-            <div class="mt-5 flex flex-col gap-2">
-                <button type="button" x-show="canInstallPwa" class="btn-primary min-h-[44px] w-full" @click="promptInstallPwa()">Instalar App ahora</button>
-                <button type="button" class="btn-light min-h-[44px] w-full" @click="installGuideModal = false">Entendido</button>
-            </div>
+            <div class="ms-modal-footer flex flex-col gap-2 border-t border-slate-100 px-5 py-3.5">
+                <button type="button" x-show="canInstallPwa && !isIosDevice" class="btn-primary min-h-[44px] w-full" @click="promptInstallPwa()">Instalar App ahora</button>
+                <button type="button" class="btn-primary min-h-[44px] w-full" x-show="!canInstallPwa || isIosDevice" @click="installGuideModal = false">Entendido</button>
+                <button type="button" class="btn-light min-h-[44px] w-full" x-show="canInstallPwa && !isIosDevice" @click="installGuideModal = false">Cerrar</button>
             </div>
         </div>
     </div>
@@ -1853,7 +1886,7 @@
                 </template>
 
                 <button type="submit" class="btn-primary w-full py-3" :disabled="authSaving">
-                    <span x-text="authSaving ? 'Procesando…' : (authTab === 'register' ? 'Crear cuenta' : (authTab === 'google_phone' ? 'Finalizar registro' : (authTab === 'forgot' ? 'Enviar código' : (authTab === 'reset' ? 'Guardar nueva contraseña' : 'Entrar'))))"></span>
+                    <span x-text="authSaving ? 'Procesando…' : (authTab === 'register' ? 'Crear cuenta' : (authTab === 'google_phone' ? 'Finalizar registro' : (authTab === 'forgot' ? 'Enviar código' : (authTab === 'reset' ? 'Guardar nueva contraseña' : 'Iniciar sesión'))))"></span>
                 </button>
             </form>
 
