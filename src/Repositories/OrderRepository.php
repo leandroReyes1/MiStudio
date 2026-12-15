@@ -17,7 +17,7 @@ final class OrderRepository extends Repository
      */
     public function list(int $tenantId, ?string $status = null, ?string $q = null, int $limit = 100): array
     {
-        $where = 'tenant_id = :tenant_id';
+        $where = "tenant_id = :tenant_id AND status <> 'draft_unpaid'";
         $params = ['tenant_id' => $tenantId];
 
         if ($status !== null && $status !== '') {
@@ -64,7 +64,7 @@ final class OrderRepository extends Repository
 
         $rows = $this->fetchAll(
             'SELECT ' . self::COLUMNS . " FROM product_orders
-             WHERE tenant_id = :tenant_id AND client_id IN ({$in})
+             WHERE tenant_id = :tenant_id AND status <> 'draft_unpaid' AND client_id IN ({$in})
              ORDER BY id DESC LIMIT :limit",
             $params,
         );
@@ -112,7 +112,10 @@ final class OrderRepository extends Repository
             'status'           => $order['status'] ?? 'pending',
         ]);
 
-        $code = sprintf('P-%06d', $orderId);
+        $status = (string) ($order['status'] ?? 'pending');
+        $code = $status === 'draft_unpaid'
+            ? sprintf('DRAFT-%06d', $orderId)
+            : sprintf('P-%06d', $orderId);
         $this->updateRow('product_orders', $tenantId, $orderId, ['order_code' => $code]);
 
         foreach ($items as $item) {
@@ -150,7 +153,7 @@ final class OrderRepository extends Repository
                     COALESCE(SUM(CASE WHEN status IN ('pending', 'ready', 'delivered') THEN total_amount END), 0) AS estimated_revenue,
                     COALESCE(SUM(CASE WHEN status = 'delivered' THEN total_amount END), 0) AS delivered_revenue
              FROM product_orders
-             WHERE tenant_id = :tenant_id",
+             WHERE tenant_id = :tenant_id AND status <> 'draft_unpaid'",
             ['tenant_id' => $tenantId],
         ) ?? [];
 
@@ -208,17 +211,117 @@ final class OrderRepository extends Repository
         }, $orders);
     }
 
+    /**
+     * Valida que los productos de un borrador online sigan teniendo inventario disponible antes de cobrar.
+     * Devuelve el nombre del producto faltante o null si hay stock suficiente.
+     */
+    public function findInsufficientStockProductName(int $tenantId, int $orderId): ?string
+    {
+        $row = $this->fetchOne(
+            'SELECT i.product_name
+             FROM product_order_items i
+             LEFT JOIN products p ON p.id = i.product_id AND p.tenant_id = i.tenant_id
+             WHERE i.tenant_id = :tenant_id AND i.order_id = :order_id
+               AND (p.id IS NULL OR p.is_active = 0 OR p.stock_quantity < i.quantity)
+             LIMIT 1',
+            ['tenant_id' => $tenantId, 'order_id' => $orderId],
+        );
+
+        return $row !== null ? (string) $row['product_name'] : null;
+    }
+
+    /**
+     * Promueve un borrador de pago en línea (`draft_unpaid`) a pedido activo (`pending` + `paid`),
+     * asigna folio visible `P-00000X` y descuenta inventario de forma atómica e idempotente.
+     * Si el pedido ya estaba activo (no borrador), solo marca `paid` sin volver a descontar stock.
+     *
+     * @return array{promoted: bool, order: array<string, mixed>|null}
+     */
+    public function promoteDraftAndMarkPaidOnline(int $tenantId, int $id, ?string $mpPaymentId): array
+    {
+        $ownTx = !$this->db->inTransaction();
+        if ($ownTx) {
+            $this->db->beginTransaction();
+        }
+
+        try {
+            $row = $this->fetchOne(
+                'SELECT id, status, payment_status FROM product_orders WHERE tenant_id = :tenant_id AND id = :id LIMIT 1 FOR UPDATE',
+                ['tenant_id' => $tenantId, 'id' => $id],
+            );
+
+            if ($row === null || (string) $row['payment_status'] === 'refunded') {
+                if ($ownTx) {
+                    $this->db->commit();
+                }
+
+                return ['promoted' => false, 'order' => $this->find($tenantId, $id)];
+            }
+
+            $promoted = false;
+            if ((string) $row['status'] === 'draft_unpaid') {
+                $visibleCode = sprintf('P-%06d', $id);
+                $this->run(
+                    "UPDATE product_orders
+                     SET order_code = :order_code,
+                         status = 'pending',
+                         payment_method = 'mercado_pago',
+                         payment_status = 'paid',
+                         mp_payment_id = COALESCE(:mp_payment_id, mp_payment_id)
+                     WHERE tenant_id = :tenant_id AND id = :id",
+                    [
+                        'order_code'    => $visibleCode,
+                        'mp_payment_id' => $mpPaymentId,
+                        'tenant_id'     => $tenantId,
+                        'id'            => $id,
+                    ],
+                );
+
+                $items = $this->fetchAll(
+                    'SELECT product_id, quantity FROM product_order_items WHERE tenant_id = :tenant_id AND order_id = :order_id',
+                    ['tenant_id' => $tenantId, 'order_id' => $id],
+                );
+                foreach ($items as $item) {
+                    $pid = (int) ($item['product_id'] ?? 0);
+                    $qty = (int) ($item['quantity'] ?? 0);
+                    if ($pid > 0 && $qty > 0) {
+                        $this->run(
+                            'UPDATE products
+                             SET stock_quantity = GREATEST(0, stock_quantity - :qty)
+                             WHERE tenant_id = :tenant_id AND id = :id',
+                            ['qty' => $qty, 'tenant_id' => $tenantId, 'id' => $pid],
+                        );
+                    }
+                }
+                $promoted = true;
+            } else {
+                // Nunca revive un pedido ya reembolsado (webhooks tardíos de Mercado Pago)
+                $this->run(
+                    "UPDATE product_orders
+                     SET payment_method = 'mercado_pago',
+                         payment_status = 'paid',
+                         mp_payment_id = COALESCE(:mp_payment_id, mp_payment_id)
+                     WHERE tenant_id = :tenant_id AND id = :id AND payment_status <> 'refunded'",
+                    ['mp_payment_id' => $mpPaymentId, 'tenant_id' => $tenantId, 'id' => $id],
+                );
+            }
+
+            if ($ownTx) {
+                $this->db->commit();
+            }
+
+            return ['promoted' => $promoted, 'order' => $this->find($tenantId, $id)];
+        } catch (\Throwable $e) {
+            if ($ownTx && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
+    }
+
     public function markPaidOnline(int $tenantId, int $id, ?string $mpPaymentId): void
     {
-        // Nunca revive un pedido ya reembolsado (webhooks tardíos de Mercado Pago)
-        $this->run(
-            "UPDATE product_orders
-             SET payment_method = 'mercado_pago',
-                 payment_status = 'paid',
-                 mp_payment_id = COALESCE(:mp_payment_id, mp_payment_id)
-             WHERE tenant_id = :tenant_id AND id = :id AND payment_status <> 'refunded'",
-            ['mp_payment_id' => $mpPaymentId, 'tenant_id' => $tenantId, 'id' => $id],
-        );
+        $this->promoteDraftAndMarkPaidOnline($tenantId, $id, $mpPaymentId);
     }
 
     public function markRefunded(int $tenantId, int $id): void

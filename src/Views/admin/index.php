@@ -1209,8 +1209,8 @@
                                               :class="o.pickup_method === 'home_delivery' ? 'bg-sky-50 text-sky-800 ring-1 ring-sky-200' : 'bg-slate-100 text-slate-600'"
                                               x-text="o.pickup_label"></span>
                                         <span class="badge"
-                                              :class="o.payment_status === 'paid' ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200' : (o.payment_status === 'refunded' ? 'bg-violet-50 text-violet-700 ring-1 ring-violet-200' : 'bg-amber-50 text-amber-800 ring-1 ring-amber-200')"
-                                              x-text="o.payment_status === 'paid' ? 'Pagado en línea ✓' : (o.payment_status === 'refunded' ? 'Reembolsado ↩' : 'Pago pendiente')"></span>
+                                              :class="o.payment_status === 'paid' ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200' : (o.payment_status === 'refunded' ? 'bg-violet-50 text-violet-700 ring-1 ring-violet-200' : (o.payment_method === 'cash' ? 'bg-amber-100/90 text-amber-900 ring-1 ring-amber-300 font-bold' : 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'))"
+                                              x-text="o.payment_status === 'paid' ? (o.payment_method === 'cash' ? 'Pagado en efectivo ✓' : 'Pagado en línea ✓') : (o.payment_status === 'refunded' ? 'Reembolsado ↩' : (o.payment_method === 'cash' ? ((o.pickup_method === 'home_delivery' ? 'Efectivo · Cobrar a domicilio · ' : 'Efectivo · Cobrar en sucursal · ') + Fmt.money(o.total_amount)) : 'Pago pendiente'))"></span>
                                     </div>
                                     <p class="mt-2 text-base font-bold text-slate-900">
                                         <span x-text="o.client_name"></span>
@@ -1604,8 +1604,42 @@
                                                    class="rounded border-slate-300 text-brand focus:ring-brand/30">
                                         </label>
                                     </div>
-                                    <p x-show="!settings.mp_connected" class="rounded-xl bg-amber-50 px-3 py-2 text-[11px] font-medium text-amber-800">
-                                        Recuerda vincular tu cuenta de <strong>Mercado Pago</strong> abajo para cobrar productos en línea.
+
+                                    <!-- Pago en efectivo configurable para tienda (desactivado por defecto) -->
+                                    <div class="border-t border-slate-100 pt-3 space-y-2">
+                                        <div>
+                                            <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Pago en efectivo en tienda (opcional)</p>
+                                            <p class="mt-0.5 text-[11px] text-slate-400">Si ambos están desactivados, tu tienda cobrará únicamente en línea con Mercado Pago.</p>
+                                        </div>
+                                        <div class="grid grid-cols-1 gap-2">
+                                            <label class="flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5 cursor-pointer transition"
+                                                   :class="settings.store_cash_pickup_enabled ? 'border-emerald-300 bg-emerald-50/55' : 'border-slate-200 bg-slate-50/50'">
+                                                <div>
+                                                    <span class="block text-xs font-semibold text-slate-800">Aceptar pago en efectivo al recoger en sucursal</span>
+                                                    <span x-show="!settings.products_pickup_enabled" class="block text-[10px] text-amber-700">Activa primero «Recoger en tienda / sucursal» para mostrarlo en el portal.</span>
+                                                </div>
+                                                <input type="checkbox" :checked="settings.store_cash_pickup_enabled"
+                                                       @change="toggleStoreCashOption('store_cash_pickup_enabled')"
+                                                       class="rounded border-slate-300 text-brand focus:ring-brand/30">
+                                            </label>
+                                            <label class="flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5 cursor-pointer transition"
+                                                   :class="settings.store_cash_delivery_enabled ? 'border-emerald-300 bg-emerald-50/55' : 'border-slate-200 bg-slate-50/50'">
+                                                <div>
+                                                    <span class="block text-xs font-semibold text-slate-800">Aceptar pago en efectivo en entrega a domicilio</span>
+                                                    <span x-show="!settings.products_delivery_enabled" class="block text-[10px] text-amber-700">Activa primero «Entrega a domicilio» para mostrarlo en el portal.</span>
+                                                </div>
+                                                <input type="checkbox" :checked="settings.store_cash_delivery_enabled"
+                                                       @change="toggleStoreCashOption('store_cash_delivery_enabled')"
+                                                       class="rounded border-slate-300 text-brand focus:ring-brand/30">
+                                            </label>
+                                        </div>
+                                    </div>
+
+                                    <p x-show="!settings.mp_connected && !settings.store_cash_pickup_enabled && !settings.store_cash_delivery_enabled" class="rounded-xl bg-amber-50 px-3 py-2 text-[11px] font-medium text-amber-800">
+                                        Recuerda vincular tu cuenta de <strong>Mercado Pago</strong> abajo o habilitar <strong>pago en efectivo</strong> para que tus clientes puedan confirmar pedidos.
+                                    </p>
+                                    <p x-show="!settings.mp_connected && (settings.store_cash_pickup_enabled || settings.store_cash_delivery_enabled)" class="rounded-xl bg-slate-50 px-3 py-2 text-[11px] font-medium text-slate-600">
+                                        Actualmente tu tienda recibe pedidos <strong>en efectivo</strong>. También puedes vincular <strong>Mercado Pago</strong> abajo para aceptar pagos con tarjeta en línea.
                                     </p>
                                 </div>
                             </div>

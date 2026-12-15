@@ -152,6 +152,7 @@ function portal() {
             email: '',
             notes: '',
             pickup_method: 'branch_pickup',
+            payment_method: 'mercado_pago',
             delivery_address: {
                 label: '',
                 property_type: 'casa',
@@ -1239,6 +1240,35 @@ function portal() {
             });
         },
 
+        get canPayOrderOnline() {
+            return Boolean(this.config.mp_enabled);
+        },
+
+        get canPayOrderCash() {
+            return this.orderForm.pickup_method === 'home_delivery'
+                ? Boolean(this.config.store_cash_delivery_enabled)
+                : Boolean(this.config.store_cash_pickup_enabled);
+        },
+
+        get canCheckoutOrder() {
+            return this.canPayOrderOnline || this.canPayOrderCash;
+        },
+
+        syncOrderPaymentMethod() {
+            if (this.orderForm.payment_method === 'cash' && !this.canPayOrderCash) {
+                this.orderForm.payment_method = this.canPayOrderOnline ? 'mercado_pago' : 'mercado_pago';
+            } else if (this.orderForm.payment_method === 'mercado_pago' && !this.canPayOrderOnline && this.canPayOrderCash) {
+                this.orderForm.payment_method = 'cash';
+            } else if (!this.orderForm.payment_method) {
+                this.orderForm.payment_method = this.canPayOrderOnline ? 'mercado_pago' : (this.canPayOrderCash ? 'cash' : 'mercado_pago');
+            }
+        },
+
+        setOrderPickupMethod(method) {
+            this.orderForm.pickup_method = method;
+            this.syncOrderPaymentMethod();
+        },
+
         openCart() {
             this.orderErrors = {};
             this.orderReceipt = null;
@@ -1257,6 +1287,7 @@ function portal() {
             } else if (this.orderForm.pickup_method === 'branch_pickup' && !pickupOn && deliveryOn) {
                 this.orderForm.pickup_method = 'home_delivery';
             }
+            this.syncOrderPaymentMethod();
             this.cartModal = true;
             this.syncBodyScroll();
             this.scrollCartTop();
@@ -1264,7 +1295,7 @@ function portal() {
 
         closeCart() {
             if (this.cartStep === 'pay' && this.orderReceipt && this.orderReceipt.payment_status !== 'paid') {
-                if (!window.confirm('¿Salir antes de completar tu pago? Tu pedido quedará pendiente de pago.')) {
+                if (!window.confirm('¿Salir antes de completar tu pago? Tus productos seguirán en tu carrito y no se registrará ningún pedido.')) {
                     return;
                 }
             }
@@ -1290,7 +1321,17 @@ function portal() {
                 this.orderErrors.items = 'Tu carrito está vacío.';
                 return;
             }
-            if (!this.config.mp_enabled) {
+            this.syncOrderPaymentMethod();
+            if (!this.canCheckoutOrder) {
+                this.orderErrors.general = 'Este estudio aún no ha habilitado un método de pago para esta modalidad de entrega.';
+                return;
+            }
+            const selectedPayment = this.orderForm.payment_method === 'cash' ? 'cash' : 'mercado_pago';
+            if (selectedPayment === 'cash' && !this.canPayOrderCash) {
+                this.orderErrors.payment_method = 'El pago en efectivo no está habilitado para la modalidad de entrega seleccionada.';
+                return;
+            }
+            if (selectedPayment === 'mercado_pago' && !this.canPayOrderOnline) {
                 this.orderErrors.general = 'Este estudio aún no ha conectado Mercado Pago para cobros en línea.';
                 return;
             }
@@ -1315,7 +1356,7 @@ function portal() {
                     client_phone: this.orderForm.phone,
                     client_email: (this.orderForm.email || this.client?.email || '').trim() || undefined,
                     pickup_method: this.orderForm.pickup_method,
-                    payment_method: 'mercado_pago',
+                    payment_method: selectedPayment,
                     notes: this.orderForm.notes,
                     items: this.cart.map((c) => ({ product_id: c.product_id, quantity: c.quantity })),
                 };
@@ -1341,27 +1382,38 @@ function portal() {
 
                 const { data } = await Api.post('/api/public/orders', payload);
                 this.orderReceipt = data;
-                this.cartStep = 'pay';
                 this.mpBrickError = null;
-                this.cart = [];
-                this.persistCart();
-                this.orderForm.notes = '';
                 this.addingNewAddress = false;
-                this.scrollCartTop();
-                // Refresca stock del catálogo y direcciones guardadas inmediatamente
-                Api.get('/api/public/products').then((r) => { this.products = r.data || []; }).catch(() => {});
-                if (this.client) {
-                    this.loadMyOrders();
-                    if (isDelivery) this.loadMyAddresses();
+
+                if (selectedPayment === 'cash') {
+                    // Pedido en efectivo confirmado de inmediato: vacía carrito, actualiza stock y muestra ficha
+                    this.cartStep = 'receipt';
+                    this.cart = [];
+                    this.persistCart();
+                    this.orderForm.notes = '';
+                    this.scrollCartTop();
+                    Api.get('/api/public/products').then((r) => { this.products = r.data || []; }).catch(() => {});
+                    if (this.client) {
+                        this.loadMyOrders();
+                        if (isDelivery) this.loadMyAddresses();
+                    }
+                    this.notify('¡Pedido confirmado! Pagarás en efectivo al recibir tus productos.');
+                } else {
+                    // Pago en línea: NO vacía el carrito ni muestra pedido activo hasta que Mercado Pago apruebe el cobro
+                    this.cartStep = 'pay';
+                    this.scrollCartTop();
+                    if (this.client && isDelivery) {
+                        this.loadMyAddresses();
+                    }
+                    this.$nextTick(() => this.mountStudioBrick('order', data.id, Number(data.total_amount), data.client?.email || this.orderForm.email || this.client?.email || ''));
                 }
-                this.$nextTick(() => this.mountStudioBrick('order', data.id, Number(data.total_amount), data.client?.email || this.orderForm.email || this.client?.email || ''));
             } catch (error) {
                 if (error.status === 401) {
                     this.promptCartAuth('login');
                 } else if (error.status === 422) {
                     const details = error.details || {};
                     this.orderErrors = { ...details };
-                    const visible = ['client_name', 'client_phone', 'street', 'ext_number', 'property_type', 'neighborhood', 'city', 'state', 'postal_code', 'items', 'pickup_method'];
+                    const visible = ['client_name', 'client_phone', 'street', 'ext_number', 'property_type', 'neighborhood', 'city', 'state', 'postal_code', 'items', 'pickup_method', 'payment_method'];
                     const hidden = Object.entries(details).filter(([k, m]) => !visible.includes(k) && typeof m === 'string').map(([, m]) => m);
                     if (hidden.length || !Object.keys(details).length) {
                         this.orderErrors.general = hidden.length ? hidden.join(' ') : error.message;
@@ -3106,21 +3158,33 @@ function portal() {
                                         try { this._orderBrick.unmount(); } catch (_) {}
                                         this._orderBrick = null;
                                     }
-                                    const paid = mpStatus === 'approved' || data.order?.payment_status === 'paid';
+                                    const ord = data.order || {};
+                                    const paid = mpStatus === 'approved' || ord.payment_status === 'paid';
                                     this.orderReceipt = {
                                         ...this.orderReceipt,
-                                        payment_status: paid ? 'paid' : (data.order?.payment_status || 'pending'),
+                                        code: ord.code || ord.order_code || this.orderReceipt.code,
+                                        order_code: ord.order_code || ord.code || this.orderReceipt.order_code,
+                                        status: ord.status || this.orderReceipt.status,
+                                        status_label: ord.status_label || this.orderReceipt.status_label,
+                                        payment_status: paid ? 'paid' : (ord.payment_status || 'pending'),
+                                        payment_label: ord.payment_label || this.orderReceipt.payment_label,
                                         mp_status: mpStatus,
                                         mp_payment_id: data.payment_id || null,
                                     };
+                                    if (paid) {
+                                        this.cart = [];
+                                        this.persistCart();
+                                        this.orderForm.notes = '';
+                                        Api.get('/api/public/products').then((r) => { this.products = r.data || []; }).catch(() => {});
+                                        if (this.client) this.loadMyOrders();
+                                    }
                                     this.cartStep = 'receipt';
                                     this.scrollCartTop();
                                     resolve();
-                                    if (this.client) this.loadMyOrders();
                                     this.notify(
                                         paid
                                             ? '¡Pago aprobado! Aquí tienes la ficha de tu pedido.'
-                                            : (data.status_message || 'Pago recibido y en validación.')
+                                            : (data.status_message || 'Tu pago está en validación; al aprobarse aparecerá tu pedido en Mis Compras.')
                                     );
                                 } else {
                                     resolve();

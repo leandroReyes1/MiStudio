@@ -62,9 +62,11 @@ final class TenantSettingsService
             'primary_color'      => $tenant['primary_color'],
             'secondary_color'    => $tenant['secondary_color'],
             'theme_mode'         => ($tenant['theme_mode'] ?? 'light') === 'dark' ? 'dark' : 'light',
-            'enable_products'           => (bool) ($tenant['enable_products'] ?? false),
-            'products_pickup_enabled'   => array_key_exists('products_pickup_enabled', $tenant) ? (bool) $tenant['products_pickup_enabled'] : true,
-            'products_delivery_enabled' => (bool) ($tenant['products_delivery_enabled'] ?? false),
+            'enable_products'             => (bool) ($tenant['enable_products'] ?? false),
+            'products_pickup_enabled'     => array_key_exists('products_pickup_enabled', $tenant) ? (bool) $tenant['products_pickup_enabled'] : true,
+            'products_delivery_enabled'   => (bool) ($tenant['products_delivery_enabled'] ?? false),
+            'store_cash_pickup_enabled'   => (bool) ($tenant['store_cash_pickup_enabled'] ?? false),
+            'store_cash_delivery_enabled' => (bool) ($tenant['store_cash_delivery_enabled'] ?? false),
             'enable_promotions'           => (bool) ($tenant['enable_promotions'] ?? false),
             'enable_reviews'              => array_key_exists('enable_reviews', $tenant) ? (bool) $tenant['enable_reviews'] : true,
             'enable_retouch'              => (bool) ($tenant['enable_retouch'] ?? false),
@@ -116,6 +118,8 @@ final class TenantSettingsService
         $tenant['enable_products'] = (bool) ($tenant['enable_products'] ?? false);
         $tenant['products_pickup_enabled'] = array_key_exists('products_pickup_enabled', $tenant) ? (bool) $tenant['products_pickup_enabled'] : true;
         $tenant['products_delivery_enabled'] = (bool) ($tenant['products_delivery_enabled'] ?? false);
+        $tenant['store_cash_pickup_enabled'] = (bool) ($tenant['store_cash_pickup_enabled'] ?? false);
+        $tenant['store_cash_delivery_enabled'] = (bool) ($tenant['store_cash_delivery_enabled'] ?? false);
         $tenant['enable_promotions'] = (bool) ($tenant['enable_promotions'] ?? false);
         $tenant['enable_reviews'] = array_key_exists('enable_reviews', $tenant) ? (bool) $tenant['enable_reviews'] : true;
         $tenant['enable_retouch'] = (bool) ($tenant['enable_retouch'] ?? false);
@@ -407,9 +411,11 @@ final class TenantSettingsService
             'primary_color'     => $v->hexColor('primary_color', required: true),
             'secondary_color'   => $v->hexColor('secondary_color', required: true),
             'theme_mode'        => $v->in('theme_mode', ['light', 'dark']) ?? 'light',
-            'enable_products'           => $v->bool('enable_products', default: false),
-            'products_pickup_enabled'   => $v->bool('products_pickup_enabled', default: true),
-            'products_delivery_enabled' => $v->bool('products_delivery_enabled', default: false),
+            'enable_products'             => $v->bool('enable_products', default: false),
+            'products_pickup_enabled'     => $v->bool('products_pickup_enabled', default: true),
+            'products_delivery_enabled'   => $v->bool('products_delivery_enabled', default: false),
+            'store_cash_pickup_enabled'   => $v->bool('store_cash_pickup_enabled', default: false),
+            'store_cash_delivery_enabled' => $v->bool('store_cash_delivery_enabled', default: false),
             'enable_promotions'           => $v->bool('enable_promotions', default: false),
             'enable_reviews'              => $v->bool('enable_reviews', default: true),
             'enable_retouch'              => $v->bool('enable_retouch', default: false),

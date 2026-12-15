@@ -2865,6 +2865,23 @@ function admin() {
             }
         },
 
+        async toggleStoreCashOption(key) {
+            const nextVal = !Boolean(this.settings[key]);
+            try {
+                const { data } = await Api.put('/api/admin/settings', { [key]: nextVal });
+                this.settings = data;
+                this.settingsForm.store_cash_pickup_enabled = data.store_cash_pickup_enabled;
+                this.settingsForm.store_cash_delivery_enabled = data.store_cash_delivery_enabled;
+                const label = key === 'store_cash_delivery_enabled'
+                    ? 'Efectivo en entrega a domicilio'
+                    : 'Efectivo al recoger en sucursal';
+                this.notify(`${label} ${nextVal ? 'activado' : 'desactivado'}.`);
+            } catch (error) {
+                this.settings = { ...this.settings };
+                this.notify(error.message, 'error');
+            }
+        },
+
         deliveryPropertyLabel(type) {
             const map = {
                 casa: 'Casa',

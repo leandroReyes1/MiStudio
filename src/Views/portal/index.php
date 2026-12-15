@@ -1227,7 +1227,8 @@
                         <div class="flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
                             <div>
                                 <h2 class="text-xl font-extrabold text-slate-900">Tu carrito</h2>
-                                <p class="text-xs text-slate-500">Pago en línea seguro con Mercado Pago.</p>
+                                <p class="text-xs text-slate-500"
+                                   x-text="(canPayOrderOnline && canPayOrderCash) ? 'Elige pago en línea con Mercado Pago o pago en efectivo.' : (canPayOrderCash ? 'Pago en efectivo al recibir tus productos.' : 'Pago en línea seguro con Mercado Pago.')"></p>
                             </div>
                             <button type="button" @click="closeCart()" class="rounded-lg p-1 text-slate-400 hover:bg-slate-100">
                                 <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
@@ -1268,9 +1269,9 @@
                                 </template>
                             </div>
 
-                            <!-- Aviso si el estudio aún no conecta Mercado Pago -->
-                            <div x-show="!config.mp_enabled" class="rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900">
-                                <strong>Pagos en línea aún no disponibles:</strong> este estudio todavía no conecta su cuenta de Mercado Pago para recibir pedidos de productos.
+                            <!-- Aviso si no hay ningún método de pago disponible para esta modalidad -->
+                            <div x-show="!canCheckoutOrder" class="rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900">
+                                <strong>Pagos aún no disponibles:</strong> este estudio todavía no ha habilitado un método de pago para esta modalidad de entrega.
                             </div>
 
                             <!-- Paso obligatorio 1ª vez: Iniciar sesión o crear cuenta para guardar compras y direcciones -->
@@ -1298,9 +1299,9 @@
                                 </div>
                             </div>
 
-                            <p x-show="client && (orderErrors.general || orderErrors.items || orderErrors.pickup_method)"
+                            <p x-show="client && (orderErrors.general || orderErrors.items || orderErrors.pickup_method || orderErrors.payment_method)"
                                class="rounded-xl bg-rose-50 p-3 text-xs font-medium text-rose-700"
-                               x-text="orderErrors.general || orderErrors.items || orderErrors.pickup_method"></p>
+                               x-text="orderErrors.general || orderErrors.items || orderErrors.pickup_method || orderErrors.payment_method"></p>
 
                             <!-- Datos del cliente y modalidad de entrega (solo con cuenta iniciada) -->
                             <form x-show="client" class="space-y-3.5" @submit.prevent="submitOrder()">
@@ -1322,7 +1323,7 @@
                                     <div class="grid gap-2" :class="(config.products_pickup_enabled !== false && config.products_delivery_enabled) ? 'grid-cols-2' : 'grid-cols-1'">
                                         <button type="button"
                                                 x-show="config.products_pickup_enabled !== false"
-                                                @click="orderForm.pickup_method = 'branch_pickup'"
+                                                @click="setOrderPickupMethod('branch_pickup')"
                                                 class="rounded-2xl border px-3 py-2.5 text-left transition"
                                                 :class="orderForm.pickup_method === 'branch_pickup' ? 'border-brand bg-soft/65 ring-2 ring-brand/25' : 'border-slate-200 bg-slate-50/70'">
                                             <span class="block text-xs font-extrabold text-slate-900">Recoger en tienda</span>
@@ -1330,7 +1331,7 @@
                                         </button>
                                         <button type="button"
                                                 x-show="config.products_delivery_enabled"
-                                                @click="orderForm.pickup_method = 'home_delivery'"
+                                                @click="setOrderPickupMethod('home_delivery')"
                                                 class="rounded-2xl border px-3 py-2.5 text-left transition"
                                                 :class="orderForm.pickup_method === 'home_delivery' ? 'border-brand bg-soft/65 ring-2 ring-brand/25' : 'border-slate-200 bg-slate-50/70'">
                                             <span class="block text-xs font-extrabold text-slate-900">Entrega a domicilio</span>
@@ -1498,19 +1499,45 @@
                                     <input type="text" class="input" x-model="orderForm.notes" maxlength="500" placeholder="Indicaciones adicionales para tu entrega">
                                 </div>
 
+                                <!-- Selector de método de pago según modalidad de entrega y configuración del estudio -->
+                                <div x-show="canCheckoutOrder">
+                                    <label class="label">Método de pago</label>
+                                    <div class="grid gap-2" :class="(canPayOrderOnline && canPayOrderCash) ? 'grid-cols-2' : 'grid-cols-1'">
+                                        <button type="button"
+                                                x-show="canPayOrderOnline"
+                                                @click="orderForm.payment_method = 'mercado_pago'"
+                                                class="rounded-2xl border px-3 py-2.5 text-left transition"
+                                                :class="orderForm.payment_method === 'mercado_pago' ? 'border-brand bg-soft/65 ring-2 ring-brand/25' : 'border-slate-200 bg-slate-50/70'">
+                                            <span class="block text-xs font-extrabold text-slate-900">Pago en línea</span>
+                                            <span class="block text-[10px] text-slate-500">Tarjeta vía Mercado Pago</span>
+                                        </button>
+                                        <button type="button"
+                                                x-show="canPayOrderCash"
+                                                @click="orderForm.payment_method = 'cash'"
+                                                class="rounded-2xl border px-3 py-2.5 text-left transition"
+                                                :class="orderForm.payment_method === 'cash' ? 'border-emerald-500 bg-emerald-50/70 ring-2 ring-emerald-500/20' : 'border-slate-200 bg-slate-50/70'">
+                                            <span class="block text-xs font-extrabold text-slate-900">Pago en efectivo</span>
+                                            <span class="block text-[10px] text-slate-500"
+                                                  x-text="orderForm.pickup_method === 'home_delivery' ? 'Paga al recibir en tu domicilio' : 'Paga al recoger en sucursal'"></span>
+                                        </button>
+                                    </div>
+                                </div>
+
                                 <div class="flex items-center justify-between border-t border-slate-100 pt-3">
                                     <div>
-                                        <span class="block text-xs font-semibold text-slate-500">Pago en línea · Mercado Pago</span>
+                                        <span class="block text-xs font-semibold text-slate-500"
+                                              x-text="orderForm.payment_method === 'cash' ? (orderForm.pickup_method === 'home_delivery' ? 'Efectivo · Al recibir en domicilio' : 'Efectivo · Al recoger en sucursal') : 'Pago en línea · Mercado Pago'"></span>
                                         <span class="text-sm font-bold text-slate-800">Total a pagar</span>
                                     </div>
                                     <span class="text-xl font-extrabold text-slate-900" x-text="Fmt.money(cartTotal)"></span>
                                 </div>
 
-                                <button type="submit" class="btn-primary w-full py-3.5 text-sm font-bold shadow-md disabled:opacity-50" :disabled="orderSubmitting || !config.mp_enabled">
-                                    <span x-text="orderSubmitting ? 'Preparando pago…' : 'Continuar al pago en línea →'"></span>
+                                <button type="submit" class="btn-primary w-full py-3.5 text-sm font-bold shadow-md disabled:opacity-50" :disabled="orderSubmitting || !canCheckoutOrder">
+                                    <span x-text="orderSubmitting ? (orderForm.payment_method === 'cash' ? 'Confirmando pedido…' : 'Preparando pago…') : (orderForm.payment_method === 'cash' ? 'Confirmar pedido (pago en efectivo) →' : 'Continuar al pago en línea →')"></span>
                                 </button>
                                 <p class="text-center text-[11px] leading-relaxed text-slate-500">
-                                    Puedes cancelar mientras tu pedido esté pendiente y te reembolsamos automáticamente.
+                                    <span x-show="orderForm.payment_method !== 'cash'">Tu pedido se registrará únicamente al aprobarse el pago. Puedes cancelar mientras siga pendiente con reembolso automático.</span>
+                                    <span x-show="orderForm.payment_method === 'cash'">Tu pedido se confirma de inmediato y pagarás en efectivo al momento de la entrega.</span>
                                     <button type="button" @click="legalModal = 'terms'" class="font-bold text-brand-ink underline">Ver términos</button>
                                 </p>
                             </form>
@@ -1550,25 +1577,27 @@
                     </div>
                 </template>
 
-                <!-- Vista C (FINAL): Ficha del pedido tras confirmar o registrar el pago -->
+                <!-- Vista C (FINAL): Ficha del pedido tras confirmar pago en línea o pedido en efectivo -->
                 <template x-if="cartStep === 'receipt' && orderReceipt">
                     <div class="text-center">
                         <div class="mx-auto grid h-14 w-14 place-items-center rounded-full"
-                             :class="orderReceipt.payment_status === 'paid' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'">
-                            <svg x-show="orderReceipt.payment_status === 'paid'" class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7"/></svg>
-                            <svg x-show="orderReceipt.payment_status !== 'paid'" class="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6l4 2m6-2a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z"/></svg>
+                             :class="(orderReceipt.payment_status === 'paid' || orderReceipt.payment_method === 'cash') ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'">
+                            <svg x-show="orderReceipt.payment_status === 'paid' || orderReceipt.payment_method === 'cash'" class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7"/></svg>
+                            <svg x-show="orderReceipt.payment_status !== 'paid' && orderReceipt.payment_method !== 'cash'" class="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6l4 2m6-2a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z"/></svg>
                         </div>
                         <h2 class="mt-3 text-2xl font-extrabold text-slate-900"
-                            x-text="orderReceipt.payment_status === 'paid' ? '¡Pedido pagado y confirmado!' : '¡Pedido registrado · Pago en validación!'"></h2>
+                            x-text="orderReceipt.payment_status === 'paid' ? '¡Pedido pagado y confirmado!' : (orderReceipt.payment_method === 'cash' ? '¡Pedido confirmado!' : '¡Pago en validación!')"></h2>
                         <p class="mt-1 text-sm text-slate-500">
-                            <span x-show="orderReceipt.pickup_method === 'home_delivery'">Prepararemos tu envío a la dirección indicada, <strong class="text-slate-800" x-text="orderReceipt.client.name"></strong>.</span>
-                            <span x-show="orderReceipt.pickup_method !== 'home_delivery'">Presenta este folio en sucursal para recoger tus productos, <strong class="text-slate-800" x-text="orderReceipt.client.name"></strong>.</span>
+                            <span x-show="orderReceipt.pickup_method === 'home_delivery' && orderReceipt.payment_method === 'cash'">Prepararemos tu envío y pagarás en efectivo al recibirlo, <strong class="text-slate-800" x-text="orderReceipt.client.name"></strong>.</span>
+                            <span x-show="orderReceipt.pickup_method !== 'home_delivery' && orderReceipt.payment_method === 'cash'">Presenta este folio y paga en efectivo al recoger en sucursal, <strong class="text-slate-800" x-text="orderReceipt.client.name"></strong>.</span>
+                            <span x-show="orderReceipt.pickup_method === 'home_delivery' && orderReceipt.payment_method !== 'cash'">Prepararemos tu envío a la dirección indicada, <strong class="text-slate-800" x-text="orderReceipt.client.name"></strong>.</span>
+                            <span x-show="orderReceipt.pickup_method !== 'home_delivery' && orderReceipt.payment_method !== 'cash'">Presenta este folio en sucursal para recoger tus productos, <strong class="text-slate-800" x-text="orderReceipt.client.name"></strong>.</span>
                         </p>
 
                         <div class="mt-5 rounded-3xl border border-dashed border-slate-300 bg-soft/45 p-4 sm:p-5 text-left text-sm">
                             <div class="mb-3 flex items-center justify-between border-b border-black/5 pb-3">
                                 <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Folio de pedido</span>
-                                <span class="font-mono text-xl font-extrabold text-slate-900" x-text="orderReceipt.code"></span>
+                                <span class="font-mono text-xl font-extrabold text-slate-900" x-text="orderReceipt.code || orderReceipt.order_code"></span>
                             </div>
                             <div class="space-y-2">
                                 <template x-for="item in orderReceipt.items" :key="item.id">
@@ -1586,10 +1615,12 @@
                                 <div>
                                     <p class="text-xs font-semibold text-slate-500" x-text="orderReceipt.pickup_label"></p>
                                     <span x-show="orderReceipt.payment_status === 'paid'" class="badge mt-1 bg-emerald-100 text-emerald-800">Pagado en línea ✓</span>
-                                    <span x-show="orderReceipt.payment_status !== 'paid'" class="badge mt-1 bg-amber-100 text-amber-800">Pago en validación</span>
+                                    <span x-show="orderReceipt.payment_status !== 'paid' && orderReceipt.payment_method === 'cash'" class="badge mt-1 bg-amber-100 text-amber-900"
+                                          x-text="orderReceipt.pickup_method === 'home_delivery' ? 'Efectivo · Pagar al recibir' : 'Efectivo · Pagar en sucursal'"></span>
+                                    <span x-show="orderReceipt.payment_status !== 'paid' && orderReceipt.payment_method !== 'cash'" class="badge mt-1 bg-amber-100 text-amber-800">Pago en validación</span>
                                 </div>
                                 <div class="text-right">
-                                    <p class="text-xs text-slate-500" x-text="orderReceipt.payment_status === 'paid' ? 'Total pagado' : 'Total'"></p>
+                                    <p class="text-xs text-slate-500" x-text="orderReceipt.payment_status === 'paid' ? 'Total pagado' : (orderReceipt.payment_method === 'cash' ? 'Total en efectivo' : 'Total')"></p>
                                     <p class="text-lg font-extrabold text-slate-900" x-text="Fmt.money(orderReceipt.total_amount)"></p>
                                 </div>
                             </div>
@@ -2312,8 +2343,9 @@
                                 </div>
                                 <div class="text-right shrink-0">
                                     <p class="text-base font-extrabold text-slate-900" x-text="Fmt.money(order.total_amount)"></p>
-                                    <p class="text-[11px] font-semibold" :class="order.payment_status === 'paid' ? 'text-emerald-700' : (order.payment_status === 'refunded' ? 'text-violet-700' : 'text-slate-400')"
-                                       x-text="order.payment_status === 'paid' ? 'Pagado' : (order.payment_status === 'refunded' ? 'Reembolsado' : 'Pago pendiente')"></p>
+                                    <p class="text-[11px] font-semibold"
+                                       :class="order.payment_status === 'paid' ? 'text-emerald-700' : (order.payment_status === 'refunded' ? 'text-violet-700' : (order.payment_method === 'cash' ? 'text-amber-700' : 'text-slate-400'))"
+                                       x-text="order.payment_status === 'paid' ? (order.payment_method === 'cash' ? 'Pagado en efectivo' : 'Pagado en línea') : (order.payment_status === 'refunded' ? 'Reembolsado' : (order.payment_method === 'cash' ? (order.pickup_method === 'home_delivery' ? 'Efectivo · Al recibir' : 'Efectivo · En sucursal') : 'Pago pendiente'))"></p>
                                 </div>
                             </div>
 
@@ -2323,10 +2355,11 @@
                                 <span>Reembolso de <strong x-text="Fmt.money(order.total_amount)"></strong> enviado a tu tarjeta. Puede tardar de 2 a 10 días hábiles en reflejarse según tu banco.</span>
                             </div>
 
-                            <!-- Aviso cuando ya está listo para recoger -->
+                            <!-- Aviso cuando ya está listo para recoger o enviar -->
                             <div x-show="order.status === 'ready'" class="mt-3 flex items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">
                                 <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7"/></svg>
-                                <span>¡Tu pedido ya está listo! Presenta el folio <strong class="font-mono" x-text="order.order_code"></strong> en sucursal.</span>
+                                <span x-show="order.pickup_method === 'home_delivery'">¡Tu pedido <strong class="font-mono" x-text="order.order_code"></strong> ya está listo para envío a tu domicilio!</span>
+                                <span x-show="order.pickup_method !== 'home_delivery'">¡Tu pedido ya está listo! Presenta el folio <strong class="font-mono" x-text="order.order_code"></strong> en sucursal.</span>
                             </div>
 
                             <!-- Artículos -->

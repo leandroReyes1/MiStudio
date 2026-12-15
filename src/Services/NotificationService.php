@@ -149,6 +149,62 @@ final class NotificationService
         );
     }
 
+    /** @param array<string, mixed> $order */
+    public function notifyOrderCreated(int $tenantId, array $order): void
+    {
+        $code = (string) ($order['order_code'] ?? sprintf('P-%06d', (int) ($order['id'] ?? 0)));
+        $clientName = trim((string) ($order['client_name'] ?? 'Cliente'));
+        $total = number_format((float) ($order['total_amount'] ?? 0), 2);
+        $isDelivery = ($order['pickup_method'] ?? 'branch_pickup') === 'home_delivery';
+        $isCash = ($order['payment_method'] ?? '') === 'cash';
+        $paymentNote = $isCash
+            ? ($isDelivery ? 'Efectivo · Cobrar a domicilio' : 'Efectivo · Cobrar en sucursal')
+            : 'Pagado en línea';
+
+        $adminTitle = 'Nuevo pedido ' . $code;
+        $adminBody = sprintf(
+            '%s · $%s MXN (%s · %s).',
+            $clientName,
+            $total,
+            $isDelivery ? 'Entrega a domicilio' : 'Recoger en sucursal',
+            $paymentNote,
+        );
+        $this->webPush?->sendToAdmins($tenantId, [
+            'title' => $adminTitle,
+            'body'  => $adminBody,
+            'icon'  => '/pwa-icon-192.png',
+            'badge' => '/pwa-icon-192.png',
+            'tag'   => 'order-new-' . (int) ($order['id'] ?? 0),
+            'url'   => '/admin?tab=orders',
+        ]);
+
+        $clientId = (int) ($order['client_id'] ?? 0);
+        if ($clientId > 0) {
+            $clientTitle = $isCash ? '¡Pedido confirmado! · ' . $code : '¡Pago aprobado! · ' . $code;
+            $clientBody = $isCash
+                ? sprintf(
+                    'Tu pedido %s por $%s MXN está confirmado (%s).',
+                    $code,
+                    $total,
+                    $isDelivery ? 'Pagarás en efectivo al recibir' : 'Pagarás en efectivo al recoger en sucursal',
+                )
+                : sprintf(
+                    'Recibimos tu pago de $%s MXN para el pedido %s (%s).',
+                    $total,
+                    $code,
+                    $isDelivery ? 'Entrega a domicilio' : 'Recoger en sucursal',
+                );
+            $this->webPush?->sendToClient($tenantId, $clientId, [
+                'title' => $clientTitle,
+                'body'  => $clientBody,
+                'icon'  => '/pwa-icon-192.png',
+                'badge' => '/pwa-icon-192.png',
+                'tag'   => 'order-client-' . (int) ($order['id'] ?? 0),
+                'url'   => '/?open=orders',
+            ]);
+        }
+    }
+
     /** @param array<string, mixed> $appointment */
     public function notifyRescheduled(int $tenantId, array $appointment): void
     {

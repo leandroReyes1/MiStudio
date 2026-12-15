@@ -396,6 +396,15 @@ final class MercadoPagoService
         if ($order['status'] === 'cancelled') {
             throw new ConflictException('No puedes pagar un pedido cancelado.', 'INVALID_STATUS');
         }
+        if ($order['status'] === 'draft_unpaid') {
+            $missingProduct = $this->orders->findInsufficientStockProductName($tenantId, $orderId);
+            if ($missingProduct !== null) {
+                throw new ConflictException(
+                    sprintf('Ya no hay suficientes unidades disponibles de "%s". Actualiza tu carrito antes de pagar.', $missingProduct),
+                    'INSUFFICIENT_STOCK',
+                );
+            }
+        }
 
         $creds = $this->requireStudioAccessToken($tenantId);
 
@@ -480,10 +489,14 @@ final class MercadoPagoService
             ];
         }
 
+        $displayOrderRef = str_starts_with((string) ($order['order_code'] ?? ''), 'DRAFT-')
+            ? sprintf('P-%06d', $orderId)
+            : (string) $order['order_code'];
+
         $payload = [
             'transaction_amount'   => $amount,
             'token'                => $token,
-            'description'          => sprintf('Pedido %s · %s', $order['order_code'], $creds['name']),
+            'description'          => sprintf('Pedido %s · %s', $displayOrderRef, $creds['name']),
             'statement_descriptor' => self::statementDescriptor((string) $creds['name']),
             'installments'         => $installments,
             'payment_method_id'    => $paymentMethodId,
@@ -524,8 +537,15 @@ final class MercadoPagoService
             'raw_payload'     => (string) json_encode($mpRes, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
         ]);
 
+        $finalOrder = null;
         if ($mpStatus === 'approved') {
-            $this->orders->markPaidOnline($tenantId, $orderId, $mpId);
+            $promo = $this->orders->promoteDraftAndMarkPaidOnline($tenantId, $orderId, $mpId);
+            $finalOrder = $promo['order'];
+            if ($promo['promoted'] && $finalOrder !== null) {
+                $this->notifications->notifyOrderCreated($tenantId, $finalOrder);
+            }
+        } else {
+            $finalOrder = $this->orders->find($tenantId, $orderId);
         }
 
         return [
@@ -534,7 +554,7 @@ final class MercadoPagoService
             'status_detail'  => $mpDetail,
             'status_message' => self::humanStatusMessage($mpStatus, $mpDetail),
             'amount'         => $amount,
-            'order'          => $this->orders->find($tenantId, $orderId),
+            'order'          => $finalOrder !== null ? OrderService::enrichOrder($finalOrder) : null,
         ];
     }
 
@@ -666,7 +686,10 @@ final class MercadoPagoService
         }
 
         if (preg_match('/^order:(\d+):(\d+)$/', $externalRef, $m)) {
-            $this->orders->markPaidOnline((int) $m[1], (int) $m[2], $mpPaymentId);
+            $promo = $this->orders->promoteDraftAndMarkPaidOnline((int) $m[1], (int) $m[2], $mpPaymentId);
+            if ($promo['promoted'] && $promo['order'] !== null) {
+                $this->notifications->notifyOrderCreated((int) $m[1], $promo['order']);
+            }
 
             return ['received' => true, 'kind' => 'product_order', 'activated' => true];
         }

@@ -53,6 +53,7 @@ final class OrderService
         private readonly TenantRepository $tenants,
         private readonly ClientAddressService $addresses,
         private readonly MercadoPagoService $mercadoPago,
+        private readonly NotificationService $notifications,
         private readonly Transaction $transaction,
         private readonly BookingPolicy $policy,
     ) {
@@ -135,8 +136,12 @@ final class OrderService
     }
 
     /**
-     * Crea un pedido público desde el carrito (pago exclusivamente en línea vía Mercado Pago,
-     * con stock validado y entrega en sucursal o a domicilio según configuración del estudio).
+     * Crea un pedido público desde el carrito:
+     *  - Si `payment_method === 'mercado_pago'`: crea solo una orden preliminar oculta (`status = 'draft_unpaid'`)
+     *    sin descontar inventario ni notificar aún; se promueve a pedido activo (`pending` + `paid` + folio `P-00000X`)
+     *    al aprobarse el pago en Mercado Pago (Brick o Webhook).
+     *  - Si `payment_method === 'cash'`: valida que el estudio acepte efectivo para la modalidad de entrega elegida,
+     *    descuenta inventario de inmediato, crea el pedido activo (`pending` + `cash_pending`) y dispara notificaciones.
      *
      * @param array<string, mixed> $input
      * @return array<string, mixed>
@@ -144,15 +149,15 @@ final class OrderService
     public function createPublic(int $tenantId, array $input, ?int $authenticatedClientId = null, ?int $globalUserId = null): array
     {
         $tenant = $this->tenants->findById($tenantId);
-        if ($tenant === null || empty($tenant['mp_connected_at']) || empty($tenant['mp_public_key'])) {
-            throw new ConflictException(
-                'Este estudio aún no ha conectado su cuenta de Mercado Pago para recibir pagos en línea de productos.',
-                'MP_NOT_CONNECTED',
-            );
+        if ($tenant === null) {
+            throw new NotFoundException('El estudio no existe.');
         }
 
+        $mpEnabled = !empty($tenant['mp_connected_at']) && !empty($tenant['mp_public_key']);
         $pickupEnabled = array_key_exists('products_pickup_enabled', $tenant) ? (bool) $tenant['products_pickup_enabled'] : true;
         $deliveryEnabled = (bool) ($tenant['products_delivery_enabled'] ?? false);
+        $cashPickupEnabled = (bool) ($tenant['store_cash_pickup_enabled'] ?? false);
+        $cashDeliveryEnabled = (bool) ($tenant['store_cash_delivery_enabled'] ?? false);
 
         $v = new Validator($input);
         $clientName = $v->string('client_name', required: true, min: 2, max: 120);
@@ -160,6 +165,7 @@ final class OrderService
         $clientEmail = $v->email('client_email');
         $defaultPickup = $pickupEnabled ? 'branch_pickup' : 'home_delivery';
         $pickupMethod = $v->in('pickup_method', ['branch_pickup', 'home_delivery']) ?? $defaultPickup;
+        $requestedPayment = $v->in('payment_method', ['mercado_pago', 'cash']);
         $notes = $v->string('notes', max: 500);
 
         if ($pickupMethod === 'branch_pickup' && !$pickupEnabled) {
@@ -169,7 +175,26 @@ final class OrderService
             $v->addError('pickup_method', 'Este estudio solo ofrece recoger en sucursal para productos.');
         }
 
+        $cashAllowed = $pickupMethod === 'home_delivery' ? $cashDeliveryEnabled : $cashPickupEnabled;
+        $paymentMethod = $requestedPayment ?? ($mpEnabled ? 'mercado_pago' : ($cashAllowed ? 'cash' : 'mercado_pago'));
+
+        if ($paymentMethod === 'cash' && !$cashAllowed) {
+            $v->addError(
+                'payment_method',
+                $pickupMethod === 'home_delivery'
+                    ? 'El pago en efectivo no está habilitado para entrega a domicilio.'
+                    : 'El pago en efectivo no está habilitado para recoger en sucursal.',
+            );
+        }
+
         $v->validate();
+
+        if ($paymentMethod === 'mercado_pago' && !$mpEnabled) {
+            throw new ConflictException(
+                'Este estudio aún no ha conectado su cuenta de Mercado Pago para recibir pagos en línea de productos.',
+                'MP_NOT_CONNECTED',
+            );
+        }
 
         $deliveryAddress = null;
         if ($pickupMethod === 'home_delivery') {
@@ -201,9 +226,6 @@ final class OrderService
                 }
             }
         }
-
-        // Los pedidos de productos se pagan exclusivamente en línea con Mercado Pago
-        $paymentMethod = 'mercado_pago';
 
         $rawItems = $input['items'] ?? null;
         if (!is_array($rawItems) || $rawItems === []) {
@@ -255,13 +277,17 @@ final class OrderService
             ];
         }
 
-        $orderId = $this->transaction->run(function () use ($tenantId, $authenticatedClientId, $clientName, $clientPhone, $clientEmail, $pickupMethod, $deliveryAddress, $paymentMethod, $notes, $total, $resolvedItems): int {
-            foreach ($resolvedItems as $item) {
-                if (!$this->products->decrementStock($tenantId, (int) $item['product_id'], (int) $item['quantity'])) {
-                    throw new ConflictException(
-                        sprintf('Ya no hay suficientes unidades disponibles de "%s". Actualiza tu carrito.', $item['product_name']),
-                        'INSUFFICIENT_STOCK',
-                    );
+        $isCash = $paymentMethod === 'cash';
+
+        $orderId = $this->transaction->run(function () use ($tenantId, $authenticatedClientId, $clientName, $clientPhone, $clientEmail, $pickupMethod, $deliveryAddress, $paymentMethod, $isCash, $notes, $total, $resolvedItems): int {
+            if ($isCash) {
+                foreach ($resolvedItems as $item) {
+                    if (!$this->products->decrementStock($tenantId, (int) $item['product_id'], (int) $item['quantity'])) {
+                        throw new ConflictException(
+                            sprintf('Ya no hay suficientes unidades disponibles de "%s". Actualiza tu carrito.', $item['product_name']),
+                            'INSUFFICIENT_STOCK',
+                        );
+                    }
                 }
             }
 
@@ -277,16 +303,21 @@ final class OrderService
                 'pickup_method'    => $pickupMethod,
                 'delivery_address' => $deliveryAddress,
                 'payment_method'   => $paymentMethod,
-                'payment_status'   => 'pending',
-                'status'           => 'pending',
+                'payment_status'   => $isCash ? 'cash_pending' : 'pending',
+                'status'           => $isCash ? 'pending' : 'draft_unpaid',
             ], $resolvedItems);
         });
 
         $order = $this->get($tenantId, $orderId);
 
+        if ($isCash) {
+            $this->notifications->notifyOrderCreated($tenantId, $order);
+        }
+
         return [
             'id'                    => $order['id'],
             'code'                  => $order['order_code'],
+            'order_code'            => $order['order_code'],
             'status'                => $order['status'],
             'status_label'          => $order['status_label'],
             'pickup_method'         => $order['pickup_method'],
@@ -321,11 +352,11 @@ final class OrderService
             return $order;
         }
 
-        if (!in_array($to, self::TRANSITIONS[$from], true)) {
+        if (!isset(self::TRANSITIONS[$from]) || !in_array($to, self::TRANSITIONS[$from], true)) {
             throw new ConflictException(
-                sprintf('No se puede cambiar un pedido "%s" a "%s".', self::STATUS_LABELS[$from], self::STATUS_LABELS[$to]),
+                sprintf('No se puede cambiar un pedido "%s" a "%s".', self::STATUS_LABELS[$from] ?? $from, self::STATUS_LABELS[$to] ?? (string) $to),
                 'INVALID_TRANSITION',
-                ['from' => $from, 'to' => $to, 'allowed' => self::TRANSITIONS[$from]],
+                ['from' => $from, 'to' => $to, 'allowed' => self::TRANSITIONS[$from] ?? []],
             );
         }
 
@@ -366,24 +397,40 @@ final class OrderService
      * @param array<string, mixed> $order
      * @return array<string, mixed>
      */
-    private function withLabels(array $order): array
+    public static function enrichOrder(array $order): array
     {
         $isDelivery = ($order['pickup_method'] ?? 'branch_pickup') === 'home_delivery';
+        $method = (string) ($order['payment_method'] ?? 'mercado_pago');
+        $payStatus = (string) ($order['payment_status'] ?? '');
+
+        $order['code'] = $order['order_code'] ?? sprintf('P-%06d', (int) ($order['id'] ?? 0));
         $order['status_label'] = ($isDelivery && ($order['status'] ?? '') === 'ready')
             ? 'Listo para envío'
             : (self::STATUS_LABELS[$order['status']] ?? $order['status']);
         $order['pickup_label'] = $isDelivery ? 'Entrega a domicilio' : 'Recoger en sucursal';
-        $order['payment_label'] = match ((string) ($order['payment_status'] ?? '')) {
-            'refunded' => 'Reembolsado a tu tarjeta (Mercado Pago)',
-            'paid'     => 'Pagado en línea (Mercado Pago)',
-            default    => $order['payment_method'] === 'mercado_pago'
-                ? 'Pago en línea pendiente (Mercado Pago)'
-                : 'Pago al recoger en sucursal',
+        $order['payment_label'] = match ($payStatus) {
+            'refunded'     => 'Reembolsado a tu tarjeta (Mercado Pago)',
+            'paid'         => $method === 'cash' ? 'Pagado en efectivo' : 'Pagado en línea (Mercado Pago)',
+            'cash_pending' => $isDelivery ? 'Efectivo · Cobrar a domicilio' : 'Efectivo · Cobrar en sucursal',
+            default        => match ($method) {
+                'cash'         => $isDelivery ? 'Efectivo · Cobrar a domicilio' : 'Efectivo · Cobrar en sucursal',
+                'mercado_pago' => 'Pago en línea pendiente (Mercado Pago)',
+                default        => 'Pago al recoger en sucursal',
+            },
         };
-        $order['is_refunded'] = ($order['payment_status'] ?? '') === 'refunded';
+        $order['is_refunded'] = $payStatus === 'refunded';
         $order['delivery_address_text'] = self::formatDeliveryAddress($order['delivery_address'] ?? null);
 
         return $order;
+    }
+
+    /**
+     * @param array<string, mixed> $order
+     * @return array<string, mixed>
+     */
+    private function withLabels(array $order): array
+    {
+        return self::enrichOrder($order);
     }
 
     /** @param mixed $addr */
