@@ -2914,6 +2914,13 @@
                     <p class="mt-1">Los pagos en efectivo o por transferencia directa en el local son acordados exclusivamente entre el cliente y el establecimiento. Si agendas con pago en efectivo y no te presentas puntualmente a tu cita, el establecimiento tiene derecho a cancelar o liberar el turno según sus políticas internas de tolerancia e inasistencias, sin responsabilidad alguna para MiStudio.</p>
                 </div>
 
+                <div class="rounded-2xl border border-slate-200 bg-slate-50 p-3 text-slate-700 space-y-1.5">
+                    <p class="font-extrabold text-slate-900">Procesamiento de Pagos en Línea y Comisiones de Terceros</p>
+                    <p><strong>Intermediación tecnológica:</strong> MiStudio proporciona la infraestructura tecnológica para gestionar reservas y ventas, pero no retiene ni procesa directamente los fondos de las ventas del Estudio; los pagos en línea se acreditan directamente en la cuenta de <strong>Mercado Pago</strong> vinculada por el Administrador.</p>
+                    <p><strong>Comisiones de Mercado Pago:</strong> Cada transacción aprobada en línea está sujeta a las tarifas y comisiones vigentes establecidas directamente por Mercado Pago México (como referencia estándar de Checkout Pro: entre <strong>2.95% y 3.49% + $4.00 MXN + 16% de IVA</strong> sobre la comisión según el plazo de liberación elegido en la cuenta del Estudio, más las sobretasas aplicables en caso de activar Meses Sin Intereses).</p>
+                    <p><strong>Responsabilidad en fijación de precios:</strong> Es responsabilidad exclusiva del Administrador del Estudio contemplar dichas comisiones y retenciones fiscales aplicables al establecer los precios al público de sus servicios, membresías y productos dentro de la plataforma.</p>
+                </div>
+
                 <p>Los precios, horarios, disponibilidad, existencias y entrega de servicios o productos son responsabilidad exclusiva de cada negocio participante.</p>
                 <p><strong class="text-slate-800">Desarrollo Tecnológico de Antequera S.A.S. de C.V. (Nagual Tech Studio)</strong> provee y mantiene la infraestructura tecnológica de reservas, pagos y gestión.</p>
             </div>

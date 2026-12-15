@@ -628,7 +628,7 @@
 
                 <label class="flex items-start gap-2.5 text-xs text-slate-600 cursor-pointer select-none">
                     <input type="checkbox" class="mt-0.5 rounded border-slate-300 text-brand focus:ring-brand" x-model="form.accept_terms" required>
-                    <span>Acepto los <strong>Términos de servicio</strong> y la <strong>Política de privacidad</strong> de MiStudio.</span>
+                    <span>Acepto los <button type="button" @click.stop="legalModal = 'terms'" class="font-bold text-slate-900 underline hover:text-brand-ink">Términos y Condiciones</button> y la <button type="button" @click.stop="legalModal = 'privacy'" class="font-bold text-slate-900 underline hover:text-brand-ink">Política de privacidad</button> de MiStudio.</span>
                 </label>
                 <p class="field-error" x-show="errors.accept_terms" x-text="errors.accept_terms"></p>
 
@@ -916,6 +916,8 @@
                 <span class="hidden sm:inline text-white/20">·</span>
                 <a href="<?= $e($basePath) ?>/dossier" class="font-semibold text-[#FAF8F5] hover:text-[#C5A880] transition">Conoce más</a>
                 <span class="hidden sm:inline text-white/20">·</span>
+                <button type="button" @click="legalModal = 'terms'" class="font-semibold text-[#FAF8F5] hover:text-[#C5A880] transition">Términos y Condiciones</button>
+                <span class="hidden sm:inline text-white/20">·</span>
                 <a href="mailto:contacto@mistudio.style" class="font-semibold text-[#C5A880] hover:text-white transition">contacto@mistudio.style</a>
             </div>
             <a href="https://nagualstudio.tech/" target="_blank" rel="noopener noreferrer"
@@ -925,6 +927,50 @@
             </a>
         </div>
     </footer>
+
+    <!-- ============================================================ MODAL LEGAL (Términos y Condiciones / Privacidad) -->
+    <div x-show="legalModal" x-cloak x-transition.opacity
+         class="fixed inset-0 z-[75] flex items-end sm:items-center justify-center bg-[#121214]/70 p-0 sm:p-4 backdrop-blur-sm"
+         @click.self="legalModal = null" @keydown.escape.window="legalModal = null">
+        <div class="flex max-h-[88dvh] w-full sm:max-w-xl flex-col overflow-hidden rounded-t-3xl sm:rounded-3xl bg-white shadow-2xl">
+            <div class="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4 sm:px-6">
+                <div>
+                    <h2 class="text-base sm:text-lg font-extrabold text-slate-900"
+                        x-text="legalModal === 'privacy' ? 'Política de Privacidad' : 'Términos y Condiciones de MiStudio'"></h2>
+                    <p class="text-xs text-slate-500">Operado por Desarrollo Tecnológico de Antequera S.A.S. de C.V. (Nagual Tech Studio)</p>
+                </div>
+                <button type="button" @click="legalModal = null" class="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-slate-400 hover:bg-slate-100" aria-label="Cerrar">
+                    <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+            <div class="flex-1 overflow-y-auto px-5 py-4 sm:px-6 text-xs sm:text-sm leading-relaxed text-slate-600 space-y-3">
+                <template x-if="legalModal === 'terms'">
+                    <div class="space-y-3">
+                        <p><strong>1. Licencia y suscripción:</strong> El acceso al Panel Administrativo y Portal Público de <strong class="text-slate-800">MiStudio</strong> se otorga bajo suscripción activa (o periodo de prueba/cortesía autorizado). La falta de pago o cancelación puede suspender el acceso hasta regularizar la cuenta.</p>
+                        <p><strong>2. Responsabilidad del Estudio:</strong> El titular del negocio es responsable de sus servicios, disponibilidad, precios, calidad de atención, entrega de productos y cumplimiento fiscal ante sus clientes finales.</p>
+                        <div class="rounded-2xl border border-amber-200 bg-amber-50/75 p-3.5 text-amber-950 space-y-2">
+                            <p class="font-extrabold text-slate-900">3. Procesamiento de Pagos en Línea y Comisiones de Terceros</p>
+                            <ul class="ml-4 list-disc space-y-1.5">
+                                <li><strong>Intermediación tecnológica:</strong> MiStudio proporciona la infraestructura tecnológica para gestionar reservas y ventas, pero no retiene ni procesa directamente los fondos de las ventas del Estudio; los pagos en línea se acreditan directamente en la cuenta de <strong>Mercado Pago</strong> vinculada por el Administrador.</li>
+                                <li><strong>Comisiones de Mercado Pago:</strong> Cada transacción aprobada en línea está sujeta a las tarifas y comisiones vigentes establecidas directamente por Mercado Pago México (como referencia estándar de Checkout Pro: entre <strong>2.95% y 3.49% + $4.00 MXN + 16% de IVA</strong> sobre la comisión según el plazo de liberación de dinero elegido en la cuenta del Estudio, más las sobretasas aplicables en caso de activar Meses Sin Intereses).</li>
+                                <li><strong>Responsabilidad en fijación de precios:</strong> Es responsabilidad exclusiva del Administrador del Estudio contemplar dichas comisiones y retenciones fiscales aplicables al establecer los precios al público de sus servicios, membresías y productos dentro de la plataforma.</li>
+                            </ul>
+                        </div>
+                        <p><strong>4. Soporte y contacto:</strong> Para soporte técnico, facturación o aclaraciones escribe a <a href="mailto:contacto@mistudio.style" class="font-bold text-brand-ink underline">contacto@mistudio.style</a>.</p>
+                    </div>
+                </template>
+                <template x-if="legalModal === 'privacy'">
+                    <div class="space-y-3">
+                        <p>Los datos comerciales registrados en <strong>MiStudio</strong> se utilizan exclusivamente para provisionar tu estudio, gestionar tu suscripción y operar tu agenda en línea con aislamiento estricto por negocio.</p>
+                        <p>Las credenciales OAuth de Mercado Pago se almacenan cifradas en el servidor (AES-256-GCM) y nunca se exponen públicamente. Para dudas de privacidad escribe a <a href="mailto:contacto@mistudio.style" class="font-bold text-brand-ink underline">contacto@mistudio.style</a>.</p>
+                    </div>
+                </template>
+            </div>
+            <div class="border-t border-slate-100 px-5 py-3.5 sm:px-6 flex justify-end">
+                <button type="button" @click="legalModal = null" class="btn-primary min-h-[42px] px-6 text-xs font-bold">Entendido</button>
+            </div>
+        </div>
+    </div>
 
     <!-- Toast unificado (parte superior con cierre táctil) -->
     <div x-show="toast"

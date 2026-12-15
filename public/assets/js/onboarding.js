@@ -29,6 +29,7 @@ function onboarding() {
     return {
         countryCodes: COUNTRY_CODES,
         joinOpen: false,
+        legalModal: null, // 'terms' | 'privacy' | null
         regMode: 'new', // 'new' | 'renew'
         step: 1,
         renewForm: { email: '', password: '' },

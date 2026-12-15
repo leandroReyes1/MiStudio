@@ -1752,6 +1752,15 @@
                             </button>
                         </div>
 
+                        <!-- Aviso informativo sobre comisiones estándar de Mercado Pago -->
+                        <div class="mt-3.5 flex items-start gap-2.5 rounded-2xl border border-amber-200/90 bg-amber-50/75 px-3.5 py-3 text-xs leading-relaxed text-amber-950">
+                            <svg class="mt-0.5 h-4 w-4 shrink-0 text-amber-700" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 0 1 1.063.852l-.708 2.836a.75.75 0 0 0 1.063.853l.041-.021M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9-3.75h.008v.008H12V8.25Z"/></svg>
+                            <p>
+                                <strong>Comisiones de Mercado Pago:</strong> cada venta aprobada en línea está sujeta a la comisión estándar de Mercado Pago México (aprox. <strong>2.95% – 3.49% + $4.00 MXN + 16% de IVA</strong> sobre la comisión según tu plazo de liberación de dinero), descontada directamente antes de acreditar el saldo en tu cuenta. Contempla estos cargos al definir tus precios.
+                                <button type="button" @click="modal = 'admin_terms'" class="ml-1 font-bold text-amber-900 underline hover:text-amber-950">Ver Términos y Condiciones</button>
+                            </p>
+                        </div>
+
                         <div x-show="settings.mp_connected" class="mt-4 space-y-3 border-t border-slate-100 pt-4">
                             <div class="flex items-center justify-between gap-4 rounded-2xl border border-slate-200 p-3.5">
                                 <div>
@@ -2563,13 +2572,21 @@
                         <p><strong>1. Licencia y suscripción:</strong> El acceso al Panel Administrativo y Portal Público de <strong class="text-slate-800">MiStudio</strong> se otorga bajo suscripción mensual activa (o cortesía autorizada). La falta de pago, cancelación o contracargo puede suspender temporalmente el acceso hasta regularizar la cuenta.</p>
                         <p><strong>2. Responsabilidad del establecimiento:</strong> El titular del negocio es el único responsable de los servicios ofrecidos, precios, disponibilidad de agenda, calidad de atención, políticas de cancelación, entrega de productos y cumplimiento fiscal ante sus clientes finales.</p>
                         <p><strong>3. Cobros en línea (Mercado Pago) y pagos presenciales:</strong> Al vincular su cuenta propia mediante OAuth, los anticipos y pagos de productos se procesan directamente hacia la cuenta de Mercado Pago del establecimiento. Los pagos en efectivo o por transferencia directa en sucursal son acordados exclusivamente entre el cliente y el establecimiento; ante inasistencia o impuntualidad en reservas con pago en efectivo, el establecimiento podrá cancelar o liberar el turno conforme a sus políticas internas, sin responsabilidad para MiStudio.</p>
-                        <p><strong>4. Política de reembolsos:</strong></p>
+                        <div class="rounded-2xl border border-amber-200 bg-amber-50/75 p-3.5 text-amber-950 space-y-2">
+                            <p class="font-extrabold text-slate-900">4. Procesamiento de Pagos en Línea y Comisiones de Terceros</p>
+                            <ul class="ml-4 list-disc space-y-1.5">
+                                <li><strong>Intermediación tecnológica:</strong> MiStudio proporciona la infraestructura tecnológica para gestionar reservas y ventas, pero no retiene ni procesa directamente los fondos de las ventas del Estudio; los pagos en línea se acreditan directamente en la cuenta de <strong>Mercado Pago</strong> vinculada por el Administrador.</li>
+                                <li><strong>Comisiones de Mercado Pago:</strong> Cada transacción aprobada en línea está sujeta a las tarifas y comisiones vigentes establecidas directamente por Mercado Pago México (como referencia estándar de Checkout Pro: entre <strong>2.95% y 3.49% + $4.00 MXN + 16% de IVA</strong> sobre la comisión según el plazo de liberación de dinero elegido en la cuenta del Estudio, más las sobretasas aplicables en caso de activar Meses Sin Intereses).</li>
+                                <li><strong>Responsabilidad en fijación de precios:</strong> Es responsabilidad exclusiva del Administrador del Estudio contemplar dichas comisiones y retenciones fiscales aplicables al establecer los precios al público de sus servicios, membresías y productos dentro de la plataforma.</li>
+                            </ul>
+                        </div>
+                        <p><strong>5. Política de reembolsos:</strong></p>
                         <ul class="ml-4 list-disc space-y-1.5">
                             <li><strong>Servicios y citas — sin reembolso:</strong> los anticipos y pagos completos de servicios <strong>no son reembolsables</strong>, ya que el horario, espacio y personal quedan apartados para el cliente. Cancelar una cita en el panel no genera ninguna devolución automática; cualquier excepción queda a criterio del establecimiento y debe gestionarse manualmente desde su cuenta de Mercado Pago.</li>
                             <li><strong>Productos — reembolso automático:</strong> al cancelar un pedido pagado en línea (por el cliente mientras esté <em>Pendiente</em>, o por el establecimiento en <em>Pendiente</em> o <em>Listo</em>), MiStudio solicita a Mercado Pago el <strong>reembolso total automático</strong> desde la cuenta del establecimiento y regresa las existencias al inventario. Si Mercado Pago rechaza el reembolso (por ejemplo, saldo insuficiente en la cuenta), el pedido <strong>no se cancela</strong> hasta resolverlo. El establecimiento es responsable de contar con saldo disponible para cubrir los reembolsos.</li>
                         </ul>
-                        <p><strong>5. Cuentas de personal (Staff) y seguridad:</strong> El administrador es responsable de asignar y revocar oportunamente el acceso del personal desde la sección de Equipo. La autenticación y sesiones se gestionan de forma centralizada mediante <strong>ID · Access &amp; Identity</strong>.</p>
-                        <p><strong>6. Uso aceptable y soporte:</strong> El chat directo, llamadas en la app y material multimedia deben utilizarse exclusivamente para fines lícitos del negocio. Para soporte técnico, facturación o aclaraciones escribe a <a href="mailto:contacto@mistudio.style" class="font-bold text-brand-ink hover:underline">contacto@mistudio.style</a>.</p>
+                        <p><strong>6. Cuentas de personal (Staff) y seguridad:</strong> El administrador es responsable de asignar y revocar oportunamente el acceso del personal desde la sección de Equipo. La autenticación y sesiones se gestionan de forma centralizada mediante <strong>ID · Access &amp; Identity</strong>.</p>
+                        <p><strong>7. Uso aceptable y soporte:</strong> El chat directo, llamadas en la app y material multimedia deben utilizarse exclusivamente para fines lícitos del negocio. Para soporte técnico, facturación o aclaraciones escribe a <a href="mailto:contacto@mistudio.style" class="font-bold text-brand-ink hover:underline">contacto@mistudio.style</a>.</p>
                     </div>
                     <div class="mt-6 flex justify-end">
                         <button type="button" class="btn-primary px-6" @click="closeModal()">Entendido</button>
@@ -3433,6 +3450,7 @@
                         <div>
                             <label class="label">Precio</label>
                             <input type="number" step="0.01" min="0" class="input" x-model="productForm.price" required>
+                            <p class="mt-1 text-[11px] leading-snug text-slate-500">Recuerda contemplar la comisión de Mercado Pago (~3.49% + $4 + IVA) si vendes en línea.</p>
                             <p class="field-error" x-show="errors.price" x-text="errors.price"></p>
                         </div>
                         <div>
