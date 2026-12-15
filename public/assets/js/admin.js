@@ -2639,11 +2639,13 @@ function admin() {
             if (window.__pwaDeferredPrompt) {
                 this.deferredInstallPrompt = window.__pwaDeferredPrompt;
                 this.canInstallPwa = true;
+                try { localStorage.removeItem(this._permsPromptKey('standalone')); } catch (_) {}
             }
             window.addEventListener('pwa-install-ready', () => {
                 if (window.__pwaDeferredPrompt) {
                     this.deferredInstallPrompt = window.__pwaDeferredPrompt;
                     this.canInstallPwa = true;
+                    try { localStorage.removeItem(this._permsPromptKey('standalone')); } catch (_) {}
                 }
             });
             window.addEventListener('beforeinstallprompt', (event) => {
@@ -2651,6 +2653,11 @@ function admin() {
                 window.__pwaDeferredPrompt = event;
                 this.deferredInstallPrompt = event;
                 this.canInstallPwa = true;
+                // Si el navegador ofrece instalar la PWA, actualmente no está instalada:
+                // limpia el estado standalone previo para que la próxima instalación vuelva a pedir permisos.
+                try {
+                    localStorage.removeItem(this._permsPromptKey('standalone'));
+                } catch (_) {}
             });
             window.addEventListener('appinstalled', () => {
                 this.isStandalone = true;
@@ -2661,6 +2668,15 @@ function admin() {
                 window.__pwaDeferredPrompt = null;
                 this._resetAdminPermsForFreshInstall();
                 this.notify('¡App MiStudio Admin instalada! Ábrela desde tu pantalla de inicio.');
+                // En Windows / macOS / Android cuando Chrome transforma la pestaña actual en ventana PWA sin recargar
+                if (window.isSecureContext && 'Notification' in window && 'serviceWorker' in navigator) {
+                    setTimeout(() => {
+                        if (!this.modal) {
+                            this.firstLaunchPermsModal = true;
+                            this.syncBodyScroll();
+                        }
+                    }, 450);
+                }
             });
 
             if ('serviceWorker' in navigator && window.isSecureContext) {
@@ -2679,19 +2695,20 @@ function admin() {
                 }
             }
 
-            // Solicitud garantizada de Web Push en navegador nuevo Y en PWA recién instalada
-            // (claves separadas entre navegador y standalone para volver a solicitar al abrir la PWA)
+            // Solicitud garantizada de Web Push en TODOS los dispositivos (celular, tablet, laptop · Android, iOS, Windows, macOS):
+            //  - En PWA instalada (standalone): SIEMPRE pide permisos en la primera apertura de cada instalación (1ª, 2ª, 3ª vez),
+            //    incluso si ya tiene cuenta activa o permisos previos en el navegador.
+            //  - En navegador nuevo / incógnito: pide permisos de inmediato si Notification.permission === 'default'.
             let isFreshInstall = false;
             try {
                 isFreshInstall = this.isStandalone && localStorage.getItem('mistudio_pwa_fresh_install_admin') === '1';
             } catch (_) {}
-            const notifEligible = window.isSecureContext
-                && 'Notification' in window
-                && 'serviceWorker' in navigator
-                && Notification.permission === 'default';
-            if (notifEligible && (isFreshInstall || !dismissedForMode)) {
+            const pushCapable = window.isSecureContext && 'Notification' in window && 'serviceWorker' in navigator;
+            const shouldPromptStandalone = this.isStandalone && pushCapable && (isFreshInstall || !dismissedForMode);
+            const shouldPromptBrowser = !this.isStandalone && pushCapable && Notification.permission === 'default' && !dismissedForMode;
+            if (shouldPromptStandalone || shouldPromptBrowser) {
                 setTimeout(() => {
-                    if (Notification.permission === 'default' && !this.modal) {
+                    if (!this.modal) {
                         this.firstLaunchPermsModal = true;
                         this.syncBodyScroll();
                     }
