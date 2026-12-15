@@ -73,7 +73,8 @@ final class ClientGoogleAuthController extends Controller
                 ->withStatus(302)
                 ->withHeader('Location', $result['finish_url'])
                 ->withHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0, private');
-        } catch (\Throwable) {
+        } catch (\Throwable $e) {
+            error_log(sprintf('[ClientGoogleAuth callback error] %s: %s', $e::class, $e->getMessage()));
             $fallback = $this->safeErrorRedirectFromState($state, 'oauth_failed');
 
             return $response
@@ -96,7 +97,8 @@ final class ClientGoogleAuthController extends Controller
 
         try {
             $result = $this->googleAuth->consumeHandoffToken($tenantId, $tenantSlug, $handoffToken);
-        } catch (\Throwable) {
+        } catch (\Throwable $e) {
+            error_log(sprintf('[ClientGoogleAuth finish error] %s: %s', $e::class, $e->getMessage()));
             $errorUrl = $this->googleAuth->appendQueryToRelativeUrl($returnTo, ['google_auth_error' => 'expired']);
 
             return $response

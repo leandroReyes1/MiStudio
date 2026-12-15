@@ -66,12 +66,12 @@ final class ClientGoogleAuthService
 
     public function isConfigured(): bool
     {
-        return trim($this->googleClientId) !== '';
+        return $this->cleanEnv($this->googleClientId) !== '';
     }
 
     public function isOAuthRedirectConfigured(): bool
     {
-        return trim($this->googleClientId) !== '' && trim($this->googleClientSecret) !== '';
+        return $this->cleanEnv($this->googleClientId) !== '' && $this->cleanEnv($this->googleClientSecret) !== '';
     }
 
     public function ttlSeconds(): int
@@ -108,7 +108,7 @@ final class ClientGoogleAuthService
         ]);
 
         $params = [
-            'client_id'     => trim($this->googleClientId),
+            'client_id'     => $this->cleanEnv($this->googleClientId),
             'redirect_uri'  => $this->redirectUri(),
             'response_type' => 'code',
             'scope'         => 'openid email profile',
@@ -620,7 +620,7 @@ final class ClientGoogleAuthService
         // Validación estricta de claims estándar OIDC
         $now = time();
         $aud = (string) ($payload['aud'] ?? '');
-        if ($aud === '' || !hash_equals(trim($this->googleClientId), $aud)) {
+        if ($aud === '' || !hash_equals($this->cleanEnv($this->googleClientId), $aud)) {
             throw new ValidationException(['credential' => 'El token de Google no corresponde a esta aplicación.']);
         }
 
@@ -693,7 +693,7 @@ final class ClientGoogleAuthService
 
     private function redirectUri(): string
     {
-        $configured = trim($this->googleRedirectUri);
+        $configured = $this->cleanEnv($this->googleRedirectUri);
         if ($configured !== '') {
             return $configured;
         }
@@ -740,8 +740,8 @@ final class ClientGoogleAuthService
 
         $postFields = http_build_query([
             'code'          => $code,
-            'client_id'     => trim($this->googleClientId),
-            'client_secret' => trim($this->googleClientSecret),
+            'client_id'     => $this->cleanEnv($this->googleClientId),
+            'client_secret' => $this->cleanEnv($this->googleClientSecret),
             'redirect_uri'  => $this->redirectUri(),
             'grant_type'    => 'authorization_code',
         ], '', '&', PHP_QUERY_RFC3986);
@@ -749,6 +749,14 @@ final class ClientGoogleAuthService
         $raw = $this->httpPostForm(self::GOOGLE_TOKEN_URL, $postFields);
         $data = is_string($raw) ? json_decode($raw, true) : null;
         if (!is_array($data) || !empty($data['error']) || empty($data['id_token'])) {
+            $errCode = is_array($data) ? (string) ($data['error'] ?? 'no_id_token') : 'empty_or_invalid_response';
+            $errDesc = is_array($data) ? (string) ($data['error_description'] ?? '') : '';
+            error_log(sprintf(
+                '[ClientGoogleAuth] Token exchange failed: error=%s desc=%s redirect_uri=%s',
+                $errCode,
+                $errDesc,
+                $this->redirectUri(),
+            ));
             throw new AppException(
                 'No se pudo intercambiar el código de autorización con Google.',
                 502,
@@ -802,13 +810,23 @@ final class ClientGoogleAuthService
         if (!is_dir($dir)) {
             @mkdir($dir, 0775, true);
         }
+        if (!is_dir($dir) || !is_writable($dir)) {
+            $dir = rtrim(sys_get_temp_dir(), '/\\') . DIRECTORY_SEPARATOR . 'mistudio_client_oauth_used';
+            if (!is_dir($dir)) {
+                @mkdir($dir, 0775, true);
+            }
+        }
 
         $hash = hash('sha256', $jti);
         $file = rtrim($dir, '/\\') . DIRECTORY_SEPARATOR . $hash . '.used';
 
         $fp = @fopen($file, 'xb');
         if ($fp === false) {
-            throw new ValidationException(['token' => 'Este enlace de inicio de sesión ya fue utilizado.']);
+            if (is_file($file)) {
+                throw new ValidationException(['token' => 'Este enlace de inicio de sesión ya fue utilizado.']);
+            }
+            error_log('[ClientGoogleAuth] Cannot write handoff lock file in ' . $dir);
+            throw new AppException('Error temporal de almacenamiento de sesión.', 500, 'HANDOFF_STORAGE_ERROR');
         }
         fwrite($fp, (string) time());
         fclose($fp);
@@ -852,6 +870,10 @@ final class ClientGoogleAuthService
                     break;
                 }
             }
+            // Si aún existe una fila con el mismo correo verificado (evita 1062 uq_clients_tenant_email), reutilizarla
+            if ($local === null && $matchingEmailRows !== []) {
+                $local = $matchingEmailRows[0];
+            }
         }
 
         if ($local === null && !empty($globalUser['phone'])) {
@@ -876,7 +898,14 @@ final class ClientGoogleAuthService
                 $patch['name'] = (string) $globalUser['name'];
             }
             if (empty($local['phone']) && !empty($globalUser['phone'])) {
-                $patch['phone'] = (string) $globalUser['phone'];
+                $candidatePhone = (string) $globalUser['phone'];
+                $otherByPhone = $this->clients->findAuthByPhone($tenantId, $candidatePhone);
+                if ($otherByPhone === null || (int) $otherByPhone['id'] === $clientId) {
+                    $patch['phone'] = $candidatePhone;
+                } elseif (empty($otherByPhone['global_user_id']) || (int) $otherByPhone['global_user_id'] === $globalId) {
+                    $this->clients->mergeGuestClientInto($tenantId, (int) $otherByPhone['id'], $clientId);
+                    $patch['phone'] = $candidatePhone;
+                }
             }
             if (empty($local['avatar_url'])) {
                 $avatar = !empty($globalUser['avatar_url']) ? (string) $globalUser['avatar_url'] : $picture;
@@ -886,10 +915,17 @@ final class ClientGoogleAuthService
             }
             $this->clients->linkAccount($tenantId, $clientId, $patch);
         } else {
+            $createPhone = !empty($globalUser['phone']) ? (string) $globalUser['phone'] : null;
+            if ($createPhone !== null) {
+                $otherByPhone = $this->clients->findAuthByPhone($tenantId, $createPhone);
+                if ($otherByPhone !== null) {
+                    $createPhone = null;
+                }
+            }
             $clientId = $this->clients->createAccount($tenantId, [
                 'global_user_id'    => $globalId,
                 'name'              => (string) $globalUser['name'],
-                'phone'             => !empty($globalUser['phone']) ? (string) $globalUser['phone'] : null,
+                'phone'             => $createPhone,
                 'email'             => $email,
                 'email_verified_at' => $verifiedAt,
                 'avatar_url'        => !empty($globalUser['avatar_url']) ? (string) $globalUser['avatar_url'] : ($picture !== '' ? $picture : null),
@@ -1154,9 +1190,18 @@ final class ClientGoogleAuthService
         if (!is_dir($dir)) {
             @mkdir($dir, 0775, true);
         }
-        @file_put_contents($cachePath, $raw, LOCK_EX);
+        if (is_dir($dir) && is_writable($dir)) {
+            @file_put_contents($cachePath, $raw, LOCK_EX);
+        } else {
+            @file_put_contents(rtrim(sys_get_temp_dir(), '/\\') . DIRECTORY_SEPARATOR . 'mistudio_google_jwks.json', $raw, LOCK_EX);
+        }
 
         return $decoded['keys'];
+    }
+
+    private function cleanEnv(string $value): string
+    {
+        return trim($value, " \t\n\r\0\x0B\"'");
     }
 
     private function httpGet(string $url): ?string
@@ -1177,9 +1222,16 @@ final class ClientGoogleAuthService
             ]);
             $body = curl_exec($ch);
             $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+            $curlErr = curl_error($ch);
             curl_close($ch);
 
-            return (is_string($body) && $status >= 200 && $status < 300) ? $body : null;
+            if (!is_string($body) || $status < 200 || $status >= 300) {
+                error_log(sprintf('[ClientGoogleAuth] HTTP GET %s failed: status=%d curl_err=%s', $url, $status, $curlErr));
+
+                return null;
+            }
+
+            return $body;
         }
 
         $ctx = stream_context_create(['http' => ['timeout' => 8, 'ignore_errors' => true]]);
@@ -1211,9 +1263,22 @@ final class ClientGoogleAuthService
             ]);
             $body = curl_exec($ch);
             $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+            $curlErr = curl_error($ch);
             curl_close($ch);
 
-            return (is_string($body) && $status >= 200 && $status < 300) ? $body : null;
+            if (!is_string($body) || $status < 200 || $status >= 300) {
+                error_log(sprintf(
+                    '[ClientGoogleAuth] HTTP POST %s failed: status=%d curl_err=%s body=%s',
+                    $url,
+                    $status,
+                    $curlErr,
+                    is_string($body) ? substr($body, 0, 300) : 'false',
+                ));
+
+                return is_string($body) ? $body : null;
+            }
+
+            return $body;
         }
 
         $ctx = stream_context_create([
