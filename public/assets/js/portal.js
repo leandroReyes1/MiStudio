@@ -145,6 +145,7 @@ function portal() {
         addingNewAddress: false,
         savingAddress: false,
         openCartAfterAuth: false,
+        openProfileTabAfterAuth: null,
         orderForm: {
             name: '',
             phone: '',
@@ -737,14 +738,13 @@ function portal() {
 
         async openPromotionsHub(tab = 'loyalty') {
             this.promoHubTab = tab;
-            this.promoHubModal = true;
-            await this.loadLoyaltyAndMemberships();
+            await this.openProfile('promotions');
         },
 
         async buyMembership(plan) {
             if (!this.client) {
-                this.promoHubModal = false;
-                this.openAuth('login');
+                this.promoHubTab = 'memberships';
+                await this.openProfile('promotions');
                 return;
             }
             this.membershipPaying = true;
@@ -1751,6 +1751,12 @@ function portal() {
                     this.openCartAfterAuth = false;
                     this.$nextTick(() => this.openCart());
                 }
+                if (this.openProfileTabAfterAuth && this.authTab !== 'google_phone') {
+                    const targetTab = this.openProfileTabAfterAuth;
+                    this.openProfileTabAfterAuth = null;
+                    this._clearPendingProfileTabStorage();
+                    this.$nextTick(() => this.openProfile(targetTab));
+                }
             } else {
                 this.myAppointments = [];
                 this.myOrders = [];
@@ -1907,6 +1913,14 @@ function portal() {
                 }
             }
 
+            // Si el cliente inició sesión con Google tras intentar abrir una pestaña del Perfil, llevarlo directo ahí
+            if (this.client && !this.authModal) {
+                const pendingTab = this._consumePendingProfileTabStorage();
+                if (pendingTab) {
+                    this.$nextTick(() => this.openProfile(pendingTab));
+                }
+            }
+
             if (urlMutated) {
                 const cleanSearch = url.searchParams.toString();
                 const cleanUrl = (url.pathname || '/') + (cleanSearch ? `?${cleanSearch}` : '') + (url.hash || '');
@@ -1931,6 +1945,11 @@ function portal() {
                     this.pendingGoogle = null;
                     this.authModal = false;
                     this.notify(`¡Listo, ${data.client.name}! Tu WhatsApp quedó vinculado.`);
+                    const pendingTab = this.openProfileTabAfterAuth || this._consumePendingProfileTabStorage();
+                    this.openProfileTabAfterAuth = null;
+                    if (pendingTab) {
+                        this.$nextTick(() => this.openProfile(pendingTab));
+                    }
                     return;
                 }
                 if (this.authTab === 'forgot') {
@@ -2010,24 +2029,67 @@ function portal() {
             this.notify('Sesión cerrada. Sigues navegando en modo invitado.');
         },
 
+        _savePendingProfileTabStorage(tab) {
+            try {
+                const slug = (this.config?.slug || window.APP?.tenantSlug || 'default').trim();
+                sessionStorage.setItem(`mistudio_after_auth_profile_tab_${slug}`, JSON.stringify({
+                    tab,
+                    promoHubTab: this.promoHubTab || 'loyalty',
+                    saved_at: Date.now(),
+                }));
+            } catch (_) {}
+        },
+
+        _clearPendingProfileTabStorage() {
+            try {
+                const slug = (this.config?.slug || window.APP?.tenantSlug || 'default').trim();
+                sessionStorage.removeItem(`mistudio_after_auth_profile_tab_${slug}`);
+            } catch (_) {}
+        },
+
+        _consumePendingProfileTabStorage() {
+            try {
+                const slug = (this.config?.slug || window.APP?.tenantSlug || 'default').trim();
+                const key = `mistudio_after_auth_profile_tab_${slug}`;
+                const raw = sessionStorage.getItem(key);
+                if (!raw) return null;
+                sessionStorage.removeItem(key);
+                const parsed = JSON.parse(raw);
+                if (!parsed || Date.now() - Number(parsed.saved_at || 0) > 15 * 60 * 1000) return null;
+                if (parsed.promoHubTab) this.promoHubTab = parsed.promoHubTab;
+                return parsed.tab || null;
+            } catch (_) {
+                return null;
+            }
+        },
+
         async openProfile(tab = 'appointments') {
             if (!this.client) {
+                this.openProfileTabAfterAuth = tab;
+                this._savePendingProfileTabStorage(tab);
                 this.openAuth('login');
                 return;
             }
-            if (tab === 'orders' && !this.showProducts) tab = 'appointments';
+            if ((tab === 'orders' || tab === 'cart') && !this.showProducts) tab = 'appointments';
+            if (tab === 'promotions' && !this.config.enable_promotions) tab = 'appointments';
             this.profileTab = tab;
             this.syncProfileForm();
             this.profileModal = true;
             if (!this.myStudios.length) this.loadMyStudios();
             if (tab === 'appointments') await this.loadMyAppointments();
             if (tab === 'orders' && this.showProducts) await this.loadMyOrders();
+            if (tab === 'promotions' && this.config.enable_promotions) await this.loadLoyaltyAndMemberships();
+            if (tab === 'studios') await this.loadMyStudios();
         },
 
         async switchProfileTab(tab) {
+            if ((tab === 'orders' || tab === 'cart') && !this.showProducts) return;
+            if (tab === 'promotions' && !this.config.enable_promotions) return;
             this.profileTab = tab;
             if (tab === 'appointments') await this.loadMyAppointments();
             if (tab === 'orders' && this.showProducts) await this.loadMyOrders();
+            if (tab === 'promotions' && this.config.enable_promotions) await this.loadLoyaltyAndMemberships();
+            if (tab === 'studios') await this.loadMyStudios();
         },
 
         async saveProfile() {
