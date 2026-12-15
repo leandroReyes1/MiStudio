@@ -410,6 +410,7 @@ final class OrderService
         $order['pickup_label'] = $isDelivery ? 'Entrega a domicilio' : 'Recoger en sucursal';
         $order['payment_label'] = match ($payStatus) {
             'refunded'     => 'Reembolsado a tu tarjeta (Mercado Pago)',
+            'rejected'     => 'Pago rechazado por el banco o medio de pago',
             'paid'         => $method === 'cash' ? 'Pagado en efectivo' : 'Pagado en línea (Mercado Pago)',
             'cash_pending' => $isDelivery ? 'Efectivo · Cobrar a domicilio' : 'Efectivo · Cobrar en sucursal',
             default        => match ($method) {

@@ -324,6 +324,24 @@ final class OrderRepository extends Repository
         $this->promoteDraftAndMarkPaidOnline($tenantId, $id, $mpPaymentId);
     }
 
+    /**
+     * Marca un borrador (`draft_unpaid`) como rechazado sin promoverlo jamás a pedido activo
+     * ni descontar inventario. Permite que el polling del cliente detecte el rechazo al instante.
+     */
+    public function markDraftRejected(int $tenantId, int $id, ?string $mpPaymentId = null): void
+    {
+        $this->run(
+            "UPDATE product_orders
+             SET payment_status = 'rejected',
+                 mp_payment_id = COALESCE(:mp_payment_id, mp_payment_id)
+             WHERE tenant_id = :tenant_id
+               AND id = :id
+               AND status = 'draft_unpaid'
+               AND payment_status <> 'paid'",
+            ['mp_payment_id' => $mpPaymentId, 'tenant_id' => $tenantId, 'id' => $id],
+        );
+    }
+
     public function markRefunded(int $tenantId, int $id): void
     {
         $this->run(

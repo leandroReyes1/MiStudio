@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use App\Exceptions\AppException;
+use App\Services\ClientAuthService;
 use App\Services\MercadoPagoService;
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
@@ -11,8 +13,12 @@ use Psr\Http\Message\ServerRequestInterface as Request;
 /** Endpoints de Mercado Pago: OAuth Marketplace, Webhooks y Cobros por estética. */
 final class MercadoPagoController extends Controller
 {
-    public function __construct(private readonly MercadoPagoService $mp)
-    {
+    private const CLIENT_COOKIE = 'citas_client_token';
+
+    public function __construct(
+        private readonly MercadoPagoService $mp,
+        private readonly ClientAuthService $clientAuth,
+    ) {
     }
 
     /** GET /api/admin/mp/oauth/url */
@@ -88,5 +94,55 @@ final class MercadoPagoController extends Controller
             $response,
             $this->mp->payProductOrder($this->tenantId($request), $this->routeId($args), $this->input($request)),
         );
+    }
+
+    /** POST /api/public/orders/{id}/preference
+     *  @param array<string, string> $args */
+    public function createOrderPreference(Request $request, Response $response, array $args): Response
+    {
+        $tenantId = $this->tenantId($request);
+        $client = $this->resolveClient($request, $tenantId);
+        $input = $this->input($request);
+        if ($client !== null && empty($input['payer_email']) && !empty($client['email'])) {
+            $input['payer_email'] = $client['email'];
+        }
+
+        return $this->json(
+            $response,
+            $this->mp->createProductOrderPreference($tenantId, $this->routeId($args), $input),
+        );
+    }
+
+    /** GET /api/public/orders/{id}/status
+     *  @param array<string, string> $args */
+    public function orderStatus(Request $request, Response $response, array $args): Response
+    {
+        $tenantId = $this->tenantId($request);
+        $client = $this->resolveClient($request, $tenantId);
+        if ($client === null) {
+            throw new AppException('Inicia sesión para consultar el estado de tu pedido.', 401, 'UNAUTHENTICATED');
+        }
+
+        return $this->json(
+            $response,
+            $this->mp->getProductOrderPaymentStatus($tenantId, $this->routeId($args), (int) $client['id']),
+        );
+    }
+
+    /** @return array<string, mixed>|null */
+    private function resolveClient(Request $request, int $tenantId): ?array
+    {
+        $cookies = $request->getCookieParams();
+        foreach (['mistudio_client_session', self::CLIENT_COOKIE] as $cookieName) {
+            $token = is_string($cookies[$cookieName] ?? null) ? trim($cookies[$cookieName]) : '';
+            if ($token !== '') {
+                $client = $this->clientAuth->fromToken($tenantId, $token);
+                if ($client !== null) {
+                    return $client;
+                }
+            }
+        }
+
+        return null;
     }
 }

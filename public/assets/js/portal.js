@@ -139,6 +139,8 @@ function portal() {
         cart: [],
         cartModal: false,
         cartStep: 'cart', // 'cart' | 'pay' | 'receipt'
+        orderPrefLoading: false,
+        _orderPollTimer: null,
         myAddresses: [],
         myAddressesLoading: false,
         selectedAddressId: null,
@@ -288,6 +290,7 @@ function portal() {
             }
             this.handlePortalDeepLink(window.location.href);
             this.handleOAuthReturnParams();
+            this.handleOrderReturnParams();
             if ('serviceWorker' in navigator && !this._swPushBound) {
                 this._swPushBound = true;
                 navigator.serviceWorker.addEventListener('message', (ev) => {
@@ -1298,12 +1301,166 @@ function portal() {
             this.scrollCartTop();
         },
 
+        stopOrderStatusPoll() {
+            if (this._orderPollTimer) {
+                clearInterval(this._orderPollTimer);
+                this._orderPollTimer = null;
+            }
+        },
+
+        startOrderStatusPoll(orderId) {
+            this.stopOrderStatusPoll();
+            if (!orderId || !this.client) return;
+            let ticks = 0;
+            const checkOnce = async () => {
+                ticks += 1;
+                if (ticks > 40 || !this.cartModal || this.cartStep !== 'receipt') {
+                    this.stopOrderStatusPoll();
+                    return;
+                }
+                try {
+                    const { data } = await Api.get(`/api/public/orders/${orderId}/status`);
+                    const st = String(data?.payment_status || '').toLowerCase();
+                    const ord = data?.order || {};
+                    if (st === 'paid') {
+                        this.stopOrderStatusPoll();
+                        this.orderReceipt = {
+                            ...(this.orderReceipt || {}),
+                            ...ord,
+                            code: ord.code || ord.order_code || data.code,
+                            order_code: ord.order_code || ord.code || data.code,
+                            payment_status: 'paid',
+                            status_message: data.status_message || '¡Pago aprobado!',
+                            client: ord.client || { name: ord.client_name || this.client?.name || '' },
+                        };
+                        this.cart = [];
+                        this.persistCart();
+                        this.orderForm.notes = '';
+                        Api.get('/api/public/products').then((r) => { this.products = r.data || []; }).catch(() => {});
+                        if (this.client) this.loadMyOrders();
+                        this.notify('¡Pago aprobado! Tu pedido quedó confirmado.');
+                    } else if (st === 'rejected') {
+                        this.stopOrderStatusPoll();
+                        this.orderReceipt = {
+                            ...(this.orderReceipt || {}),
+                            ...ord,
+                            payment_status: 'rejected',
+                            mp_status: 'rejected',
+                            status_message: data.status_message || 'Pago rechazado por el banco o medio de pago.',
+                            client: ord.client || { name: ord.client_name || this.client?.name || '' },
+                        };
+                        this.notify('Pago rechazado por el banco o medio de pago.');
+                    }
+                } catch (_) {
+                    // Silencioso en polling
+                }
+            };
+            this._orderPollTimer = setInterval(checkOnce, 3500);
+        },
+
+        async payOrderWithPreference() {
+            if (!this.orderReceipt?.id || this.orderPrefLoading) return;
+            this.orderPrefLoading = true;
+            this.mpBrickError = null;
+            try {
+                const deviceId = (typeof window.MP_DEVICE_SESSION_ID === 'string' && window.MP_DEVICE_SESSION_ID.trim())
+                    ? window.MP_DEVICE_SESSION_ID.trim()
+                    : undefined;
+                const { data } = await Api.post(`/api/public/orders/${this.orderReceipt.id}/preference`, {
+                    payer_email: this.orderReceipt.client?.email || this.orderForm.email || this.client?.email || undefined,
+                    device_id: deviceId,
+                });
+                if (data?.checkout_url) {
+                    window.location.href = data.checkout_url;
+                    return;
+                }
+                this.mpBrickError = 'No se pudo obtener el enlace de Mercado Pago. Intenta de nuevo.';
+            } catch (error) {
+                this.mpBrickError = error?.message || 'No se pudo iniciar el pago con Mercado Pago.';
+                this.notify(this.mpBrickError);
+            } finally {
+                this.orderPrefLoading = false;
+            }
+        },
+
+        retryOrderPayment() {
+            this.stopOrderStatusPoll();
+            if (this._orderBrick?.unmount) {
+                try { this._orderBrick.unmount(); } catch (_) {}
+                this._orderBrick = null;
+            }
+            this.orderReceipt = null;
+            this.mpBrickError = null;
+            this.cartStep = 'cart';
+            this.syncOrderPaymentMethod();
+            this.scrollCartTop();
+        },
+
+        async handleOrderReturnParams() {
+            let url;
+            try { url = new URL(window.location.href); } catch (_) { return; }
+            const orderPayment = (url.searchParams.get('order_payment') || '').toLowerCase();
+            const orderId = Number(url.searchParams.get('order_id') || 0);
+            if (!orderPayment && !orderId) return;
+
+            url.searchParams.delete('order_payment');
+            url.searchParams.delete('order_id');
+            ['collection_id', 'collection_status', 'payment_id', 'status', 'external_reference', 'payment_type', 'merchant_order_id', 'preference_id', 'site_id', 'processing_mode', 'merchant_account_id'].forEach((k) => url.searchParams.delete(k));
+            try {
+                const qs = url.searchParams.toString();
+                window.history.replaceState({}, document.title, (url.pathname || '/') + (qs ? `?${qs}` : '') + (url.hash || ''));
+            } catch (_) {}
+
+            if (!orderId || !this.client) return;
+
+            try {
+                const { data } = await Api.get(`/api/public/orders/${orderId}/status`);
+                const ord = data?.order || {};
+                const backendStatus = String(data?.payment_status || '').toLowerCase();
+                const effectiveStatus = backendStatus === 'paid'
+                    ? 'paid'
+                    : ((backendStatus === 'rejected' || orderPayment === 'rejected' || orderPayment === 'failure') ? 'rejected' : 'pending');
+
+                this.orderReceipt = {
+                    ...ord,
+                    code: ord.code || ord.order_code || data?.code,
+                    order_code: ord.order_code || ord.code || data?.code,
+                    payment_status: effectiveStatus,
+                    status_message: effectiveStatus === 'rejected'
+                        ? (data?.status_message || 'Pago rechazado por el banco o medio de pago.')
+                        : (data?.status_message || ''),
+                    client: ord.client || { name: ord.client_name || this.client?.name || '' },
+                };
+                this.cartStep = 'receipt';
+                this.cartModal = true;
+                this.syncBodyScroll();
+
+                if (effectiveStatus === 'paid') {
+                    this.cart = [];
+                    this.persistCart();
+                    this.orderForm.notes = '';
+                    Api.get('/api/public/products').then((r) => { this.products = r.data || []; }).catch(() => {});
+                    this.loadMyOrders();
+                    this.notify('¡Pago aprobado! Aquí tienes la ficha de tu pedido.');
+                } else if (effectiveStatus === 'rejected') {
+                    this.notify('Pago rechazado por el banco o medio de pago.');
+                } else {
+                    this.startOrderStatusPoll(orderId);
+                }
+            } catch (_) {
+                if (orderPayment === 'rejected' || orderPayment === 'failure') {
+                    this.notify('Pago rechazado por el banco o medio de pago.');
+                }
+            }
+        },
+
         closeCart() {
             if (this.cartStep === 'pay' && this.orderReceipt && this.orderReceipt.payment_status !== 'paid') {
                 if (!window.confirm('¿Salir antes de completar tu pago? Tus productos seguirán en tu carrito y no se registrará ningún pedido.')) {
                     return;
                 }
             }
+            this.stopOrderStatusPoll();
             if (this._orderBrick?.unmount) {
                 try { this._orderBrick.unmount(); } catch (_) {}
                 this._orderBrick = null;
@@ -3189,7 +3346,7 @@ function portal() {
                                 payment_method_id: cardFormData.payment_method_id,
                                 issuer_id: cardFormData.issuer_id ? String(cardFormData.issuer_id) : undefined,
                                 installments: Number(cardFormData.installments || 1),
-                                payer_email: cardFormData.payer?.email || email || 'cliente@mistudio.com',
+                                payer_email: cardFormData.payer?.email || email || this.client?.email || undefined,
                                 identification: cardFormData.payer?.identification || undefined,
                                 device_id: deviceId,
                             };
@@ -3253,11 +3410,14 @@ function portal() {
                                         mp_payment_id: data.payment_id || null,
                                     };
                                     if (paid) {
+                                        this.stopOrderStatusPoll();
                                         this.cart = [];
                                         this.persistCart();
                                         this.orderForm.notes = '';
                                         Api.get('/api/public/products').then((r) => { this.products = r.data || []; }).catch(() => {});
                                         if (this.client) this.loadMyOrders();
+                                    } else {
+                                        this.startOrderStatusPoll(this.orderReceipt.id);
                                     }
                                     this.cartStep = 'receipt';
                                     this.scrollCartTop();

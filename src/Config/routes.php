@@ -201,6 +201,8 @@ return static function (App $app): void {
         $group->post('/appointments/{id:[0-9]+}/pay', [MercadoPagoController::class, 'payAppointment']);
         $group->post('/orders', [PortalOrderController::class, 'store']);
         $group->post('/orders/{id:[0-9]+}/pay', [MercadoPagoController::class, 'payOrder']);
+        $group->post('/orders/{id:[0-9]+}/preference', [MercadoPagoController::class, 'createOrderPreference']);
+        $group->get('/orders/{id:[0-9]+}/status', [MercadoPagoController::class, 'orderStatus']);
 
         // Cuentas opcionales de clientes (Invitado / Sesión), Perfil, Mis citas y Mis compras
         $group->get('/me', [ClientAuthController::class, 'me']);

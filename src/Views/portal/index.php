@@ -16,7 +16,7 @@
 <head>
     <?php include __DIR__ . '/../layouts/head.php'; ?>
     <script src="https://sdk.mercadopago.com/js/v2" defer></script>
-    <script src="https://www.mercadopago.com/v2/security.js" view="checkout" defer></script>
+    <script src="https://www.mercadopago.com/v2/security.js" view="checkout"></script>
     <style>
         #portal-help-print-sheet { display: none; }
         @media print {
@@ -1545,7 +1545,7 @@
                     </div>
                 </template>
 
-                <!-- Vista B (EXCLUSIVA DE PAGO): Solo pasarela Mercado Pago hasta confirmar el pago -->
+                <!-- Vista B (EXCLUSIVA DE PAGO): Checkout Pro (alta aprobación) + Tarjeta en línea -->
                 <template x-if="cartStep === 'pay' && orderReceipt">
                     <div>
                         <div class="flex items-start justify-between gap-3 border-b border-slate-100 pb-3.5">
@@ -1559,14 +1559,42 @@
                             </button>
                         </div>
 
-                        <div class="mt-4 w-full overflow-hidden rounded-2xl sm:rounded-3xl border border-brand/40 bg-white p-3 sm:p-4 text-left shadow-sm">
+                        <!-- Opción recomendada: Checkout Pro oficial de Mercado Pago (tarjetas débito/crédito, 3DS y saldo MP) -->
+                        <div class="mt-4 rounded-2xl border border-sky-200 bg-sky-50/70 p-4 space-y-3 text-left">
+                            <div class="flex items-start justify-between gap-2">
+                                <div>
+                                    <span class="inline-flex items-center rounded-full bg-sky-600 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white">Recomendado · Mayor aprobación</span>
+                                    <p class="mt-1 text-sm font-extrabold text-slate-900">Pagar con Mercado Pago</p>
+                                    <p class="text-[11px] leading-snug text-slate-600">Ideal para tarjetas de débito, crédito, saldo de Mercado Pago y verificación bancaria segura.</p>
+                                </div>
+                                <span class="shrink-0 text-lg font-extrabold text-slate-900" x-text="Fmt.money(orderReceipt.total_amount)"></span>
+                            </div>
+                            <button type="button" @click="payOrderWithPreference()" :disabled="orderPrefLoading"
+                                    class="btn-primary min-h-[44px] w-full py-2.5 text-sm font-extrabold shadow-sm disabled:opacity-60">
+                                <span x-text="orderPrefLoading ? 'Abriendo Mercado Pago…' : 'Ir a pagar en Mercado Pago →'"></span>
+                            </button>
+                        </div>
+
+                        <div class="my-3 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                            <span class="h-px flex-1 bg-slate-200"></span>
+                            <span>o ingresa tu tarjeta aquí</span>
+                            <span class="h-px flex-1 bg-slate-200"></span>
+                        </div>
+
+                        <div class="w-full overflow-hidden rounded-2xl sm:rounded-3xl border border-brand/40 bg-white p-3 sm:p-4 text-left shadow-sm">
                             <div class="mb-2.5 flex flex-wrap items-center justify-between gap-2">
                                 <p class="text-sm font-extrabold text-slate-900">Ingresa los datos de tu tarjeta</p>
                                 <span class="text-lg font-extrabold text-brand-ink" x-text="Fmt.money(orderReceipt.total_amount)"></span>
                             </div>
-                            <div x-show="mpBrickError" class="mb-3 rounded-2xl border border-rose-200 bg-rose-50 p-3 text-xs font-semibold text-rose-800 flex items-start gap-2">
-                                <svg class="h-4 w-4 shrink-0 mt-0.5 text-rose-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.008v.008H12v-.008Z"/></svg>
-                                <span x-text="mpBrickError"></span>
+                            <div x-show="mpBrickError" class="mb-3 rounded-2xl border border-rose-200 bg-rose-50 p-3 text-xs font-semibold text-rose-800 space-y-2">
+                                <div class="flex items-start gap-2">
+                                    <svg class="h-4 w-4 shrink-0 mt-0.5 text-rose-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.008v.008H12v-.008Z"/></svg>
+                                    <span x-text="mpBrickError"></span>
+                                </div>
+                                <button type="button" @click="retryOrderPayment()"
+                                        class="inline-flex items-center gap-1 rounded-xl bg-white px-3 py-1.5 text-[11px] font-bold text-rose-700 ring-1 ring-rose-200 hover:bg-rose-50 transition">
+                                    Intentar con otro método de pago
+                                </button>
                             </div>
                             <div x-show="mpBrickLoading" class="mb-2 flex items-center justify-center gap-2 rounded-xl bg-slate-50 py-6 text-xs font-medium text-slate-500">
                                 <span class="h-4 w-4 animate-spin rounded-full border-2 border-brand/30 border-t-brand"></span>
@@ -1577,30 +1605,43 @@
                     </div>
                 </template>
 
-                <!-- Vista C (FINAL): Ficha del pedido tras confirmar pago en línea o pedido en efectivo -->
+                <!-- Vista C (FINAL): Ficha del pedido (Aprobado · Efectivo · Rechazado · En validación con polling) -->
                 <template x-if="cartStep === 'receipt' && orderReceipt">
                     <div class="text-center">
                         <div class="mx-auto grid h-14 w-14 place-items-center rounded-full"
-                             :class="(orderReceipt.payment_status === 'paid' || orderReceipt.payment_method === 'cash') ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'">
-                            <svg x-show="orderReceipt.payment_status === 'paid' || orderReceipt.payment_method === 'cash'" class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7"/></svg>
-                            <svg x-show="orderReceipt.payment_status !== 'paid' && orderReceipt.payment_method !== 'cash'" class="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6l4 2m6-2a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z"/></svg>
+                             :class="orderReceipt.payment_status === 'rejected'
+                                 ? 'bg-rose-100 text-rose-700'
+                                 : ((orderReceipt.payment_status === 'paid' || orderReceipt.payment_method === 'cash') ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700')">
+                            <svg x-show="orderReceipt.payment_status === 'rejected'" class="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
+                            <svg x-show="orderReceipt.payment_status !== 'rejected' && (orderReceipt.payment_status === 'paid' || orderReceipt.payment_method === 'cash')" class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7"/></svg>
+                            <svg x-show="orderReceipt.payment_status !== 'rejected' && orderReceipt.payment_status !== 'paid' && orderReceipt.payment_method !== 'cash'" class="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6l4 2m6-2a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z"/></svg>
                         </div>
+
                         <h2 class="mt-3 text-2xl font-extrabold text-slate-900"
-                            x-text="orderReceipt.payment_status === 'paid' ? '¡Pedido pagado y confirmado!' : (orderReceipt.payment_method === 'cash' ? '¡Pedido confirmado!' : '¡Pago en validación!')"></h2>
-                        <p class="mt-1 text-sm text-slate-500">
-                            <span x-show="orderReceipt.pickup_method === 'home_delivery' && orderReceipt.payment_method === 'cash'">Prepararemos tu envío y pagarás en efectivo al recibirlo, <strong class="text-slate-800" x-text="orderReceipt.client.name"></strong>.</span>
-                            <span x-show="orderReceipt.pickup_method !== 'home_delivery' && orderReceipt.payment_method === 'cash'">Presenta este folio y paga en efectivo al recoger en sucursal, <strong class="text-slate-800" x-text="orderReceipt.client.name"></strong>.</span>
-                            <span x-show="orderReceipt.pickup_method === 'home_delivery' && orderReceipt.payment_method !== 'cash'">Prepararemos tu envío a la dirección indicada, <strong class="text-slate-800" x-text="orderReceipt.client.name"></strong>.</span>
-                            <span x-show="orderReceipt.pickup_method !== 'home_delivery' && orderReceipt.payment_method !== 'cash'">Presenta este folio en sucursal para recoger tus productos, <strong class="text-slate-800" x-text="orderReceipt.client.name"></strong>.</span>
+                            x-text="orderReceipt.payment_status === 'rejected'
+                                ? 'Pago rechazado por el banco o medio de pago'
+                                : (orderReceipt.payment_status === 'paid'
+                                    ? '¡Pedido pagado y confirmado!'
+                                    : (orderReceipt.payment_method === 'cash' ? '¡Pedido confirmado!' : '¡Pago en validación!'))"></h2>
+
+                        <p x-show="orderReceipt.payment_status === 'rejected'" class="mt-1.5 text-sm text-rose-700">
+                            <span x-text="orderReceipt.status_message || 'No se realizó ningún cargo y tus productos siguen en tu carrito.'"></span>
                         </p>
 
-                        <div class="mt-5 rounded-3xl border border-dashed border-slate-300 bg-soft/45 p-4 sm:p-5 text-left text-sm">
-                            <div class="mb-3 flex items-center justify-between border-b border-black/5 pb-3">
+                        <p x-show="orderReceipt.payment_status !== 'rejected'" class="mt-1 text-sm text-slate-500">
+                            <span x-show="orderReceipt.pickup_method === 'home_delivery' && orderReceipt.payment_method === 'cash'">Prepararemos tu envío y pagarás en efectivo al recibirlo, <strong class="text-slate-800" x-text="orderReceipt.client?.name"></strong>.</span>
+                            <span x-show="orderReceipt.pickup_method !== 'home_delivery' && orderReceipt.payment_method === 'cash'">Presenta este folio y paga en efectivo al recoger en sucursal, <strong class="text-slate-800" x-text="orderReceipt.client?.name"></strong>.</span>
+                            <span x-show="orderReceipt.pickup_method === 'home_delivery' && orderReceipt.payment_method !== 'cash'">Prepararemos tu envío a la dirección indicada, <strong class="text-slate-800" x-text="orderReceipt.client?.name"></strong>.</span>
+                            <span x-show="orderReceipt.pickup_method !== 'home_delivery' && orderReceipt.payment_method !== 'cash'">Presenta este folio en sucursal para recoger tus productos, <strong class="text-slate-800" x-text="orderReceipt.client?.name"></strong>.</span>
+                        </p>
+
+                        <div x-show="orderReceipt.payment_status !== 'rejected'" class="mt-5 rounded-3xl border border-dashed border-slate-300 bg-soft/45 p-4 sm:p-5 text-left text-sm">
+                            <div x-show="orderReceipt.payment_status === 'paid' || orderReceipt.payment_method === 'cash'" class="mb-3 flex items-center justify-between border-b border-black/5 pb-3">
                                 <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Folio de pedido</span>
                                 <span class="font-mono text-xl font-extrabold text-slate-900" x-text="orderReceipt.code || orderReceipt.order_code"></span>
                             </div>
                             <div class="space-y-2">
-                                <template x-for="item in orderReceipt.items" :key="item.id">
+                                <template x-for="item in (orderReceipt.items || [])" :key="item.id || item.product_id">
                                     <div class="flex items-center justify-between gap-3 text-xs sm:text-sm">
                                         <span class="text-slate-700"><strong x-text="item.quantity + ' ×'"></strong> <span x-text="item.product_name"></span></span>
                                         <span class="font-semibold text-slate-900" x-text="Fmt.money(item.line_total)"></span>
@@ -1617,7 +1658,7 @@
                                     <span x-show="orderReceipt.payment_status === 'paid'" class="badge mt-1 bg-emerald-100 text-emerald-800">Pagado en línea ✓</span>
                                     <span x-show="orderReceipt.payment_status !== 'paid' && orderReceipt.payment_method === 'cash'" class="badge mt-1 bg-amber-100 text-amber-900"
                                           x-text="orderReceipt.pickup_method === 'home_delivery' ? 'Efectivo · Pagar al recibir' : 'Efectivo · Pagar en sucursal'"></span>
-                                    <span x-show="orderReceipt.payment_status !== 'paid' && orderReceipt.payment_method !== 'cash'" class="badge mt-1 bg-amber-100 text-amber-800">Pago en validación</span>
+                                    <span x-show="orderReceipt.payment_status !== 'paid' && orderReceipt.payment_method !== 'cash'" class="badge mt-1 bg-amber-100 text-amber-800">Verificando pago con Mercado Pago…</span>
                                 </div>
                                 <div class="text-right">
                                     <p class="text-xs text-slate-500" x-text="orderReceipt.payment_status === 'paid' ? 'Total pagado' : (orderReceipt.payment_method === 'cash' ? 'Total en efectivo' : 'Total')"></p>
@@ -1627,13 +1668,30 @@
                         </div>
 
                         <div class="mt-5 space-y-2">
-                            <button type="button" class="btn-primary w-full py-3" @click="closeCart()">Listo</button>
-                            <button type="button" x-show="client" class="btn-light w-full py-2.5 text-xs" @click="closeCart(); openMyOrders()">
-                                Ver mis compras
-                            </button>
-                            <button type="button" x-show="!client" class="btn-light w-full py-2.5 text-xs" @click="closeCart(); openAuth('register')">
-                                Crear cuenta gratis para dar seguimiento a mis compras
-                            </button>
+                            <template x-if="orderReceipt.payment_status === 'rejected'">
+                                <div class="space-y-2">
+                                    <button type="button" class="btn-primary w-full py-3 font-extrabold" @click="retryOrderPayment()">
+                                        Intentar con otro método de pago
+                                    </button>
+                                    <button type="button" class="btn-light w-full py-2.5 text-xs" @click="closeCart()">Cerrar</button>
+                                </div>
+                            </template>
+                            <template x-if="orderReceipt.payment_status !== 'rejected'">
+                                <div class="space-y-2">
+                                    <button type="button" x-show="orderReceipt.payment_status !== 'paid' && orderReceipt.payment_method !== 'cash'"
+                                            class="btn-light w-full py-2.5 text-xs font-bold" @click="retryOrderPayment()">
+                                        Intentar con otro método de pago
+                                    </button>
+                                    <button type="button" class="btn-primary w-full py-3" @click="closeCart()">Listo</button>
+                                    <button type="button" x-show="client && (orderReceipt.payment_status === 'paid' || orderReceipt.payment_method === 'cash')"
+                                            class="btn-light w-full py-2.5 text-xs" @click="closeCart(); openMyOrders()">
+                                        Ver mis compras
+                                    </button>
+                                    <button type="button" x-show="!client" class="btn-light w-full py-2.5 text-xs" @click="closeCart(); openAuth('register')">
+                                        Crear cuenta gratis para dar seguimiento a mis compras
+                                    </button>
+                                </div>
+                            </template>
                         </div>
                     </div>
                 </template>

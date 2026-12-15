@@ -428,6 +428,9 @@ final class MercadoPagoService
             'first_name' => $firstName,
             'last_name'  => $lastName,
         ], static fn (mixed $val): bool => $val !== '');
+        if ($phoneInfo !== null) {
+            $payer['phone'] = $phoneInfo;
+        }
         if (is_array($input['identification'] ?? null) && !empty($input['identification']['number'])) {
             $payer['identification'] = [
                 'type'   => (string) ($input['identification']['type'] ?? 'RFC'),
@@ -435,33 +438,19 @@ final class MercadoPagoService
             ];
         }
 
-        $mpItems = [];
-        foreach ($order['items'] ?? [] as $it) {
-            $mpItems[] = [
-                'id'          => 'prod-' . (string) ($it['product_id'] ?? $it['id'] ?? $orderId),
-                'title'       => mb_substr((string) ($it['product_name'] ?? 'Producto'), 0, 120),
-                'description' => mb_substr((string) ($it['product_name'] ?? 'Producto') . ' · ' . $creds['name'], 0, 200),
-                'category_id' => 'others',
-                'quantity'    => max(1, (int) ($it['quantity'] ?? 1)),
-                'unit_price'  => round((float) ($it['unit_price'] ?? $amount), 2),
-            ];
-        }
-        if ($mpItems === []) {
-            $mpItems[] = [
-                'id'          => 'ord-' . $orderId,
-                'title'       => 'Pedido ' . (string) $order['order_code'],
-                'description' => 'Compra de productos en ' . $creds['name'],
-                'category_id' => 'others',
-                'quantity'    => 1,
-                'unit_price'  => $amount,
-            ];
-        }
+        $mpItems = $this->buildOrderMpItems($order, $creds['name'], $orderId, $amount);
 
         $additionalPayer = array_filter([
             'first_name' => $firstName,
             'last_name'  => $lastName,
             'phone'      => $phoneInfo,
         ], static fn (mixed $val): bool => $val !== '' && $val !== null);
+        if (!empty($order['created_at'])) {
+            try {
+                $additionalPayer['registration_date'] = (new DateTimeImmutable((string) $order['created_at']))->format(DATE_ATOM);
+            } catch (\Throwable) {
+            }
+        }
 
         $additionalInfo = [
             'items' => $mpItems,
@@ -501,6 +490,7 @@ final class MercadoPagoService
             'installments'         => $installments,
             'payment_method_id'    => $paymentMethodId,
             'external_reference'   => "order:{$tenantId}:{$orderId}",
+            'binary_mode'          => false,
             'payer'                => $payer,
             'additional_info'      => $additionalInfo,
         ];
@@ -510,8 +500,8 @@ final class MercadoPagoService
         if ($fee > 0) {
             $payload['application_fee'] = $fee;
         }
-        if ($this->mp->webhookUrl() !== '' && str_starts_with($this->mp->webhookUrl(), 'https://')) {
-            $payload['notification_url'] = $this->mp->webhookUrl();
+        if (($notifUrl = $this->studioWebhookUrl($tenantId)) !== null) {
+            $payload['notification_url'] = $notifUrl;
         }
 
         $extraHeaders = $deviceId !== null && $deviceId !== '' ? ['X-meli-session-id: ' . $deviceId] : [];
@@ -524,6 +514,20 @@ final class MercadoPagoService
         $mpId = (string) ($mpRes['id'] ?? '');
         $mpStatus = strtolower((string) ($mpRes['status'] ?? 'pending'));
         $mpDetail = isset($mpRes['status_detail']) ? (string) $mpRes['status_detail'] : null;
+
+        if (in_array($mpStatus, ['rejected', 'cancelled'], true)) {
+            error_log(sprintf(
+                '[MercadoPago Order Rejected] tenant=%d order=%d mp_id=%s status=%s detail=%s method=%s amount=%.2f device_id=%s',
+                $tenantId,
+                $orderId,
+                $mpId,
+                $mpStatus,
+                (string) $mpDetail,
+                $paymentMethodId,
+                $amount,
+                $deviceId !== null ? 'present' : 'missing',
+            ));
+        }
 
         $this->payments->record([
             'tenant_id'       => $tenantId,
@@ -544,6 +548,9 @@ final class MercadoPagoService
             if ($promo['promoted'] && $finalOrder !== null) {
                 $this->notifications->notifyOrderCreated($tenantId, $finalOrder);
             }
+        } elseif (in_array($mpStatus, ['rejected', 'cancelled'], true)) {
+            $this->orders->markDraftRejected($tenantId, $orderId, $mpId !== '' ? $mpId : null);
+            $finalOrder = $this->orders->find($tenantId, $orderId);
         } else {
             $finalOrder = $this->orders->find($tenantId, $orderId);
         }
@@ -555,6 +562,187 @@ final class MercadoPagoService
             'status_message' => self::humanStatusMessage($mpStatus, $mpDetail),
             'amount'         => $amount,
             'order'          => $finalOrder !== null ? OrderService::enrichOrder($finalOrder) : null,
+        ];
+    }
+
+    /**
+     * Crea una preferencia de Mercado Pago Checkout Pro (/checkout/preferences) con señales antifraude completas
+     * para maximizar la tasa de aprobación con tarjetas de débito/crédito, 3DS y saldo en cuenta.
+     *
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     */
+    public function createProductOrderPreference(int $tenantId, int $orderId, array $input = []): array
+    {
+        $order = $this->orders->find($tenantId, $orderId)
+            ?? throw new NotFoundException('El pedido no existe.');
+
+        if ($order['payment_status'] === 'paid') {
+            throw new ConflictException('Este pedido ya fue pagado.', 'ALREADY_PAID');
+        }
+        if ($order['status'] === 'cancelled') {
+            throw new ConflictException('No puedes pagar un pedido cancelado.', 'INVALID_STATUS');
+        }
+        if ($order['status'] === 'draft_unpaid') {
+            $missingProduct = $this->orders->findInsufficientStockProductName($tenantId, $orderId);
+            if ($missingProduct !== null) {
+                throw new ConflictException(
+                    sprintf('Ya no hay suficientes unidades disponibles de "%s". Actualiza tu carrito antes de pagar.', $missingProduct),
+                    'INSUFFICIENT_STOCK',
+                );
+            }
+        }
+
+        $creds = $this->requireStudioAccessToken($tenantId);
+        $tenant = $this->tenants->findById($tenantId);
+        $slug = (string) ($tenant['slug'] ?? '');
+
+        $amount = (float) $order['total_amount'];
+        $feePct = $this->mp->marketplaceFeePct();
+        $fee = $feePct > 0 ? round($amount * ($feePct / 100), 2) : 0.0;
+
+        $payerEmail = self::safePayerEmail($input['payer_email'] ?? null, (string) ($order['client_email'] ?? ''), "order{$orderId}");
+        $deviceId = self::safeDeviceId($input['device_id'] ?? null);
+        [$firstName, $lastName] = self::splitFullName((string) ($order['client_name'] ?? ''));
+        $phoneInfo = self::formatMpPhone((string) ($order['client_phone'] ?? ''));
+
+        $payer = array_filter([
+            'email'   => $this->mp->resolvePayerEmail($payerEmail),
+            'name'    => $firstName,
+            'surname' => $lastName,
+        ], static fn (mixed $val): bool => $val !== '');
+        if ($phoneInfo !== null) {
+            $payer['phone'] = $phoneInfo;
+        }
+        $addr = is_array($order['delivery_address'] ?? null) ? $order['delivery_address'] : null;
+        if ($addr !== null) {
+            $payerAddr = array_filter([
+                'zip_code'      => (string) ($addr['postal_code'] ?? ''),
+                'street_name'   => (string) ($addr['street'] ?? ''),
+                'street_number' => (string) ($addr['ext_number'] ?? ''),
+            ], static fn (string $val): bool => $val !== '');
+            if ($payerAddr !== []) {
+                $payer['address'] = $payerAddr;
+            }
+        }
+
+        $items = $this->buildOrderMpItems($order, $creds['name'], $orderId, $amount, includeCurrency: true);
+        $portalBaseUrl = $this->tenantPortalUrl($slug);
+
+        $backUrls = [
+            'success' => $portalBaseUrl . '?order_payment=approved&order_id=' . $orderId,
+            'failure' => $portalBaseUrl . '?order_payment=rejected&order_id=' . $orderId,
+            'pending' => $portalBaseUrl . '?order_payment=pending&order_id=' . $orderId,
+        ];
+
+        $payload = [
+            'items'                => $items,
+            'payer'                => $payer,
+            'statement_descriptor' => self::statementDescriptor((string) $creds['name']),
+            'external_reference'   => "order:{$tenantId}:{$orderId}",
+            'back_urls'            => $backUrls,
+            'binary_mode'          => false,
+            'metadata'             => [
+                'tenant_id' => $tenantId,
+                'order_id'  => $orderId,
+                'source'    => 'mistudio_store',
+            ],
+        ];
+        if (str_starts_with($portalBaseUrl, 'https://')) {
+            $payload['auto_return'] = 'approved';
+        }
+        if (($notifUrl = $this->studioWebhookUrl($tenantId)) !== null) {
+            $payload['notification_url'] = $notifUrl;
+        }
+        if ($fee > 0) {
+            $payload['marketplace_fee'] = $fee;
+        }
+
+        $extraHeaders = $deviceId !== null && $deviceId !== '' ? ['X-meli-session-id: ' . $deviceId] : [];
+        try {
+            $pref = $this->mp->createPreference(
+                $payload,
+                $creds['access_token'],
+                "pref-ord-{$tenantId}-{$orderId}-" . substr(sha1((string) json_encode($items)), 0, 8),
+                $extraHeaders,
+            );
+        } catch (\Throwable $e) {
+            error_log(sprintf(
+                '[MercadoPago Preference Error] tenant=%d order=%d msg=%s payload=%s',
+                $tenantId,
+                $orderId,
+                $e->getMessage(),
+                (string) json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            ));
+            throw $e;
+        }
+
+        $initPoint = (string) ($pref['init_point'] ?? '');
+        $sandboxInit = (string) ($pref['sandbox_init_point'] ?? '');
+        $useSandbox = str_starts_with($creds['public_key'], 'TEST-') || str_starts_with($creds['access_token'], 'TEST-');
+        $checkoutUrl = $useSandbox && $sandboxInit !== '' ? $sandboxInit : ($initPoint !== '' ? $initPoint : $sandboxInit);
+
+        if ($checkoutUrl === '') {
+            error_log(sprintf(
+                '[MercadoPago Preference Empty URL] tenant=%d order=%d response=%s',
+                $tenantId,
+                $orderId,
+                (string) json_encode($pref, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            ));
+            throw new AppException('Mercado Pago no devolvió un enlace de pago válido.', 502, 'MP_PREFERENCE_EMPTY');
+        }
+
+        return [
+            'preference_id'      => (string) ($pref['id'] ?? ''),
+            'init_point'         => $initPoint,
+            'sandbox_init_point' => $sandboxInit,
+            'checkout_url'       => $checkoutUrl,
+            'order_id'           => $orderId,
+            'order_code'         => (string) ($order['order_code'] ?? ''),
+        ];
+    }
+
+    /**
+     * Consulta el estado de pago de un pedido (incluidos borradores `DRAFT-*`) para polling del modal en el portal.
+     *
+     * @return array<string, mixed>
+     */
+    public function getProductOrderPaymentStatus(int $tenantId, int $orderId, int $clientId): array
+    {
+        $order = $this->orders->find($tenantId, $orderId);
+        if ($order === null || (int) ($order['client_id'] ?? 0) !== $clientId) {
+            throw new NotFoundException('El pedido no existe.');
+        }
+
+        $tx = $this->payments->findLatestByKindAndReference($tenantId, 'product_order', $orderId);
+        $mpStatus = strtolower((string) ($tx['status'] ?? ''));
+        $mpDetail = null;
+        if ($tx !== null && !empty($tx['raw_payload'])) {
+            $raw = json_decode((string) $tx['raw_payload'], true);
+            if (is_array($raw) && isset($raw['status_detail'])) {
+                $mpDetail = (string) $raw['status_detail'];
+            }
+        }
+
+        $paymentStatus = (string) ($order['payment_status'] ?? 'pending');
+        if ($paymentStatus === 'pending' && in_array($mpStatus, ['rejected', 'cancelled'], true) && ($order['status'] ?? '') === 'draft_unpaid') {
+            $paymentStatus = 'rejected';
+            $order['payment_status'] = 'rejected';
+        }
+
+        $enriched = OrderService::enrichOrder($order);
+
+        return [
+            'order_id'         => $orderId,
+            'code'             => $enriched['code'],
+            'status'           => $enriched['status'],
+            'payment_status'   => $paymentStatus,
+            'mp_status'        => $mpStatus !== '' ? $mpStatus : ($paymentStatus === 'paid' ? 'approved' : $paymentStatus),
+            'mp_status_detail' => $mpDetail,
+            'status_message'   => $paymentStatus === 'rejected'
+                ? ($mpDetail !== null ? self::humanStatusMessage('rejected', $mpDetail) : 'Pago rechazado por el banco o medio de pago.')
+                : ($paymentStatus === 'paid' ? '¡Pago aprobado!' : 'Pago en validación.'),
+            'order'            => $enriched,
         ];
     }
 
@@ -602,11 +790,20 @@ final class MercadoPagoService
             return $this->applyPaymentEvent($extRef, $status, null, $dataId, $resource);
         }
 
-        // Para pagos (puede pertenecer a plataforma o a una estética OAuth registrada en payment_transactions)
+        // Para pagos (puede pertenecer a plataforma o a una estética OAuth vía payment_transactions o ?tid=)
         $tx = $this->payments->findByMpPaymentId($dataId);
         $accessToken = null;
+        $hintTenantId = null;
         if ($tx !== null && $tx['tenant_id'] !== null && $tx['kind'] !== 'subscription') {
-            $creds = $this->tenants->findMpCredentials((int) $tx['tenant_id']);
+            $hintTenantId = (int) $tx['tenant_id'];
+        } else {
+            $qTid = filter_var($query['tid'] ?? $query['tenant_id'] ?? null, FILTER_VALIDATE_INT);
+            if ($qTid !== false && $qTid > 0) {
+                $hintTenantId = (int) $qTid;
+            }
+        }
+        if ($hintTenantId !== null) {
+            $creds = $this->tenants->findMpCredentials($hintTenantId);
             if ($creds !== null && !empty($creds['mp_access_token_enc'])) {
                 $accessToken = $this->crypto->decrypt((string) $creds['mp_access_token_enc']);
             }
@@ -635,7 +832,22 @@ final class MercadoPagoService
     {
         $rawJson = (string) json_encode($raw, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         if ($mpPaymentId !== null) {
-            $this->payments->updateStatusByMpPaymentId($mpPaymentId, $status, $rawJson);
+            $existingTx = $this->payments->findByMpPaymentId($mpPaymentId);
+            if ($existingTx !== null) {
+                $this->payments->updateStatusByMpPaymentId($mpPaymentId, $status, $rawJson);
+            } elseif (preg_match('/^order:(\d+):(\d+)$/', $externalRef, $om)) {
+                $this->payments->record([
+                    'tenant_id'       => (int) $om[1],
+                    'kind'            => 'product_order',
+                    'reference_id'    => (int) $om[2],
+                    'mp_payment_id'   => $mpPaymentId,
+                    'payment_method'  => isset($raw['payment_method_id']) ? (string) $raw['payment_method_id'] : null,
+                    'amount'          => isset($raw['transaction_amount']) ? (float) $raw['transaction_amount'] : 0.0,
+                    'marketplace_fee' => 0.0,
+                    'status'          => $status,
+                    'raw_payload'     => $rawJson,
+                ]);
+            }
         }
         if ($mpPreapprovalId !== null) {
             $this->payments->updateStatusByPreapprovalId($mpPreapprovalId, $status, $rawJson);
@@ -659,6 +871,21 @@ final class MercadoPagoService
             $this->orders->markRefunded((int) $m[1], (int) $m[2]);
 
             return ['received' => true, 'kind' => 'product_order', 'status' => $status, 'refunded' => true];
+        }
+
+        // Rechazo de pago sobre un borrador DRAFT-* -> marcar payment_status = 'rejected' sin crear jamás pedido activo
+        if (in_array($status, ['rejected', 'cancelled'], true) && preg_match('/^order:(\d+):(\d+)$/', $externalRef, $m)) {
+            $this->orders->markDraftRejected((int) $m[1], (int) $m[2], $mpPaymentId);
+            error_log(sprintf(
+                '[MercadoPago Webhook Order Rejected] tenant=%d order=%d mp_id=%s status=%s detail=%s',
+                (int) $m[1],
+                (int) $m[2],
+                (string) $mpPaymentId,
+                $status,
+                (string) ($raw['status_detail'] ?? ''),
+            ));
+
+            return ['received' => true, 'kind' => 'product_order', 'status' => $status, 'rejected' => true];
         }
 
         if (!$isApproved) {
@@ -827,25 +1054,90 @@ final class MercadoPagoService
         return hash('sha256', ($this->jwtSecret !== '' ? $this->jwtSecret : 'mistudio-oauth-state-secret') . '|mp-oauth');
     }
 
+    /**
+     * Construye el listado completo de ítems para Mercado Pago (/v1/payments y /checkout/preferences).
+     *
+     * @param array<string, mixed> $order
+     * @return list<array<string, mixed>>
+     */
+    private function buildOrderMpItems(array $order, string $studioName, int $orderId, float $amount, bool $includeCurrency = false): array
+    {
+        $items = [];
+        foreach ($order['items'] ?? [] as $it) {
+            $prodName = trim((string) ($it['product_name'] ?? '')) ?: 'Producto';
+            $row = [
+                'id'          => 'prod-' . (string) ($it['product_id'] ?? $it['id'] ?? $orderId),
+                'title'       => mb_substr($prodName, 0, 120),
+                'description' => mb_substr($prodName . ' · ' . $studioName, 0, 200),
+                'category_id' => 'others',
+                'quantity'    => max(1, (int) ($it['quantity'] ?? 1)),
+                'unit_price'  => round((float) ($it['unit_price'] ?? $amount), 2),
+            ];
+            if ($includeCurrency) {
+                $row['currency_id'] = 'MXN';
+            }
+            $items[] = $row;
+        }
+        if ($items === []) {
+            $row = [
+                'id'          => 'ord-' . $orderId,
+                'title'       => 'Pedido ' . sprintf('P-%06d', $orderId),
+                'description' => 'Compra de productos en ' . $studioName,
+                'category_id' => 'others',
+                'quantity'    => 1,
+                'unit_price'  => round($amount, 2),
+            ];
+            if ($includeCurrency) {
+                $row['currency_id'] = 'MXN';
+            }
+            $items[] = $row;
+        }
+
+        return $items;
+    }
+
+    private function studioWebhookUrl(int $tenantId): ?string
+    {
+        $base = trim($this->mp->webhookUrl());
+        if ($base === '' || !str_starts_with($base, 'https://')) {
+            return null;
+        }
+        $sep = str_contains($base, '?') ? '&' : '?';
+
+        return $base . $sep . 'tid=' . $tenantId;
+    }
+
+    private function tenantPortalUrl(string $slug): string
+    {
+        $cleanSlug = trim($slug);
+        if ($this->useSubdomains && $this->baseDomain !== '' && $cleanSlug !== '') {
+            return 'https://' . $cleanSlug . '.' . ltrim($this->baseDomain, '.') . '/';
+        }
+        $base = rtrim($this->appUrl, '/');
+        $prefix = $this->basePath !== '' ? '/' . trim($this->basePath, '/') : '';
+        if ($cleanSlug !== '') {
+            return $base . $prefix . '/s/' . rawurlencode($cleanSlug) . '/';
+        }
+
+        return $base . $prefix . '/';
+    }
+
     /** @return array{0: string, 1: string} */
     private static function splitFullName(string $fullName): array
     {
         $clean = trim((string) preg_replace('/\s+/', ' ', $fullName));
-        if ($clean === '') {
+        if ($clean === '' || in_array(mb_strtolower($clean), ['cliente', 'invitado', 'usuario', 'customer'], true)) {
             return ['', ''];
         }
         $parts = explode(' ', $clean, 2);
 
-        return [$parts[0], $parts[1] ?? $parts[0]];
+        return [trim($parts[0]), trim($parts[1] ?? $parts[0])];
     }
 
     /** @return array{area_code: string, number: string}|null */
     private static function formatMpPhone(string $phone): ?array
     {
         $digits = preg_replace('/\D+/', '', $phone) ?? '';
-        if ($digits === '') {
-            return null;
-        }
         if (strlen($digits) === 12 && str_starts_with($digits, '52')) {
             return ['area_code' => '52', 'number' => substr($digits, 2)];
         }
@@ -853,7 +1145,7 @@ final class MercadoPagoService
             return ['area_code' => '52', 'number' => $digits];
         }
 
-        return ['area_code' => '52', 'number' => substr($digits, -10)];
+        return null;
     }
 
     private static function safePayerEmail(mixed $raw, string $fallback, string $ref): string
@@ -884,7 +1176,7 @@ final class MercadoPagoService
         $clean = strtoupper((string) preg_replace('/[^A-Za-z0-9 ]+/', '', $ascii !== false ? $ascii : $studioName));
         $clean = trim((string) preg_replace('/\s+/', ' ', $clean));
 
-        return $clean !== '' ? substr($clean, 0, 16) : 'MISTUDIO';
+        return $clean !== '' ? substr($clean, 0, 13) : 'MISTUDIO';
     }
 
     private static function detectClientIp(): ?string

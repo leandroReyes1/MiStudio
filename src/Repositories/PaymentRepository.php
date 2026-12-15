@@ -34,6 +34,17 @@ final class PaymentRepository extends Repository
         );
     }
 
+    /** @return array<string, mixed>|null */
+    public function findLatestByKindAndReference(int $tenantId, string $kind, int $referenceId): ?array
+    {
+        return $this->fetchOne(
+            'SELECT * FROM payment_transactions
+             WHERE tenant_id = :tenant_id AND kind = :kind AND reference_id = :reference_id
+             ORDER BY id DESC LIMIT 1',
+            ['tenant_id' => $tenantId, 'kind' => $kind, 'reference_id' => $referenceId],
+        );
+    }
+
     public function updateStatusByMpPaymentId(string $mpPaymentId, string $status, ?string $rawPayload = null): void
     {
         $this->run(

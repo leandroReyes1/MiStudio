@@ -217,6 +217,18 @@ final class MercadoPagoClient
     }
 
     /**
+     * Crea una preferencia de Checkout Pro (/checkout/preferences) con el token OAuth de la estética.
+     *
+     * @param array<string, mixed> $payload
+     * @param list<string>         $extraHeaders
+     * @return array<string, mixed>
+     */
+    public function createPreference(array $payload, ?string $accessToken = null, ?string $idempotencyKey = null, array $extraHeaders = []): array
+    {
+        return $this->request('POST', '/checkout/preferences', $payload, $accessToken ?: $this->platformToken(), $idempotencyKey, $extraHeaders);
+    }
+
+    /**
      * Crea un pago (/v1/payments) — usado para SPEI de suscripción o cobros OAuth de cada estética.
      *
      * @param array<string, mixed> $payload
