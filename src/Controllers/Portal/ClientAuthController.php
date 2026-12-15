@@ -20,6 +20,7 @@ use Psr\Http\Message\ServerRequestInterface as Request;
  */
 final class ClientAuthController extends Controller
 {
+    private const SESSION_COOKIE = 'mistudio_client_session';
     private const COOKIE = 'citas_client_token';
     private const MAX_AGE = 30 * 24 * 3600;
 
@@ -376,9 +377,20 @@ final class ClientAuthController extends Controller
     /** @return array<string, mixed>|null */
     private function currentClient(Request $request): ?array
     {
-        $token = $request->getCookieParams()[self::COOKIE] ?? null;
+        $cookies = $request->getCookieParams();
+        $tenantId = $this->tenantId($request);
 
-        return $this->auth->fromToken($this->tenantId($request), is_string($token) ? $token : null);
+        foreach ([self::SESSION_COOKIE, self::COOKIE] as $cookieName) {
+            $token = $cookies[$cookieName] ?? null;
+            if (is_string($token) && trim($token) !== '') {
+                $client = $this->auth->fromToken($tenantId, trim($token));
+                if ($client !== null) {
+                    return $client;
+                }
+            }
+        }
+
+        return null;
     }
 
     /** @return array<string, mixed> */
@@ -405,20 +417,19 @@ final class ClientAuthController extends Controller
     {
         $secure = $request->getUri()->getScheme() === 'https' ? '; Secure' : '';
         $expired = 'Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT';
-
-        // Borra siempre la cookie host-only (sesiones previas al SSO multi-subdominio)
-        $response = $response->withAddedHeader(
-            'Set-Cookie',
-            sprintf('%s=; Path=/; %s; HttpOnly; SameSite=Lax%s', self::COOKIE, $expired, $secure),
-        );
-
-        // Y también la cookie compartida por dominio (.TENANT_BASE_DOMAIN) cuando aplica
         $domain = $this->cookieDomainAttr($request);
-        if ($domain !== '') {
+
+        foreach ([self::SESSION_COOKIE, self::COOKIE] as $cookieName) {
             $response = $response->withAddedHeader(
                 'Set-Cookie',
-                sprintf('%s=; Path=/; %s%s; HttpOnly; SameSite=Lax%s', self::COOKIE, $expired, $domain, $secure),
+                sprintf('%s=; Path=/; %s; HttpOnly; SameSite=Lax%s', $cookieName, $expired, $secure),
             );
+            if ($domain !== '') {
+                $response = $response->withAddedHeader(
+                    'Set-Cookie',
+                    sprintf('%s=; Path=/; %s%s; HttpOnly; SameSite=Lax%s', $cookieName, $expired, $domain, $secure),
+                );
+            }
         }
 
         return $response;

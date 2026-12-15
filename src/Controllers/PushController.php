@@ -158,18 +158,22 @@ final class PushController extends Controller
     private function resolveClientFromRequest(Request $request, int $tenantId): ?array
     {
         $cookies = $request->getCookieParams();
-        $token = is_string($cookies[self::CLIENT_COOKIE] ?? null) ? trim($cookies[self::CLIENT_COOKIE]) : '';
-        if ($token === '') {
-            $auth = $request->getHeaderLine('Authorization');
-            if (preg_match('/^Bearer\s+(\S+)$/i', $auth, $m)) {
-                $token = $m[1];
+        foreach (['mistudio_client_session', self::CLIENT_COOKIE] as $cookieName) {
+            $token = is_string($cookies[$cookieName] ?? null) ? trim($cookies[$cookieName]) : '';
+            if ($token !== '') {
+                $client = $this->clientAuth->fromToken($tenantId, $token);
+                if ($client !== null) {
+                    return $client;
+                }
             }
         }
-        if ($token === '') {
-            return null;
+
+        $auth = $request->getHeaderLine('Authorization');
+        if (preg_match('/^Bearer\s+(\S+)$/i', $auth, $m)) {
+            return $this->clientAuth->fromToken($tenantId, $m[1]);
         }
 
-        return $this->clientAuth->fromToken($tenantId, $token);
+        return null;
     }
 
     /** @return array{user_type: string, user_id: string, staff_id: ?int}|null */

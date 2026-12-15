@@ -15,6 +15,7 @@
 <html lang="es">
 <head>
     <?php include __DIR__ . '/../layouts/head.php'; ?>
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
     <script src="https://sdk.mercadopago.com/js/v2" defer></script>
     <script src="https://www.mercadopago.com/v2/security.js" view="checkout" defer></script>
     <style>
@@ -861,6 +862,19 @@
                         <div x-show="step === 4" x-transition.opacity class="rounded-3xl border border-slate-200/80 bg-white p-4 sm:p-6 shadow-xs">
                             <h3 class="text-lg sm:text-xl font-extrabold text-slate-900">4. Completa tus datos</h3>
                             <p class="text-xs sm:text-sm text-slate-500">Verifica tu resumen y continúa para <span x-text="(config.deposit_enabled && config.mp_enabled) ? 'realizar tu pago seguro.' : 'confirmar tu cita.'"></span></p>
+
+                            <!-- Opción rápida con Google (solo invitados, si GOOGLE_CLIENT_ID está activo) -->
+                            <div x-show="!client && config.google_client_id" class="mt-4 rounded-2xl border border-slate-200/80 bg-slate-50/80 p-3.5 sm:p-4">
+                                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                                    <div class="min-w-0">
+                                        <p class="text-xs font-bold text-slate-900">¿Prefieres llenar tus datos en 1 clic?</p>
+                                        <p class="text-[11px] text-slate-500 mt-0.5">Continúa con Google para guardar tus citas, lealtad y membresías, o reserva abajo como invitado.</p>
+                                    </div>
+                                    <div class="shrink-0 flex justify-center sm:justify-end">
+                                        <div x-ref="bookingGoogleBtn"></div>
+                                    </div>
+                                </div>
+                            </div>
 
                             <!-- Resumen visible en móvil -->
                             <div class="lg:hidden mt-4 rounded-2xl bg-soft/60 p-3.5 text-xs sm:text-sm">
@@ -1876,17 +1890,17 @@
 
                 <template x-if="authTab === 'google_phone'">
                     <div class="space-y-3.5">
-                        <p class="text-sm text-slate-600">¡Hola, <strong x-text="pendingGoogle?.name"></strong>! Solo necesitamos tu WhatsApp para enviarte confirmaciones y vincular tus citas.</p>
+                        <p class="text-sm text-slate-600">¡Hola, <strong x-text="client?.name || pendingGoogle?.name || 'cliente'"></strong>! Ya iniciaste sesión con Google. Agrega tu WhatsApp de 10 dígitos para recibir confirmaciones y vincular tus citas previas.</p>
                         <div>
                             <label class="label">WhatsApp (10 dígitos)</label>
-                            <input type="tel" class="input" x-model="authForm.phone" placeholder="55 1234 5678" required>
+                            <input type="tel" class="input" x-model="authForm.phone" inputmode="tel" placeholder="55 1234 5678" required>
                             <p class="field-error" x-show="authErrors.phone" x-text="authErrors.phone"></p>
                         </div>
                     </div>
                 </template>
 
                 <button type="submit" class="btn-primary w-full py-3" :disabled="authSaving">
-                    <span x-text="authSaving ? 'Procesando…' : (authTab === 'register' ? 'Crear cuenta' : (authTab === 'google_phone' ? 'Finalizar registro' : (authTab === 'forgot' ? 'Enviar código' : (authTab === 'reset' ? 'Guardar nueva contraseña' : 'Iniciar sesión'))))"></span>
+                    <span x-text="authSaving ? 'Procesando…' : (authTab === 'register' ? 'Crear cuenta' : (authTab === 'google_phone' ? 'Guardar WhatsApp y continuar' : (authTab === 'forgot' ? 'Enviar código' : (authTab === 'reset' ? 'Guardar nueva contraseña' : 'Iniciar sesión'))))"></span>
                 </button>
             </form>
 

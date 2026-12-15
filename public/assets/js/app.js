@@ -30,6 +30,7 @@
                 || path.startsWith('/api/admin')
                 || path.startsWith('/auth')
                 || path.startsWith('/api/auth')
+                || path.startsWith('/api/client-auth')
                 || path.startsWith('/api/public/me')
                 || path.startsWith('/api/public/auth');
             let response;

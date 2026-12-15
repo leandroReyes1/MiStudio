@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Controllers\AuthController;
 use App\Controllers\PageController;
 use App\Controllers\SuperAdminController;
+use App\Middleware\ClientAuthMiddleware;
 use App\Middlewares\CsrfOriginMiddleware;
 use App\Middlewares\MockTenantMiddleware;
 use App\Middlewares\OwnerAuthMiddleware;
@@ -27,6 +28,7 @@ use App\Repositories\SubscriptionPlanRepository;
 use App\Repositories\TenantRepository;
 use App\Services\AppointmentService;
 use App\Services\ClientAuthService;
+use App\Services\ClientGoogleAuthService;
 use App\Services\ExternalAuthClient;
 use App\Services\IdAuthClient;
 use App\Services\LoyaltyService;
@@ -267,6 +269,23 @@ return [
         $c->get(TenantRepository::class),
     ),
 
+    ClientGoogleAuthService::class => static fn (ContainerInterface $c): ClientGoogleAuthService => new ClientGoogleAuthService(
+        $c->get(ClientRepository::class),
+        $c->get(GlobalUserRepository::class),
+        $c->get(AppointmentRepository::class),
+        $c->get(BookingPolicy::class),
+        (string) ($c->get('settings')['client_auth']['google_client_id'] ?? ''),
+        (string) ($c->get('settings')['client_auth']['jwt_secret'] ?? ''),
+        (int) ($c->get('settings')['client_auth']['session_ttl_days'] ?? 30),
+        (string) ($c->get('settings')['client_auth']['jwks_cache'] ?? ''),
+        (string) ($c->get('settings')['jwt']['secret'] ?? ''),
+    ),
+
+    ClientAuthMiddleware::class => static fn (ContainerInterface $c): ClientAuthMiddleware => new ClientAuthMiddleware(
+        $c->get(ClientGoogleAuthService::class),
+        $c->get(ResponseFactoryInterface::class),
+    ),
+
     ClientAuthService::class => static fn (ContainerInterface $c): ClientAuthService => new ClientAuthService(
         $c->get(ClientRepository::class),
         $c->get(GlobalUserRepository::class),
@@ -276,12 +295,13 @@ return [
         $c->get(MailerService::class),
         $c->get(BookingPolicy::class),
         (string) ($c->get('settings')['jwt']['secret'] ?? ''),
-        (string) ($_ENV['GOOGLE_CLIENT_ID'] ?? ''),
+        (string) ($c->get('settings')['client_auth']['google_client_id'] ?? ''),
         (string) ($c->get('settings')['app']['base_path'] ?? ''),
         ($c->get('settings')['app']['env'] ?? 'production') !== 'production',
         (string) ($c->get('settings')['app']['url'] ?? ''),
         (string) ($c->get('settings')['tenant']['base_domain'] ?? ''),
         (bool) ($c->get('settings')['tenant']['use_subdomains'] ?? false),
+        $c->get(ClientGoogleAuthService::class),
     ),
 
     WebPushService::class => static fn (ContainerInterface $c): WebPushService => new WebPushService(

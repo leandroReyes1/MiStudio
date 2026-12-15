@@ -28,6 +28,7 @@ final class CsrfOriginMiddleware implements MiddlewareInterface
         IdAuthClient::COOKIE_REFRESH,
         SuperAdminAuthMiddleware::COOKIE_ACCESS,
         SuperAdminAuthMiddleware::COOKIE_REFRESH,
+        'mistudio_client_session',
         'citas_client_token',
         'client_session',
     ];

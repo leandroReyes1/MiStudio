@@ -25,10 +25,12 @@ use App\Controllers\PushController;
 use App\Controllers\SuperAdminController;
 use App\Controllers\Portal\BookingController;
 use App\Controllers\Portal\ClientAuthController;
+use App\Controllers\Portal\ClientGoogleAuthController;
 use App\Controllers\Portal\LoyaltyMembershipController;
 use App\Controllers\Portal\OrderController as PortalOrderController;
 use App\Controllers\Portal\PortalController;
 use App\Controllers\Portal\ReviewController as PortalReviewController;
+use App\Middleware\ClientAuthMiddleware;
 use App\Middlewares\OwnerAuthMiddleware;
 use App\Middlewares\RateLimitMiddleware;
 use App\Middlewares\RoleMiddleware;
@@ -157,6 +159,18 @@ return static function (App $app): void {
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
 
         return $response->withHeader('Content-Type', 'application/json; charset=utf-8');
+    });
+
+    // ---------------------------------------------------------------------
+    // Autenticación de clientes finales con Google (canal aislado del portal público)
+    // Cookie exclusiva `mistudio_client_session` — nunca toca ID ni sesiones Admin/Staff.
+    // ---------------------------------------------------------------------
+    $app->group('/api/client-auth', function (RouteCollectorProxy $group): void {
+        $group->post('/google', [ClientGoogleAuthController::class, 'google']);
+        $group->get('/me', [ClientGoogleAuthController::class, 'me']);
+        $group->post('/phone', [ClientGoogleAuthController::class, 'savePhone'])
+            ->add(ClientAuthMiddleware::class);
+        $group->post('/logout', [ClientGoogleAuthController::class, 'logout']);
     });
 
     // ---------------------------------------------------------------------

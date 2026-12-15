@@ -42,6 +42,7 @@ final class ClientAuthService
         private readonly string $appUrl = '',
         private readonly string $baseDomain = '',
         private readonly bool $useSubdomains = false,
+        private readonly ?ClientGoogleAuthService $googleAuth = null,
     ) {
     }
 
@@ -380,6 +381,14 @@ final class ClientAuthService
     {
         if ($token === null || $token === '') {
             return null;
+        }
+
+        // Acepta sesiones emitidas por el canal aislado `mistudio_client_session` (CLIENT_JWT_SECRET)
+        if ($this->googleAuth !== null) {
+            $googleSessionClient = $this->googleAuth->resolveClientFromToken($tenantId, $token);
+            if ($googleSessionClient !== null) {
+                return $googleSessionClient;
+            }
         }
 
         try {
@@ -779,19 +788,22 @@ final class ClientAuthService
             return $local;
         }
 
-        $byPhone = $this->clients->findAuthByPhone($tenantId, (string) $globalUser['phone']);
-        if ($byPhone !== null && (empty($byPhone['global_user_id']) || (int) $byPhone['global_user_id'] === $gid)) {
-            $cid = (int) $byPhone['id'];
-            $this->clients->linkAccount($tenantId, $cid, [
-                'global_user_id' => $gid,
-                'name'           => $globalUser['name'],
-                'email'          => $globalUser['email'],
-                'avatar_url'     => $globalUser['avatar_url'] ?? ($byPhone['avatar_url'] ?? null),
-                'password_hash'  => $globalUser['password_hash'],
-                'google_id'      => $globalUser['google_id'],
-            ]);
+        if (!empty($globalUser['phone'])) {
+            $byPhone = $this->clients->findAuthByPhone($tenantId, (string) $globalUser['phone']);
+            if ($byPhone !== null && (empty($byPhone['global_user_id']) || (int) $byPhone['global_user_id'] === $gid)) {
+                $cid = (int) $byPhone['id'];
+                $this->clients->linkAccount($tenantId, $cid, [
+                    'global_user_id' => $gid,
+                    'name'           => $globalUser['name'],
+                    'email'          => $globalUser['email'],
+                    'avatar_url'     => $globalUser['avatar_url'] ?? ($byPhone['avatar_url'] ?? null),
+                    'password_hash'  => $globalUser['password_hash'],
+                    'google_id'      => $globalUser['google_id'],
+                    'google_sub'     => $globalUser['google_sub'] ?? $globalUser['google_id'],
+                ]);
 
-            return $this->clients->findAuthById($tenantId, $cid) ?? $byPhone;
+                return $this->clients->findAuthById($tenantId, $cid) ?? $byPhone;
+            }
         }
 
         if (!empty($globalUser['email'])) {

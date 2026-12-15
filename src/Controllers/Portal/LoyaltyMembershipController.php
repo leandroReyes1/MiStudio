@@ -96,12 +96,20 @@ final class LoyaltyMembershipController extends Controller
     /** @return array<string, mixed>|null */
     private function currentClient(Request $request): ?array
     {
-        $token = $request->getCookieParams()[self::COOKIE] ?? null;
-        if (!is_string($token) || $token === '') {
-            return null;
+        $cookies = $request->getCookieParams();
+        $tenantId = $this->tenantId($request);
+
+        foreach (['mistudio_client_session', self::COOKIE] as $cookieName) {
+            $token = $cookies[$cookieName] ?? null;
+            if (is_string($token) && trim($token) !== '') {
+                $client = $this->clientAuth->fromToken($tenantId, trim($token));
+                if ($client !== null) {
+                    return $client;
+                }
+            }
         }
 
-        return $this->clientAuth->fromToken($this->tenantId($request), $token);
+        return null;
     }
 
     /** @return array<string, mixed> */

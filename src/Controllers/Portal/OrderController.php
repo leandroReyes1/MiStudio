@@ -25,8 +25,17 @@ final class OrderController extends Controller
     public function store(Request $request, Response $response): Response
     {
         $tenantId = $this->tenantId($request);
-        $token = $request->getCookieParams()[self::COOKIE] ?? null;
-        $client = $this->auth->fromToken($tenantId, is_string($token) ? $token : null);
+        $cookies = $request->getCookieParams();
+        $client = null;
+        foreach (['mistudio_client_session', self::COOKIE] as $cookieName) {
+            $token = $cookies[$cookieName] ?? null;
+            if (is_string($token) && trim($token) !== '') {
+                $client = $this->auth->fromToken($tenantId, trim($token));
+                if ($client !== null) {
+                    break;
+                }
+            }
+        }
         if ($client === null) {
             throw new AppException(
                 'Inicia sesión o crea tu cuenta para comprar productos y guardar tus direcciones.',

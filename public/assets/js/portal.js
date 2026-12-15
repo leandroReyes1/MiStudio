@@ -242,7 +242,7 @@ function portal() {
                 Api.get('/api/public/services'),
                 Api.get('/api/public/staff'),
                 Api.get('/api/public/gallery'),
-                Api.get('/api/public/me').catch(() => ({ data: { client: null } })),
+                Api.get('/api/client-auth/me').catch(() => ({ data: { authenticated: false, client: null } })),
             ]);
             this.config = config.data;
             if (config.data?.reviews_summary) {
@@ -1467,6 +1467,9 @@ function portal() {
             if (!this.canGoTo(target)) return;
             this.step = target;
             this.$nextTick(() => {
+                if (target === 4 && !this.client && this.config.google_client_id) {
+                    this.renderGoogleButton('bookingGoogleBtn');
+                }
                 const stepper = document.getElementById('stepper');
                 const targetY = stepper ? Math.max(0, stepper.getBoundingClientRect().top + window.scrollY - 100) : 0;
                 if (stepper && window.scrollY > targetY) {
@@ -1567,6 +1570,16 @@ function portal() {
 
             this.submitting = true;
             try {
+                if (this.client && !this.client.phone && this.form.phone.replace(/\D/g, '').length >= 10) {
+                    try {
+                        const phoneRes = await Api.post('/api/client-auth/phone', { phone: this.form.phone });
+                        if (phoneRes?.data?.client) {
+                            this.client = phoneRes.data.client;
+                        }
+                    } catch (_) {
+                        // Si el teléfono ya pertenecía a otra cuenta, no bloqueamos la reserva
+                    }
+                }
                 const activeMem = this.useMembershipCredit ? this.activeMembershipForSelectedService : null;
                 const response = await Api.post('/api/public/appointments', {
                     service_id: this.selection.service.id,
@@ -1719,6 +1732,7 @@ function portal() {
                 this.loadMyStudios();
                 this.loadMyAddresses();
                 if (this.config.enable_products) this.loadMyOrders();
+                if (this.config.enable_promotions) this.loadLoyaltyAndMemberships();
                 this.pollNotifications({ silentInitial: true });
                 this.pollChatUnread();
                 this._callMgr?.startPolling();
@@ -1789,55 +1803,75 @@ function portal() {
             this.authForm.confirm_password = '';
         },
 
-        renderGoogleButton() {
+        renderGoogleButton(refName = 'googleBtn', attempt = 0) {
             const clientId = this.config.google_client_id;
-            const target = this.$refs.googleBtn;
+            const target = this.$refs?.[refName];
             if (!clientId || !target) return;
 
             const initGsi = () => {
                 if (!window.google?.accounts?.id) return;
                 target.innerHTML = '';
-                window.google.accounts.id.initialize({
-                    client_id: clientId,
-                    callback: (res) => this.handleGoogleCredential(res.credential),
-                });
+                if (!this._gsiInitializedClientId || this._gsiInitializedClientId !== clientId) {
+                    window.google.accounts.id.initialize({
+                        client_id: clientId,
+                        callback: (res) => this.handleGoogleCredential(res.credential),
+                    });
+                    this._gsiInitializedClientId = clientId;
+                }
+                const width = refName === 'bookingGoogleBtn' ? 250 : 320;
                 window.google.accounts.id.renderButton(target, {
                     theme: this.darkMode ? 'filled_black' : 'outline',
                     size: 'large',
-                    width: 320,
+                    width,
                     text: 'continue_with',
+                    shape: 'pill',
                     locale: 'es',
                 });
             };
 
             if (window.google?.accounts?.id) {
                 initGsi();
-            } else if (!document.getElementById('gsi-script')) {
+                return;
+            }
+
+            if (attempt < 20) {
+                setTimeout(() => this.renderGoogleButton(refName, attempt + 1), 200);
+                return;
+            }
+
+            if (!document.getElementById('gsi-script')) {
                 const s = document.createElement('script');
                 s.id = 'gsi-script';
                 s.src = 'https://accounts.google.com/gsi/client';
                 s.async = true;
+                s.defer = true;
                 s.onload = initGsi;
                 document.head.appendChild(s);
             }
         },
 
-        async handleGoogleCredential(credential, phone = null) {
+        async handleGoogleCredential(credential) {
+            if (!credential) return;
             this.authSaving = true;
             this.authErrors = {};
             try {
-                const { data } = await Api.post('/api/public/auth/google', { credential, phone });
-                if (data.needs_phone) {
-                    this.pendingGoogle = { credential, name: data.name, email: data.email };
-                    this.authForm.phone = this.form.phone || '';
-                    this.authTab = 'google_phone';
-                    return;
+                const { data } = await Api.post('/api/client-auth/google', { credential });
+                if (Array.isArray(data.retouch_service_ids)) {
+                    this.retouchServiceIds = data.retouch_service_ids.map(Number);
                 }
                 this.setClient(data.client);
+                if (data.needs_phone) {
+                    this.pendingGoogle = { name: data.client?.name || '', email: data.client?.email || '' };
+                    this.authForm.phone = this.form.phone || '';
+                    this.authTab = 'google_phone';
+                    this.authModal = true;
+                    return;
+                }
+                this.pendingGoogle = null;
                 this.authModal = false;
-                this.notify(`¡Hola, ${data.client.name}! Sesión iniciada.`);
+                this.notify(`¡Hola, ${data.client.name}! Sesión iniciada con Google.`);
             } catch (error) {
-                this.authErrors = error.details || { identifier: error.message };
+                this.authErrors = error.details || { general: error.message };
                 this.notify(error.message);
             } finally {
                 this.authSaving = false;
@@ -1848,8 +1882,17 @@ function portal() {
             this.authSaving = true;
             this.authErrors = {};
             try {
-                if (this.authTab === 'google_phone' && this.pendingGoogle) {
-                    await this.handleGoogleCredential(this.pendingGoogle.credential, this.authForm.phone);
+                if (this.authTab === 'google_phone') {
+                    const { data } = await Api.post('/api/client-auth/phone', {
+                        phone: this.authForm.phone,
+                    });
+                    if (Array.isArray(data.retouch_service_ids)) {
+                        this.retouchServiceIds = data.retouch_service_ids.map(Number);
+                    }
+                    this.setClient(data.client);
+                    this.pendingGoogle = null;
+                    this.authModal = false;
+                    this.notify(`¡Listo, ${data.client.name}! Tu WhatsApp quedó vinculado.`);
                     return;
                 }
                 if (this.authTab === 'forgot') {
@@ -1917,16 +1960,21 @@ function portal() {
 
         async logoutClient() {
             try {
-                await Api.post('/api/public/auth/logout', {});
+                await Api.post('/api/client-auth/logout', {});
             } catch (_) {}
             try {
                 window.google?.accounts?.id?.disableAutoSelect?.();
             } catch (_) {}
             this.setClient(null);
+            this.retouchServiceIds = [];
             this.myAppointments = [];
             this.myOrders = [];
             this.myStudios = [];
             this.profileModal = false;
+            if (this.config.enable_promotions) this.loadLoyaltyAndMemberships();
+            if (this.step === 4 && this.config.google_client_id) {
+                this.$nextTick(() => this.renderGoogleButton('bookingGoogleBtn'));
+            }
             this.notify('Sesión cerrada. Sigues navegando en modo invitado.');
         },
 

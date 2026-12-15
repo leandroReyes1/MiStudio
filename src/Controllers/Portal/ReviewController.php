@@ -51,17 +51,21 @@ final class ReviewController extends Controller
     private function currentClient(Request $request, int $tenantId): ?array
     {
         $cookies = $request->getCookieParams();
-        $token = is_string($cookies[self::COOKIE] ?? null) ? trim($cookies[self::COOKIE]) : '';
-        if ($token === '') {
-            $auth = $request->getHeaderLine('Authorization');
-            if (preg_match('/^Bearer\s+(\S+)$/i', $auth, $m)) {
-                $token = $m[1];
+        foreach (['mistudio_client_session', self::COOKIE] as $cookieName) {
+            $token = is_string($cookies[$cookieName] ?? null) ? trim($cookies[$cookieName]) : '';
+            if ($token !== '') {
+                $client = $this->clientAuth->fromToken($tenantId, $token);
+                if ($client !== null) {
+                    return $client;
+                }
             }
         }
-        if ($token === '') {
-            return null;
+
+        $auth = $request->getHeaderLine('Authorization');
+        if (preg_match('/^Bearer\s+(\S+)$/i', $auth, $m)) {
+            return $this->clientAuth->fromToken($tenantId, $m[1]);
         }
 
-        return $this->clientAuth->fromToken($tenantId, $token);
+        return null;
     }
 }

@@ -95,7 +95,7 @@ final class ClientRepository extends Repository
     public function findAuthById(int $tenantId, int $id): ?array
     {
         return $this->fetchOne(
-            'SELECT id, global_user_id, name, phone, email, avatar_url, password_hash, google_id FROM clients
+            'SELECT id, global_user_id, name, phone, email, email_verified_at, avatar_url, password_hash, google_id, google_sub FROM clients
              WHERE tenant_id = :tenant_id AND id = :id LIMIT 1',
             ['tenant_id' => $tenantId, 'id' => $id],
         );
@@ -105,7 +105,7 @@ final class ClientRepository extends Repository
     public function findAuthByGlobalUser(int $tenantId, int $globalUserId): ?array
     {
         return $this->fetchOne(
-            'SELECT id, global_user_id, name, phone, email, avatar_url, password_hash, google_id FROM clients
+            'SELECT id, global_user_id, name, phone, email, email_verified_at, avatar_url, password_hash, google_id, google_sub FROM clients
              WHERE tenant_id = :tenant_id AND global_user_id = :global_user_id LIMIT 1',
             ['tenant_id' => $tenantId, 'global_user_id' => $globalUserId],
         );
@@ -115,8 +115,18 @@ final class ClientRepository extends Repository
     public function findAuthByEmail(int $tenantId, string $email): ?array
     {
         return $this->fetchOne(
-            'SELECT id, global_user_id, name, phone, email, avatar_url, password_hash, google_id FROM clients
-             WHERE tenant_id = :tenant_id AND email = :email LIMIT 1',
+            'SELECT id, global_user_id, name, phone, email, email_verified_at, avatar_url, password_hash, google_id, google_sub FROM clients
+             WHERE tenant_id = :tenant_id AND LOWER(TRIM(email)) = :email LIMIT 1',
+            ['tenant_id' => $tenantId, 'email' => strtolower(trim($email))],
+        );
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function findAllAuthByEmail(int $tenantId, string $email): array
+    {
+        return $this->fetchAll(
+            'SELECT id, global_user_id, name, phone, email, email_verified_at, avatar_url, password_hash, google_id, google_sub, technical_notes, no_show_count FROM clients
+             WHERE tenant_id = :tenant_id AND LOWER(TRIM(email)) = :email ORDER BY id ASC',
             ['tenant_id' => $tenantId, 'email' => strtolower(trim($email))],
         );
     }
@@ -125,7 +135,7 @@ final class ClientRepository extends Repository
     public function findAuthByPhone(int $tenantId, string $phone): ?array
     {
         return $this->fetchOne(
-            'SELECT id, global_user_id, name, phone, email, avatar_url, password_hash, google_id FROM clients
+            'SELECT id, global_user_id, name, phone, email, email_verified_at, avatar_url, password_hash, google_id, google_sub FROM clients
              WHERE tenant_id = :tenant_id AND phone = :phone LIMIT 1',
             ['tenant_id' => $tenantId, 'phone' => $phone],
         );
@@ -135,22 +145,176 @@ final class ClientRepository extends Repository
     public function findAuthByGoogle(int $tenantId, string $googleId): ?array
     {
         return $this->fetchOne(
-            'SELECT id, global_user_id, name, phone, email, avatar_url, password_hash, google_id FROM clients
-             WHERE tenant_id = :tenant_id AND google_id = :google_id LIMIT 1',
-            ['tenant_id' => $tenantId, 'google_id' => $googleId],
+            'SELECT id, global_user_id, name, phone, email, email_verified_at, avatar_url, password_hash, google_id, google_sub FROM clients
+             WHERE tenant_id = :tenant_id AND (google_sub = :sub OR google_id = :google_id) LIMIT 1',
+            ['tenant_id' => $tenantId, 'sub' => $googleId, 'google_id' => $googleId],
         );
+    }
+
+    /** @return array<string, mixed>|null */
+    public function findAuthByGoogleSub(int $tenantId, string $googleSub): ?array
+    {
+        return $this->findAuthByGoogle($tenantId, $googleSub);
     }
 
     /** @param array<string, mixed> $data */
     public function createAccount(int $tenantId, array $data): int
     {
-        return $this->insertRow('clients', $tenantId, self::only($data, ['global_user_id', 'name', 'phone', 'email', 'avatar_url', 'password_hash', 'google_id']));
+        return $this->insertRow('clients', $tenantId, self::only($data, ['global_user_id', 'name', 'phone', 'email', 'email_verified_at', 'avatar_url', 'password_hash', 'google_id', 'google_sub']));
     }
 
     /** @param array<string, mixed> $data */
     public function linkAccount(int $tenantId, int $id, array $data): void
     {
-        $this->updateRow('clients', $tenantId, $id, self::only($data, ['global_user_id', 'name', 'phone', 'email', 'avatar_url', 'password_hash', 'google_id']));
+        $this->updateRow('clients', $tenantId, $id, self::only($data, ['global_user_id', 'name', 'phone', 'email', 'email_verified_at', 'avatar_url', 'password_hash', 'google_id', 'google_sub']));
+    }
+
+    /**
+     * Fusiona una ficha local de invitado ($sourceClientId) dentro de la ficha autenticada ($targetClientId)
+     * dentro del mismo tenant, reasignando citas, pedidos, lealtad, membresías, chat, llamadas, reseñas,
+     * notificaciones, direcciones y suscripciones push sin duplicar registros.
+     */
+    public function mergeGuestClientInto(int $tenantId, int $sourceClientId, int $targetClientId): void
+    {
+        if ($sourceClientId <= 0 || $targetClientId <= 0 || $sourceClientId === $targetClientId) {
+            return;
+        }
+
+        $source = $this->fetchOne(
+            'SELECT id, global_user_id, phone, avatar_url, technical_notes, no_show_count FROM clients WHERE tenant_id = :tenant_id AND id = :id LIMIT 1',
+            ['tenant_id' => $tenantId, 'id' => $sourceClientId],
+        );
+        $target = $this->fetchOne(
+            'SELECT id, global_user_id, phone, avatar_url, technical_notes, no_show_count FROM clients WHERE tenant_id = :tenant_id AND id = :id LIMIT 1',
+            ['tenant_id' => $tenantId, 'id' => $targetClientId],
+        );
+        if ($source === null || $target === null) {
+            return;
+        }
+
+        $params = [
+            'target_id' => $targetClientId,
+            'tenant_id' => $tenantId,
+            'source_id' => $sourceClientId,
+        ];
+
+        // Tablas estándar con (tenant_id, client_id)
+        foreach ([
+            'appointments',
+            'product_orders',
+            'client_memberships',
+            'chat_messages',
+            'call_sessions',
+            'client_notifications',
+            'client_addresses',
+            'push_subscriptions',
+        ] as $table) {
+            try {
+                $this->run(
+                    "UPDATE {$table} SET client_id = :target_id WHERE tenant_id = :tenant_id AND client_id = :source_id",
+                    $params,
+                );
+            } catch (\Throwable) {
+                // Ignorar si la tabla aún no existe en entornos antiguos
+            }
+        }
+
+        // studio_reviews: evitar colisión de UNIQUE (tenant_id, appointment_id)
+        try {
+            $this->run(
+                'UPDATE studio_reviews SET client_id = :target_id WHERE tenant_id = :tenant_id AND client_id = :source_id',
+                $params,
+            );
+        } catch (\Throwable) {
+        }
+
+        // Tarjetas de lealtad: fusionar progreso si ambos tenían la misma tarjeta
+        try {
+            $sourceProgress = $this->fetchAll(
+                'SELECT id, loyalty_card_id, current_stamps, redemptions_count, ready_to_redeem, completed_at, last_stamped_at
+                 FROM client_loyalty_progress WHERE tenant_id = :tenant_id AND client_id = :source_id',
+                ['tenant_id' => $tenantId, 'source_id' => $sourceClientId],
+            );
+            foreach ($sourceProgress as $sp) {
+                $cardId = (int) $sp['loyalty_card_id'];
+                $existing = $this->fetchOne(
+                    'SELECT id, current_stamps, redemptions_count, ready_to_redeem
+                     FROM client_loyalty_progress WHERE tenant_id = :tenant_id AND loyalty_card_id = :card_id AND client_id = :target_id LIMIT 1',
+                    ['tenant_id' => $tenantId, 'card_id' => $cardId, 'target_id' => $targetClientId],
+                );
+                if ($existing !== null) {
+                    $this->run(
+                        'UPDATE client_loyalty_progress
+                         SET current_stamps = current_stamps + :add_stamps,
+                             redemptions_count = redemptions_count + :add_redemptions,
+                             ready_to_redeem = GREATEST(ready_to_redeem, :ready)
+                         WHERE tenant_id = :tenant_id AND id = :id',
+                        [
+                            'add_stamps'      => (int) $sp['current_stamps'],
+                            'add_redemptions' => (int) $sp['redemptions_count'],
+                            'ready'           => (int) $sp['ready_to_redeem'],
+                            'tenant_id'       => $tenantId,
+                            'id'              => (int) $existing['id'],
+                        ],
+                    );
+                    $this->run(
+                        'UPDATE client_loyalty_events SET client_id = :target_id, progress_id = :target_progress
+                         WHERE tenant_id = :tenant_id AND progress_id = :source_progress',
+                        [
+                            'target_id'       => $targetClientId,
+                            'target_progress' => (int) $existing['id'],
+                            'tenant_id'       => $tenantId,
+                            'source_progress' => (int) $sp['id'],
+                        ],
+                    );
+                    $this->run(
+                        'DELETE FROM client_loyalty_progress WHERE tenant_id = :tenant_id AND id = :id',
+                        ['tenant_id' => $tenantId, 'id' => (int) $sp['id']],
+                    );
+                } else {
+                    $this->run(
+                        'UPDATE client_loyalty_progress SET client_id = :target_id WHERE tenant_id = :tenant_id AND id = :id',
+                        ['target_id' => $targetClientId, 'tenant_id' => $tenantId, 'id' => (int) $sp['id']],
+                    );
+                    $this->run(
+                        'UPDATE client_loyalty_events SET client_id = :target_id WHERE tenant_id = :tenant_id AND progress_id = :pid',
+                        ['target_id' => $targetClientId, 'tenant_id' => $tenantId, 'pid' => (int) $sp['id']],
+                    );
+                }
+            }
+            $this->run(
+                'UPDATE client_loyalty_events SET client_id = :target_id WHERE tenant_id = :tenant_id AND client_id = :source_id',
+                $params,
+            );
+        } catch (\Throwable) {
+        }
+
+        // Conservar notas técnicas, conteo de inasistencias y foto si el destino no tenía
+        $patch = [];
+        $sourceNotes = trim((string) ($source['technical_notes'] ?? ''));
+        $targetNotes = trim((string) ($target['technical_notes'] ?? ''));
+        if ($sourceNotes !== '') {
+            $patch['technical_notes'] = $targetNotes !== ''
+                ? ($targetNotes . "\n---\n" . $sourceNotes)
+                : $sourceNotes;
+        }
+        $addNoShow = (int) ($source['no_show_count'] ?? 0);
+        if ($addNoShow > 0) {
+            $patch['no_show_count'] = (int) ($target['no_show_count'] ?? 0) + $addNoShow;
+        }
+        if (empty($target['avatar_url']) && !empty($source['avatar_url'])) {
+            $patch['avatar_url'] = (string) $source['avatar_url'];
+        }
+
+        // Eliminar primero la fila de invitado para liberar posibles índices UNIQUE (phone/email)
+        $this->run(
+            'DELETE FROM clients WHERE tenant_id = :tenant_id AND id = :source_id',
+            ['tenant_id' => $tenantId, 'source_id' => $sourceClientId],
+        );
+
+        if ($patch !== []) {
+            $this->updateRow('clients', $tenantId, $targetClientId, $patch);
+        }
     }
 
     public function updateAvatar(int $tenantId, int $id, ?string $avatarUrl): void

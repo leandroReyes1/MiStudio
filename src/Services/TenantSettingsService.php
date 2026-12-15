@@ -82,7 +82,7 @@ final class TenantSettingsService
             'transfer_bank'             => $tenant['transfer_bank'] ?? null,
             'transfer_clabe'            => $tenant['transfer_clabe'] ?? null,
             'transfer_holder'           => $tenant['transfer_holder'] ?? null,
-            'google_client_id'          => ($_ENV['GOOGLE_CLIENT_ID'] ?? '') !== '' ? (string) $_ENV['GOOGLE_CLIENT_ID'] : null,
+            'google_client_id'          => ($gid = trim((string) ($_ENV['GOOGLE_CLIENT_ID'] ?? $_SERVER['GOOGLE_CLIENT_ID'] ?? (getenv('GOOGLE_CLIENT_ID') ?: '')))) !== '' ? $gid : null,
             'logo_url'           => $tenant['logo_url'],
             'booking_notice'     => $tenant['booking_notice'],
             'whatsapp_number'    => $tenant['whatsapp_number'],

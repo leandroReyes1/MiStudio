@@ -76,6 +76,13 @@ return [
         'issuer' => (string) $env('JWT_ISSUER', ''),
     ],
 
+    'client_auth' => [
+        'google_client_id' => trim((string) $env('GOOGLE_CLIENT_ID', '')),
+        'jwt_secret'       => (string) $env('CLIENT_JWT_SECRET', ''),
+        'session_ttl_days' => max(1, min(90, (int) $env('CLIENT_SESSION_TTL_DAYS', 30))),
+        'jwks_cache'       => dirname(__DIR__, 2) . '/var/cache/google_jwks.json',
+    ],
+
     'crypto' => [
         'key' => (string) $env('APP_ENCRYPTION_KEY', (string) $env('JWT_SECRET', 'mistudio-default-key')),
     ],

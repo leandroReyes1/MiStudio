@@ -9,7 +9,7 @@ namespace App\Repositories;
  */
 final class GlobalUserRepository extends Repository
 {
-    private const COLUMNS = 'id, name, phone, email, avatar_url, password_hash, google_id, external_user_id, password_reset_code_hash, password_reset_expires_at, created_at, updated_at';
+    private const COLUMNS = 'id, name, phone, email, email_verified_at, avatar_url, password_hash, google_id, google_sub, external_user_id, password_reset_code_hash, password_reset_expires_at, created_at, updated_at';
 
     /** @return array<string, mixed>|null */
     public function findById(int $id): ?array
@@ -39,15 +39,21 @@ final class GlobalUserRepository extends Repository
     public function findByGoogle(string $googleId): ?array
     {
         return $this->fetchOne(
-            'SELECT ' . self::COLUMNS . ' FROM global_users WHERE google_id = :google_id LIMIT 1',
-            ['google_id' => $googleId],
+            'SELECT ' . self::COLUMNS . ' FROM global_users WHERE google_sub = :sub OR google_id = :google_id LIMIT 1',
+            ['sub' => $googleId, 'google_id' => $googleId],
         );
+    }
+
+    /** @return array<string, mixed>|null */
+    public function findByGoogleSub(string $googleSub): ?array
+    {
+        return $this->findByGoogle($googleSub);
     }
 
     /** @param array<string, mixed> $data */
     public function create(array $data): int
     {
-        $filtered = self::only($data, ['name', 'phone', 'email', 'avatar_url', 'password_hash', 'google_id', 'external_user_id']);
+        $filtered = self::only($data, ['name', 'phone', 'email', 'email_verified_at', 'avatar_url', 'password_hash', 'google_id', 'google_sub', 'external_user_id']);
         $cols = array_keys($filtered);
         $sql = sprintf(
             'INSERT INTO global_users (%s) VALUES (%s)',
@@ -62,7 +68,7 @@ final class GlobalUserRepository extends Repository
     /** @param array<string, mixed> $data */
     public function update(int $id, array $data): void
     {
-        $filtered = self::only($data, ['name', 'phone', 'email', 'avatar_url', 'password_hash', 'google_id', 'external_user_id']);
+        $filtered = self::only($data, ['name', 'phone', 'email', 'email_verified_at', 'avatar_url', 'password_hash', 'google_id', 'google_sub', 'external_user_id']);
         if ($filtered === []) {
             return;
         }

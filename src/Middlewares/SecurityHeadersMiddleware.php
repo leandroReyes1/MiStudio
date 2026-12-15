@@ -116,7 +116,7 @@ final class SecurityHeadersMiddleware implements MiddlewareInterface
             return true;
         }
 
-        foreach (['/api/admin', '/auth', '/api/auth', '/change-password', '/forgot-password', '/reset-password', '/api/public/me', '/api/public/auth', '/api/platform'] as $prefix) {
+        foreach (['/api/admin', '/auth', '/api/auth', '/change-password', '/forgot-password', '/reset-password', '/api/client-auth', '/api/public/me', '/api/public/auth', '/api/platform'] as $prefix) {
             if ($path === $prefix || str_starts_with($path, $prefix . '/')) {
                 return true;
             }
