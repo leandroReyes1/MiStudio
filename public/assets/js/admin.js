@@ -345,8 +345,12 @@ function admin() {
 
         syncBodyScroll() {
             const locked = Boolean(this.modal || this.sidebarOpen || this.installGuideOpen || this.firstLaunchPermsModal);
-            document.documentElement.classList.toggle('modal-scroll-lock', locked);
-            document.body.classList.toggle('modal-scroll-lock', locked);
+            if (window.ScrollLock) {
+                window.ScrollLock.set(locked);
+            } else {
+                document.documentElement.classList.toggle('modal-scroll-lock', locked);
+                document.body.classList.toggle('modal-scroll-lock', locked);
+            }
         },
 
         get isStaffRole() {

@@ -415,5 +415,71 @@
         return { subscribe };
     })();
 
-    Object.assign(window, { Api, Fmt, Theme, Socials, debounce, AppUpdater, PushClient });
+    // ------------------------------------------------------------------ ScrollLock (bloquea el fondo al abrir cualquier modal)
+    const ScrollLock = (() => {
+        let isLocked = false;
+
+        function findScrollableInOverlay(target) {
+            let el = target instanceof Element ? target : null;
+            let scrollable = null;
+            let insideFixedOverlay = false;
+
+            while (el && el !== document.body && el !== document.documentElement) {
+                const style = window.getComputedStyle(el);
+                if (!scrollable) {
+                    const oy = style.overflowY;
+                    if ((oy === 'auto' || oy === 'scroll' || oy === 'overlay') && el.scrollHeight > el.clientHeight + 1) {
+                        scrollable = el;
+                    }
+                }
+                if (style.position === 'fixed') {
+                    insideFixedOverlay = true;
+                    break;
+                }
+                el = el.parentElement;
+            }
+
+            return insideFixedOverlay ? scrollable : null;
+        }
+
+        function onWheel(event) {
+            if (!isLocked) return;
+            const scrollable = findScrollableInOverlay(event.target);
+            if (!scrollable) {
+                event.preventDefault();
+                return;
+            }
+            const deltaY = event.deltaY || 0;
+            if (deltaY < 0 && scrollable.scrollTop <= 0) {
+                event.preventDefault();
+            } else if (deltaY > 0 && scrollable.scrollTop + scrollable.clientHeight >= scrollable.scrollHeight - 1) {
+                event.preventDefault();
+            }
+        }
+
+        function set(locked) {
+            const next = Boolean(locked);
+            if (next === isLocked) return;
+            isLocked = next;
+
+            if (next) {
+                const scrollbarWidth = Math.max(0, window.innerWidth - document.documentElement.clientWidth);
+                if (scrollbarWidth > 0) {
+                    document.body.style.paddingRight = `${scrollbarWidth}px`;
+                }
+                document.documentElement.classList.add('modal-scroll-lock');
+                document.body.classList.add('modal-scroll-lock');
+                window.addEventListener('wheel', onWheel, { passive: false });
+            } else {
+                window.removeEventListener('wheel', onWheel);
+                document.documentElement.classList.remove('modal-scroll-lock');
+                document.body.classList.remove('modal-scroll-lock');
+                document.body.style.paddingRight = '';
+            }
+        }
+
+        return { set };
+    })();
+
+    Object.assign(window, { Api, Fmt, Theme, Socials, debounce, AppUpdater, PushClient, ScrollLock });
 })();

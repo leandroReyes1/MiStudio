@@ -451,10 +451,15 @@ function portal() {
                 this.installGuideModal || this.authModal || this.profileModal ||
                 this.mobileMenuOpen || this.activePhoto || this.legalModal ||
                 this.reviewsModal || this.helpModal || this.switchingStudio ||
-                this.firstLaunchPermsModal
+                this.firstLaunchPermsModal || this.promoHubModal ||
+                this.rescheduleModal || this.membershipBookModal
             );
-            document.documentElement.classList.toggle('modal-scroll-lock', locked);
-            document.body.classList.toggle('modal-scroll-lock', locked);
+            if (window.ScrollLock) {
+                window.ScrollLock.set(locked);
+            } else {
+                document.documentElement.classList.toggle('modal-scroll-lock', locked);
+                document.body.classList.toggle('modal-scroll-lock', locked);
+            }
         },
 
         printClientHelp() {

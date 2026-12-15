@@ -15,7 +15,7 @@ $assetVer = (string) ($appConfig['appVersion'] ?? '1');
 <head>
     <?php require dirname(__DIR__) . '/layouts/head.php'; ?>
 </head>
-<body class="min-h-screen !bg-[#0D0D10] !text-zinc-100 antialiased selection:bg-[#C5A880]/30 selection:text-white" x-data="superAdminApp()" x-init="init()">
+<body class="min-h-screen !bg-[#0D0D10] !text-zinc-100 antialiased selection:bg-[#C5A880]/30 selection:text-white" x-data="superAdminApp()" x-init="init()" x-effect="syncBodyScroll()">
 
     <!-- Toast flotante -->
     <div x-show="toast.show" x-cloak x-transition

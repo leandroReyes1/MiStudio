@@ -143,6 +143,16 @@ function superAdminApp() {
             this._toastTimer = setTimeout(() => { this.toast.show = false; }, 4200);
         },
 
+        syncBodyScroll() {
+            const locked = Boolean(this.createOpen || this.manageOpen || this.payModalOpen || this.paymentsOpen);
+            if (window.ScrollLock) {
+                window.ScrollLock.set(locked);
+            } else {
+                document.documentElement.classList.toggle('modal-scroll-lock', locked);
+                document.body.classList.toggle('modal-scroll-lock', locked);
+            }
+        },
+
         async checkAuth() {
             this.authState = 'checking';
             this.authError = '';

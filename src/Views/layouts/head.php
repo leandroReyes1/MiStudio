@@ -297,7 +297,17 @@
 
     /* ================================================================ Modo Claro (Base Editorial) */
     html, body { overflow-x: clip; max-width: 100%; }
-    html.modal-scroll-lock, body.modal-scroll-lock { overflow: hidden !important; overscroll-behavior: none; }
+    html.modal-scroll-lock, body.modal-scroll-lock {
+        overflow: hidden !important;
+        overscroll-behavior: none !important;
+        touch-action: none;
+    }
+    html.modal-scroll-lock .ms-modal-body,
+    html.modal-scroll-lock .overflow-y-auto,
+    html.modal-scroll-lock .overflow-auto {
+        overscroll-behavior: contain !important;
+        touch-action: pan-y;
+    }
     .overflow-y-auto {
         overscroll-behavior: contain;
         scrollbar-width: thin;
