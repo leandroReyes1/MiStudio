@@ -98,7 +98,8 @@ function portal() {
         devResetCode: null,
         pendingGoogle: null,
         profileModal: false,
-        profileTab: 'appointments', // 'appointments' | 'orders' | 'profile'
+        profileTab: 'menu', // 'menu' | 'appointments' | 'orders' | 'cart' | 'promotions' | 'studios' | 'profile'
+        lastProfileSection: null,
         profileForm: { name: '', phone: '', email: '', current_password: '', new_password: '' },
         profileErrors: {},
         profileSaving: false,
@@ -2115,16 +2116,49 @@ function portal() {
             }
         },
 
-        async openProfile(tab = 'appointments') {
+        get profileSectionTitle() {
+            const titles = {
+                menu: 'Mi cuenta',
+                appointments: 'Mis Citas',
+                orders: 'Mis Compras',
+                cart: 'Mi Carrito',
+                promotions: 'Promociones',
+                studios: 'Mis Estudios',
+                profile: 'Editar perfil',
+            };
+            return titles[this.profileTab] || 'Mi cuenta';
+        },
+
+        toggleProfileMenu() {
+            if (this.profileTab === 'menu') {
+                if (this.lastProfileSection && this.lastProfileSection !== 'menu') {
+                    this.switchProfileTab(this.lastProfileSection);
+                }
+                return;
+            }
+            this.lastProfileSection = this.profileTab;
+            this.profileTab = 'menu';
+        },
+
+        openCartShortcut() {
+            if (this.client) {
+                this.openProfile('cart');
+            } else {
+                this.openCart();
+            }
+        },
+
+        async openProfile(tab = 'menu') {
             if (!this.client) {
                 this.openProfileTabAfterAuth = tab;
                 this._savePendingProfileTabStorage(tab);
                 this.openAuth('login');
                 return;
             }
-            if ((tab === 'orders' || tab === 'cart') && !this.showProducts) tab = 'appointments';
-            if (tab === 'promotions' && !this.config.enable_promotions) tab = 'appointments';
+            if ((tab === 'orders' || tab === 'cart') && !this.showProducts) tab = 'menu';
+            if (tab === 'promotions' && !this.config.enable_promotions) tab = 'menu';
             this.profileTab = tab;
+            this.lastProfileSection = tab !== 'menu' ? tab : null;
             this.syncProfileForm();
             this.profileModal = true;
             if (!this.myStudios.length) this.loadMyStudios();
@@ -2137,6 +2171,9 @@ function portal() {
         async switchProfileTab(tab) {
             if ((tab === 'orders' || tab === 'cart') && !this.showProducts) return;
             if (tab === 'promotions' && !this.config.enable_promotions) return;
+            if (tab !== 'menu') {
+                this.lastProfileSection = tab;
+            }
             this.profileTab = tab;
             if (tab === 'appointments') await this.loadMyAppointments();
             if (tab === 'orders' && this.showProducts) await this.loadMyOrders();

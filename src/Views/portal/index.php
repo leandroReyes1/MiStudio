@@ -76,7 +76,7 @@
             <!-- Acciones derechas (Desktop/Tablet): Mi Carrito + Chat + Cuenta/Perfil + Tema -->
             <div class="hidden md:flex items-center gap-1.5 sm:gap-2 text-xs">
                 <!-- Botón Mi Carrito consistente en escritorio, tablet y móvil -->
-                <button type="button" x-show="showProducts" @click="openCart()"
+                <button type="button" x-show="showProducts" @click="openCartShortcut()"
                         class="relative grid h-10 w-10 place-items-center rounded-full bg-slate-100 text-slate-700 hover:bg-soft hover:text-soft-contrast transition"
                         title="Mi carrito" aria-label="Mi carrito">
                     <svg class="h-[18px] w-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13 5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm-8 2a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z"/></svg>
@@ -112,8 +112,8 @@
                                   class="absolute -right-1 -top-1 grid min-w-[18px] h-[18px] place-items-center rounded-full bg-rose-600 px-1 text-[10px] font-extrabold text-white shadow-sm"
                                   x-text="unreadNotifications > 9 ? '9+' : unreadNotifications"></span>
                         </button>
-                        <!-- Ícono de perfil del usuario (Mis citas · Mis compras · Editar perfil) -->
-                        <button type="button" @click="openProfile('appointments')"
+                        <!-- Ícono de perfil del usuario (Menú vertical: Mis Citas · Mis Compras · Promociones · Mis Estudios) -->
+                        <button type="button" @click="openProfile('menu')"
                                 class="relative inline-flex min-h-[40px] items-center gap-2 rounded-full bg-soft pl-1.5 pr-3.5 py-1 font-semibold text-soft-contrast ring-1 ring-brand/30 hover:opacity-95 transition"
                                 title="Mi perfil, citas y compras" aria-label="Mi perfil">
                             <span class="grid h-7 w-7 shrink-0 place-items-center overflow-hidden rounded-full bg-brand text-[11px] font-extrabold text-brand-contrast">
@@ -1972,117 +1972,207 @@
     <!-- ============================================================ MODAL UNIFICADO: Mi Perfil · Mis citas · Mis compras -->
     <div x-show="profileModal" x-transition.opacity class="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-[#121214]/65 p-0 md:p-4 backdrop-blur-sm" @click.self="profileModal = false" @keydown.escape.window="profileModal = false">
         <div class="ms-modal-sheet bg-white shadow-2xl">
-            <!-- Cabecera del perfil -->
-            <div class="shrink-0 border-b border-slate-100 px-5 sm:px-6 pt-5 pb-4">
-                <div class="flex items-start justify-between gap-3">
-                    <div class="flex min-w-0 items-center gap-3">
-                        <div class="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-2xl bg-brand text-base font-extrabold text-brand-contrast shadow-sm ring-1 ring-black/5">
+            <!-- Cabecera del perfil (limpia, sin barra horizontal que corte textos) -->
+            <div class="shrink-0 border-b border-slate-100 px-4 sm:px-6 pt-4 sm:pt-5 pb-3.5 sm:pb-4">
+                <div class="flex items-center justify-between gap-2.5">
+                    <div class="flex min-w-0 flex-1 items-center gap-3">
+                        <div class="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-2xl bg-brand text-sm font-extrabold text-brand-contrast shadow-sm ring-1 ring-black/5">
                             <img x-show="client?.avatar_url && !clientAvatarBroken" :src="client?.avatar_url" @error="clientAvatarBroken = true" alt="" class="h-full w-full object-cover">
                             <span x-show="!client?.avatar_url || clientAvatarBroken" x-text="Fmt.initials(client?.name)"></span>
                         </div>
-                        <div class="min-w-0">
-                            <h2 class="truncate text-lg sm:text-xl font-extrabold text-slate-900" x-text="client?.name || 'Mi perfil'"></h2>
+                        <div class="min-w-0 flex-1">
+                            <h2 class="truncate text-base sm:text-lg font-extrabold text-slate-900" x-text="client?.name || 'Mi perfil'"></h2>
                             <p class="truncate text-xs text-slate-500">
                                 <span x-text="Fmt.phone(client?.phone)"></span>
                                 <span x-show="client?.email"> · <span x-text="client?.email"></span></span>
                             </p>
                         </div>
                     </div>
+
+                    <!-- Controles superiores derechos (>= 40x40px): Carrito · Menú (☰) · Cerrar (X) -->
                     <div class="flex items-center gap-1.5 shrink-0">
-                        <button type="button" @click="switchProfileTab(profileTab === 'profile' ? 'appointments' : 'profile')"
-                                class="grid h-9 w-9 place-items-center rounded-xl transition"
-                                :class="profileTab === 'profile' ? 'bg-brand text-brand-contrast shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-soft hover:text-soft-contrast'"
-                                :title="profileTab === 'profile' ? 'Volver a mis citas' : 'Editar mi perfil'"
-                                aria-label="Editar perfil">
-                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487 19.5 7.125M18.622 3.31a1.875 1.875 0 1 1 2.652 2.652L7.5 19.736l-4.5 1.264 1.264-4.5L18.622 3.31Z"/></svg>
+                        <button type="button" x-show="showProducts" @click="switchProfileTab('cart')"
+                                class="relative grid h-10 w-10 place-items-center rounded-xl transition"
+                                :class="profileTab === 'cart' ? 'bg-brand text-brand-contrast shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-soft hover:text-soft-contrast'"
+                                title="Mi Carrito" aria-label="Mi Carrito">
+                            <svg class="h-[19px] w-[19px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13 5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm-8 2a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z"/></svg>
+                            <span x-show="cartCount > 0"
+                                  class="absolute -right-1 -top-1 grid min-w-[18px] h-[18px] place-items-center rounded-full bg-brand px-1 text-[10px] font-extrabold text-brand-contrast shadow-sm ring-2 ring-white"
+                                  x-text="cartCount > 99 ? '99+' : cartCount"></span>
                         </button>
-                        <button type="button" @click="profileModal = false; openNotifications()"
-                                class="relative grid h-9 w-9 place-items-center rounded-xl bg-slate-100 text-slate-700 hover:bg-soft hover:text-soft-contrast transition"
-                                title="Notificaciones" aria-label="Notificaciones">
-                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0 1 18 14.158V11a6.002 6.002 0 0 0-4-5.659V5a2 2 0 1 0-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 1 1-6 0v-1m6 0H9"/></svg>
-                            <span x-show="unreadNotifications > 0"
-                                  class="absolute -right-1 -top-1 grid min-w-[16px] h-[16px] place-items-center rounded-full bg-rose-600 px-1 text-[9px] font-extrabold text-white"
-                                  x-text="unreadNotifications > 9 ? '9+' : unreadNotifications"></span>
+                        <button type="button" @click="toggleProfileMenu()"
+                                class="grid h-10 w-10 place-items-center rounded-xl transition"
+                                :class="profileTab === 'menu' ? 'bg-brand text-brand-contrast shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-soft hover:text-soft-contrast'"
+                                :title="profileTab === 'menu' ? 'Menú abierto' : 'Abrir menú de secciones'"
+                                :aria-expanded="profileTab === 'menu'"
+                                aria-label="Menú del perfil">
+                            <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
                         </button>
-                        <button type="button" @click="applyAppUpdate()"
-                                :disabled="applyingUpdate"
-                                class="relative grid h-9 w-9 place-items-center rounded-xl transition"
-                                :class="appUpdateCount > 0 ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-300 hover:bg-emerald-100' : 'bg-slate-100 text-slate-600 hover:bg-soft hover:text-soft-contrast'"
-                                :title="appUpdateCount > 0 ? `Hay ${appUpdateCount} actualización(es) disponible(s). Toca para actualizar.` : 'Buscar actualizaciones de MiStudio'"
-                                aria-label="Actualizar aplicación">
-                            <svg class="h-4 w-4" :class="applyingUpdate && 'animate-spin'" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99"/></svg>
-                            <span x-show="appUpdateCount > 0"
-                                  class="absolute -right-1 -top-1 grid min-w-[16px] h-[16px] place-items-center rounded-full bg-emerald-600 px-1 text-[9px] font-extrabold text-white shadow-sm"
-                                  x-text="appUpdateCount > 9 ? '9+' : appUpdateCount"></span>
-                        </button>
-                        <button type="button" @click="toggleTheme()"
-                                class="grid h-9 w-9 place-items-center rounded-xl bg-slate-100 text-slate-600 hover:bg-soft hover:text-soft-contrast transition md:hidden"
-                                :title="darkMode ? 'Cambiar a modo claro' : 'Cambiar a modo nocturno'"
-                                :aria-label="darkMode ? 'Cambiar a modo claro' : 'Cambiar a modo nocturno'">
-                            <svg x-show="!darkMode" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/></svg>
-                            <svg x-show="darkMode" class="h-4 w-4 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path stroke-linecap="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
-                        </button>
-                        <button type="button" @click="logoutClient()"
-                                class="grid h-9 w-9 place-items-center rounded-xl bg-slate-100 text-slate-600 hover:bg-rose-50 hover:text-rose-600 transition"
-                                title="Cerrar sesión" aria-label="Cerrar sesión">
-                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0-4-4m4 4H7m6 4v1a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h4a3 3 0 0 1 3 3v1"/></svg>
-                        </button>
-                        <button type="button" @click="profileModal = false" class="grid h-9 w-9 place-items-center rounded-xl text-slate-400 hover:bg-slate-100" aria-label="Cerrar">
-                            <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
+                        <button type="button" @click="profileModal = false"
+                                class="grid h-10 w-10 place-items-center rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-800 transition"
+                                title="Cerrar" aria-label="Cerrar">
+                            <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
                         </button>
                     </div>
                 </div>
 
-                <!-- Barra unificada y desplazable de 5 pestañas (móvil, tablet y escritorio) -->
-                <div x-show="profileTab !== 'profile'" class="no-scrollbar mt-4 flex items-center gap-1 overflow-x-auto rounded-2xl bg-slate-100 p-1 text-xs font-bold">
-                    <button type="button" @click="switchProfileTab('appointments')"
-                            class="inline-flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-xl px-3 py-2 whitespace-nowrap transition"
-                            :class="profileTab === 'appointments' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'">
-                        <svg class="h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2Z"/></svg>
-                        <span>Mis Citas</span>
-                        <span x-show="upcomingAppointmentsCount > 0" class="rounded-full bg-brand px-1.5 py-0.5 text-[10px] font-extrabold text-brand-contrast" x-text="upcomingAppointmentsCount"></span>
+                <!-- Encabezado contextual al ver una sección específica (con botón ← Menú) -->
+                <div x-show="profileTab !== 'menu'" class="mt-3 flex items-center justify-between gap-3 border-t border-slate-100 pt-3">
+                    <button type="button" @click="switchProfileTab('menu')"
+                            class="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-soft hover:text-soft-contrast transition">
+                        <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4"><path stroke-linecap="round" stroke-linejoin="round" d="m15 19-7-7 7-7"/></svg>
+                        <span>Menú</span>
                     </button>
-                    <button type="button" x-show="showProducts" @click="switchProfileTab('orders')"
-                            class="inline-flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-xl px-3 py-2 whitespace-nowrap transition"
-                            :class="profileTab === 'orders' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'">
-                        <svg class="h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2m-6 7h6m-6 4h4"/></svg>
-                        <span>Mis Compras</span>
-                        <span x-show="activeOrdersCount > 0" class="rounded-full bg-brand px-1.5 py-0.5 text-[10px] font-extrabold text-brand-contrast" x-text="activeOrdersCount"></span>
-                    </button>
-                    <button type="button" x-show="showProducts" @click="switchProfileTab('cart')"
-                            class="inline-flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-xl px-3 py-2 whitespace-nowrap transition"
-                            :class="profileTab === 'cart' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'">
-                        <svg class="h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13 5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm-8 2a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z"/></svg>
-                        <span>Mi Carrito</span>
-                        <span x-show="cartCount > 0" class="rounded-full bg-brand px-1.5 py-0.5 text-[10px] font-extrabold text-brand-contrast" x-text="cartCount > 99 ? '99+' : cartCount"></span>
-                    </button>
-                    <button type="button" x-show="config.enable_promotions" @click="switchProfileTab('promotions')"
-                            class="inline-flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-xl px-3 py-2 whitespace-nowrap transition"
-                            :class="profileTab === 'promotions' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'">
-                        <svg class="h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v13m0-13V6a2 2 0 1 1 2 2h-2Zm0 0V5.5A2.5 2.5 0 1 0 9.5 8H12Zm-7 4h14M5 12a2 2 0 1 1 0-4h14a2 2 0 1 1 0 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>
-                        <span>Promociones</span>
-                    </button>
-                    <button type="button" @click="switchProfileTab('studios')"
-                            class="inline-flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-xl px-3 py-2 whitespace-nowrap transition"
-                            :class="profileTab === 'studios' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'">
-                        <svg class="h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 21h16.5M4.5 3h15M5.25 3v18m13.5-18v18M9 6.75h1.5m-1.5 3h1.5m-1.5 3h1.5m3-6H15m-1.5 3H15m-1.5 3H15M9 21v-3.375c0-.621.504-1.125 1.125-1.125h3.75c.621 0 1.125.504 1.125 1.125V21"/></svg>
-                        <span>Mis Estudios</span>
-                        <span x-show="myStudios.length > 1" class="rounded-full bg-slate-200 px-1.5 py-0.5 text-[10px] font-extrabold text-slate-700" x-text="myStudios.length"></span>
-                    </button>
-                </div>
-
-                <!-- Encabezado contextual al editar perfil -->
-                <div x-show="profileTab === 'profile'" class="mt-3 flex items-center justify-between">
-                    <span class="text-xs font-bold uppercase tracking-wider text-brand">Editar perfil</span>
-                    <button type="button" @click="switchProfileTab('appointments')" class="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-slate-900 transition">
-                        <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m15 19-7-7 7-7"/></svg>
-                        Volver
-                    </button>
+                    <h3 class="truncate text-sm font-extrabold text-slate-900" x-text="profileSectionTitle"></h3>
                 </div>
             </div>
 
-            <!-- Contenido desplazable según pestaña -->
-            <div class="overflow-y-auto p-5 sm:p-6">
+            <!-- Contenido desplazable según sección -->
+            <div class="overflow-y-auto p-4 sm:p-6">
+
+                <!-- MENÚ VERTICAL PRINCIPAL (1 opción por fila, ancho completo, sin cortes) -->
+                <div x-show="profileTab === 'menu'" class="space-y-4">
+                    <div class="space-y-2">
+                        <p class="px-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">Navegación</p>
+
+                        <!-- 1) Mis Citas -->
+                        <button type="button" @click="switchProfileTab('appointments')"
+                                class="flex min-h-[60px] w-full items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-left transition hover:border-brand/50 hover:bg-soft/35 active:scale-[0.99]">
+                            <span class="flex min-w-0 items-center gap-3.5">
+                                <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-soft text-brand-ink">
+                                    <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2Z"/></svg>
+                                </span>
+                                <span class="min-w-0">
+                                    <span class="block text-sm font-extrabold text-slate-900">Mis Citas</span>
+                                    <span class="block text-xs text-slate-500">Próximas reservas, reagendar e historial</span>
+                                </span>
+                            </span>
+                            <span class="flex shrink-0 items-center gap-2">
+                                <span x-show="upcomingAppointmentsCount > 0"
+                                      class="rounded-full bg-brand px-2 py-0.5 text-[11px] font-extrabold text-brand-contrast"
+                                      x-text="upcomingAppointmentsCount"></span>
+                                <svg class="h-4 w-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="m9 5 7 7-7 7"/></svg>
+                            </span>
+                        </button>
+
+                        <!-- 2) Mis Compras -->
+                        <button type="button" x-show="showProducts" @click="switchProfileTab('orders')"
+                                class="flex min-h-[60px] w-full items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-left transition hover:border-brand/50 hover:bg-soft/35 active:scale-[0.99]">
+                            <span class="flex min-w-0 items-center gap-3.5">
+                                <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-soft text-brand-ink">
+                                    <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2m-6 7h6m-6 4h4"/></svg>
+                                </span>
+                                <span class="min-w-0">
+                                    <span class="block text-sm font-extrabold text-slate-900">Mis Compras</span>
+                                    <span class="block text-xs text-slate-500">Pedidos de tienda y mis direcciones</span>
+                                </span>
+                            </span>
+                            <span class="flex shrink-0 items-center gap-2">
+                                <span x-show="activeOrdersCount > 0"
+                                      class="rounded-full bg-brand px-2 py-0.5 text-[11px] font-extrabold text-brand-contrast"
+                                      x-text="activeOrdersCount"></span>
+                                <svg class="h-4 w-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="m9 5 7 7-7 7"/></svg>
+                            </span>
+                        </button>
+
+                        <!-- 3) Promociones (Tarjetas de Lealtad QR y Membresías) -->
+                        <button type="button" x-show="config.enable_promotions" @click="switchProfileTab('promotions')"
+                                class="flex min-h-[60px] w-full items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-left transition hover:border-brand/50 hover:bg-soft/35 active:scale-[0.99]">
+                            <span class="flex min-w-0 items-center gap-3.5">
+                                <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-soft text-brand-ink">
+                                    <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v13m0-13V6a2 2 0 1 1 2 2h-2Zm0 0V5.5A2.5 2.5 0 1 0 9.5 8H12Zm-7 4h14M5 12a2 2 0 1 1 0-4h14a2 2 0 1 1 0 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>
+                                </span>
+                                <span class="min-w-0">
+                                    <span class="block text-sm font-extrabold text-slate-900">Promociones</span>
+                                    <span class="block text-xs text-slate-500">Tarjetas de Lealtad QR y Membresías</span>
+                                </span>
+                            </span>
+                            <svg class="h-4 w-4 shrink-0 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="m9 5 7 7-7 7"/></svg>
+                        </button>
+
+                        <!-- 4) Mis Estudios -->
+                        <button type="button" @click="switchProfileTab('studios')"
+                                class="flex min-h-[60px] w-full items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-left transition hover:border-brand/50 hover:bg-soft/35 active:scale-[0.99]">
+                            <span class="flex min-w-0 items-center gap-3.5">
+                                <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-soft text-brand-ink">
+                                    <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 21h16.5M4.5 3h15M5.25 3v18m13.5-18v18M9 6.75h1.5m-1.5 3h1.5m-1.5 3h1.5m3-6H15m-1.5 3H15m-1.5 3H15M9 21v-3.375c0-.621.504-1.125 1.125-1.125h3.75c.621 0 1.125.504 1.125 1.125V21"/></svg>
+                                </span>
+                                <span class="min-w-0">
+                                    <span class="block text-sm font-extrabold text-slate-900">Mis Estudios</span>
+                                    <span class="block text-xs text-slate-500">Estudios vinculados a tu cuenta</span>
+                                </span>
+                            </span>
+                            <span class="flex shrink-0 items-center gap-2">
+                                <span x-show="myStudios.length > 1"
+                                      class="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-extrabold text-slate-700"
+                                      x-text="myStudios.length"></span>
+                                <svg class="h-4 w-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="m9 5 7 7-7 7"/></svg>
+                            </span>
+                        </button>
+                    </div>
+
+                    <!-- Ajustes de cuenta y utilidades -->
+                    <div class="border-t border-slate-100 pt-4 space-y-2">
+                        <p class="px-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">Mi cuenta</p>
+
+                        <button type="button" @click="switchProfileTab('profile')"
+                                class="flex min-h-[48px] w-full items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/70 px-4 py-2.5 text-left text-xs font-bold text-slate-800 hover:bg-soft/45 transition">
+                            <span class="flex items-center gap-3">
+                                <svg class="h-4 w-4 text-slate-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487 19.5 7.125M18.622 3.31a1.875 1.875 0 1 1 2.652 2.652L7.5 19.736l-4.5 1.264 1.264-4.5L18.622 3.31Z"/></svg>
+                                <span>Editar mis datos y foto de perfil</span>
+                            </span>
+                            <svg class="h-4 w-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m9 5 7 7-7 7"/></svg>
+                        </button>
+
+                        <button type="button" @click="profileModal = false; openNotifications()"
+                                class="flex min-h-[48px] w-full items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/70 px-4 py-2.5 text-left text-xs font-bold text-slate-800 hover:bg-soft/45 transition">
+                            <span class="flex items-center gap-3">
+                                <svg class="h-4 w-4 text-slate-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0 1 18 14.158V11a6.002 6.002 0 0 0-4-5.659V5a2 2 0 1 0-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 1 1-6 0v-1m6 0H9"/></svg>
+                                <span>Notificaciones</span>
+                            </span>
+                            <span class="flex items-center gap-2">
+                                <span x-show="unreadNotifications > 0"
+                                      class="rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-extrabold text-white"
+                                      x-text="unreadNotifications > 9 ? '9+' : unreadNotifications"></span>
+                                <svg class="h-4 w-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m9 5 7 7-7 7"/></svg>
+                            </span>
+                        </button>
+
+                        <button type="button" @click="applyAppUpdate()" :disabled="applyingUpdate"
+                                class="flex min-h-[48px] w-full items-center justify-between gap-3 rounded-2xl border px-4 py-2.5 text-left text-xs font-bold transition"
+                                :class="appUpdateCount > 0 ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100' : 'border-slate-200/80 bg-slate-50/70 text-slate-700 hover:bg-soft/45'">
+                            <span class="flex items-center gap-3">
+                                <svg class="h-4 w-4" :class="applyingUpdate && 'animate-spin'" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99"/></svg>
+                                <span x-text="appUpdateCount > 0 ? `Actualizar aplicación (${appUpdateCount})` : 'Buscar actualizaciones'"></span>
+                            </span>
+                            <span x-show="appUpdateCount > 0" class="rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-extrabold text-white">Nueva</span>
+                        </button>
+
+                        <button type="button" @click="toggleTheme()"
+                                class="flex md:hidden min-h-[48px] w-full items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/70 px-4 py-2.5 text-left text-xs font-bold text-slate-700 hover:bg-soft/45 transition">
+                            <span class="flex items-center gap-3">
+                                <svg x-show="!darkMode" class="h-4 w-4 text-slate-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/></svg>
+                                <svg x-show="darkMode" class="h-4 w-4 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path stroke-linecap="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+                                <span x-text="darkMode ? 'Cambiar a modo claro' : 'Cambiar a modo nocturno'"></span>
+                            </span>
+                        </button>
+
+                        <button type="button" x-show="!isStandalone" @click="profileModal = false; promptInstallPwa()"
+                                class="flex min-h-[48px] w-full items-center justify-between gap-3 rounded-2xl border border-brand/35 bg-soft/60 px-4 py-2.5 text-left text-xs font-bold text-soft-contrast hover:bg-soft transition">
+                            <span class="flex items-center gap-3">
+                                <svg class="h-4 w-4 text-brand" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2M7 10l5 5 5-5M12 15V3"/></svg>
+                                <span>Instalar App del estudio</span>
+                            </span>
+                            <span class="rounded-lg bg-brand/20 px-2 py-0.5 text-[10px] font-extrabold">PWA</span>
+                        </button>
+
+                        <button type="button" @click="logoutClient()"
+                                class="flex min-h-[48px] w-full items-center gap-3 rounded-2xl border border-rose-200/70 bg-rose-50/50 px-4 py-2.5 text-left text-xs font-bold text-rose-700 hover:bg-rose-50 transition">
+                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0-4-4m4 4H7m6 4v1a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h4a3 3 0 0 1 3 3v1"/></svg>
+                            <span>Cerrar sesión</span>
+                        </button>
+                    </div>
+                </div>
 
                 <!-- TAB 1: EDITAR PERFIL (solo datos personales y foto de perfil) -->
                 <div x-show="profileTab === 'profile'" class="space-y-4">
@@ -2175,7 +2265,7 @@
                         </div>
 
                         <div class="grid grid-cols-2 gap-2.5 pt-1">
-                            <button type="button" @click="syncProfileForm(); switchProfileTab('appointments')"
+                            <button type="button" @click="syncProfileForm(); switchProfileTab('menu')"
                                     class="btn-light min-h-[44px] w-full py-2.5 text-sm font-bold">
                                 Cancelar
                             </button>
@@ -2640,18 +2730,6 @@
                         <p class="font-semibold text-slate-700">Este es tu primer estudio en MiStudio</p>
                         <p class="mt-1 text-xs">Cuando visites otros negocios que usen MiStudio con esta misma cuenta, aparecerán aquí para cambiar en un toque.</p>
                     </div>
-
-                    <!-- Botón discreto Instalar App dentro de Perfil (móvil/tablet cuando no está instalada) -->
-                    <div x-show="!isStandalone" class="pt-2 border-t border-slate-100">
-                        <button type="button" @click="profileModal = false; promptInstallPwa()"
-                                class="flex w-full items-center justify-between gap-3 rounded-2xl border border-brand/35 bg-soft/60 px-4 py-3 text-left text-xs font-bold text-soft-contrast hover:bg-soft transition">
-                            <span class="flex items-center gap-2.5">
-                                <svg class="h-4 w-4 text-brand" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2M7 10l5 5 5-5M12 15V3"/></svg>
-                                <span>Instalar App del estudio</span>
-                            </span>
-                            <span class="rounded-lg bg-brand/20 px-2 py-0.5 text-[10px] font-extrabold">PWA</span>
-                        </button>
-                    </div>
                 </div>
             </div>
         </div>
@@ -2685,7 +2763,7 @@
                 <button type="button" @click="scrollToSection('servicios')" class="hover:text-[#C5A880] transition">Servicios</button>
                 <button type="button" x-show="showProducts" @click="scrollToSection('productos')" class="hover:text-[#C5A880] transition">Productos</button>
                 <button type="button" @click="scrollToSection('agendar')" class="text-[#C5A880] hover:text-white transition">Agendar cita</button>
-                <button type="button" x-show="showProducts" @click="openCart()" class="hover:text-[#C5A880] transition">
+                <button type="button" x-show="showProducts" @click="openCartShortcut()" class="hover:text-[#C5A880] transition">
                     Carrito<span x-show="cartCount > 0" class="ml-1 rounded-full bg-brand px-1.5 py-0.5 text-[10px] font-extrabold text-brand-contrast" x-text="cartCount"></span>
                 </button>
                 <button type="button" @click="openChat()" class="hover:text-[#C5A880] transition">
@@ -2700,7 +2778,7 @@
                     </span>
                 </button>
                 <button type="button" @click="helpModal = true" class="hover:text-[#C5A880] transition">Ayuda</button>
-                <button type="button" x-show="client" @click="openProfile('appointments')" class="hover:text-[#C5A880] transition">Mi perfil</button>
+                <button type="button" x-show="client" @click="openProfile('menu')" class="hover:text-[#C5A880] transition">Mi perfil</button>
                 <button type="button" x-show="!client" @click="openAuth('login')" class="hover:text-[#C5A880] transition">Iniciar sesión</button>
             </nav>
 
@@ -3287,9 +3365,9 @@
             </button>
 
             <!-- Mi Carrito (consistente en móvil, tablet y escritorio cuando Productos está activo) -->
-            <button type="button" x-show="showProducts" @click="openCart()"
+            <button type="button" x-show="showProducts" @click="openCartShortcut()"
                     class="relative flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl py-1 transition"
-                    :class="cartModal ? 'text-brand font-bold' : 'text-slate-500 hover:text-slate-900'"
+                    :class="(cartModal || (profileModal && profileTab === 'cart')) ? 'text-brand font-bold' : 'text-slate-500 hover:text-slate-900'"
                     aria-label="Mi carrito">
                 <span class="relative">
                     <svg class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13 5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm-8 2a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z"/></svg>
@@ -3300,8 +3378,8 @@
                 <span class="truncate text-[10px] leading-none">Carrito</span>
             </button>
 
-            <!-- Perfil del usuario (único punto de acceso a cuenta: Mis Citas · Mis Compras · Mi Carrito · Promociones · Mis Estudios) -->
-            <button type="button" @click="client ? openProfile('appointments') : (mobileMenuOpen = true)"
+            <!-- Perfil del usuario (único punto de acceso a cuenta con menú vertical) -->
+            <button type="button" @click="client ? openProfile('menu') : (mobileMenuOpen = true)"
                     class="relative flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl py-1 transition"
                     :class="(mobileMenuOpen || profileModal) ? 'text-brand font-bold' : 'text-slate-500 hover:text-slate-900'"
                     aria-label="Abrir perfil">
