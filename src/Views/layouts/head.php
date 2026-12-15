@@ -16,7 +16,7 @@
 <title><?= $e($title) ?></title>
 <?php
     $seoData = is_array($seo ?? null) ? $seo : [];
-    $seoDesc = (string) ($seoData['description'] ?? 'MiStudio · Reservas de citas en línea, pagos y tienda para tu estudio.');
+    $seoDesc = (string) ($seoData['description'] ?? 'MiStudio · Reservas de citas en línea, pagos y tienda para estéticas, barberías, estudios de uñas, pestañas y cejas, spas y estudios de arte corporal (tatuajes, piercing y micropigmentación).');
     $seoKeywords = $seoData['keywords'] ?? null;
     $seoAuthor = $seoData['author'] ?? null;
     $seoPublisher = $seoData['publisher'] ?? null;

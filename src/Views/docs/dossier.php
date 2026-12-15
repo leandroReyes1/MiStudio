@@ -144,7 +144,7 @@
                     <img src="<?= $e($basePath) ?>/assets/brand/app-icon-192.png" alt="MiStudio" class="h-11 w-11 rounded-2xl shadow-md ring-1 ring-[#C8AA7E]/40">
                     <div>
                         <p class="font-['Plus_Jakarta_Sans'] text-xl font-extrabold tracking-tight text-white">Mi<span class="text-[#C8AA7E]">Studio</span></p>
-                        <p class="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#C8AA7E]">Belleza · Estética</p>
+                        <p class="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#C8AA7E]">Belleza · Estética · Arte Corporal</p>
                     </div>
                 </div>
                 <div class="text-left sm:text-right">
@@ -201,7 +201,7 @@
     <section class="doc-muted-box doc-avoid-break rounded-3xl p-5 sm:p-6">
         <p class="text-[11px] font-extrabold uppercase tracking-[0.18em] doc-gold-text">Alcance del ecosistema</p>
         <p class="mt-1.5 text-sm leading-relaxed text-slate-700">
-            Diseñado específicamente para <strong>salones de belleza, estudios de pestañas, uñas y cejas, barberías, spas, clínicas y consultorios estéticos</strong>, y cualquier espacio de cuidado personal que opere por citas y busque proyectar una imagen de lujo sin depender de agendas físicas ni saturar su WhatsApp personal.
+            Diseñado específicamente para <strong>estéticas, barberías, estudios de pestañas, uñas y cejas, spas, clínicas estéticas y estudios de arte corporal (tatuajes, piercing y micropigmentación)</strong> que operan por citas y buscan proyectar una imagen de lujo sin depender de agendas físicas ni saturar su WhatsApp personal.
         </p>
     </section>
 
@@ -396,7 +396,7 @@
                 <img src="<?= $e($basePath) ?>/assets/brand/app-icon-192.png" alt="MiStudio" class="h-10 w-10 rounded-xl">
                 <div>
                     <p class="font-['Plus_Jakarta_Sans'] text-lg font-extrabold text-white">Mi<span class="text-[#C8AA7E]">Studio</span></p>
-                    <p class="text-xs text-[#9CA3AF]">Digitaliza la operación completa de tu negocio de belleza y estética.</p>
+                    <p class="text-xs text-[#9CA3AF]">Digitaliza la operación completa de tu estudio de belleza, estética o arte corporal.</p>
                 </div>
             </div>
             <a href="https://nagualstudio.tech/" target="_blank" rel="noopener noreferrer"

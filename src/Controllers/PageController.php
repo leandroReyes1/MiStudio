@@ -804,8 +804,8 @@ final class PageController extends Controller
         $basePath = rtrim((string) ($this->settings['app']['base_path'] ?? ''), '/');
         $canonical = $origin . $basePath . '/';
         $ogImage = $this->brandOgImage($request);
-        $title = 'MiStudio · Agenda online, cobros y app para negocios de belleza y estética';
-        $description = 'Plataforma todo en uno para salones de belleza, clínicas estéticas, estudios de uñas, pestañas, barberías y spas. Citas 24/7, cobros con Mercado Pago, tienda en línea y tu propia app instalable.';
+        $title = 'MiStudio · Agenda online, cobros y app para belleza, estética y arte corporal';
+        $description = 'Plataforma todo en uno para estéticas, barberías, estudios de uñas, pestañas y cejas, spas y estudios de arte corporal (tatuajes, piercing y micropigmentación). Citas 24/7, cobros con Mercado Pago, tienda en línea y tu propia app instalable.';
 
         $favicon192 = $origin . $basePath . '/favicon-192x192.png';
         $jsonLd = [
@@ -817,7 +817,7 @@ final class PageController extends Controller
                     'url'           => $canonical,
                     'name'          => 'MiStudio',
                     'alternateName' => ['MiStudio Style', 'MiStudio Belleza y Estética'],
-                    'description'   => 'Plataforma todo en uno de agenda online, cobros con Mercado Pago, tienda y app instalable para negocios de belleza y estética.',
+                    'description'   => 'Plataforma todo en uno de agenda online, cobros con Mercado Pago, tienda y app instalable para negocios de belleza, estética y arte corporal (tatuajes, piercing y micropigmentación).',
                     'inLanguage'    => 'es-MX',
                     'publisher'     => [
                         '@id' => $canonical . '#organization',
@@ -848,7 +848,7 @@ final class PageController extends Controller
                     'name'                => 'MiStudio',
                     'applicationCategory' => 'BusinessApplication',
                     'operatingSystem'     => 'Web, iOS, Android (PWA)',
-                    'description'         => 'Sistema de reservas 24/7, gestión de especialistas, cobros en línea con Mercado Pago, tienda de productos y aplicación web progresiva instalable para estudios de belleza, clínicas estéticas, barberías y spas.',
+                    'description'         => 'Sistema de reservas 24/7, gestión de especialistas, cobros en línea con Mercado Pago, tienda de productos y aplicación web progresiva instalable para estéticas, barberías, estudios de uñas, pestañas y cejas, spas y estudios de arte corporal (tatuajes, piercing y micropigmentación).',
                     'offers'              => [
                         '@type'         => 'AggregateOffer',
                         'priceCurrency' => 'MXN',
@@ -866,7 +866,7 @@ final class PageController extends Controller
                             'name'           => '¿Qué es MiStudio y para qué tipo de negocios funciona?',
                             'acceptedAnswer' => [
                                 '@type' => 'Answer',
-                                'text'  => 'MiStudio es una plataforma todo en uno diseñada para negocios de belleza y estética: salones de belleza, clínicas estéticas, estudios de uñas y pestañas, barberías, spas y cabinas de cuidado personal.',
+                                'text'  => 'MiStudio es una plataforma todo en uno diseñada para negocios de belleza, estética y arte corporal: estéticas, barberías, estudios de uñas, pestañas y cejas, spas y estudios de arte corporal (tatuajes, piercing y micropigmentación).',
                             ],
                         ],
                         [
@@ -893,7 +893,7 @@ final class PageController extends Controller
         return [
             'title'               => $title,
             'description'         => $description,
-            'keywords'            => 'agenda online belleza, sistema de citas estética, software para salones de belleza, agenda para lashistas, agenda para uñas, citas 24/7 mercado pago, app para barberías, gestión de spa, MiStudio, MiStudio Style',
+            'keywords'            => 'agenda online belleza, sistema de citas estética, software para salones de belleza, agenda para lashistas, agenda para uñas, citas 24/7 mercado pago, app para barberías, gestión de spa, agenda para estudios de tatuajes, citas piercing y micropigmentación, software arte corporal, MiStudio, MiStudio Style',
             'author'              => 'Nagual Tech Studio',
             'publisher'           => 'MiStudio',
             'application_name'    => 'MiStudio',
@@ -912,11 +912,11 @@ final class PageController extends Controller
             'image'               => $ogImage,
             'image_width'         => 1200,
             'image_height'        => 630,
-            'image_alt'           => 'MiStudio - Plataforma de citas y gestión para belleza y estética',
+            'image_alt'           => 'MiStudio - Plataforma de citas y gestión para belleza, estética y arte corporal',
             'twitter_site'        => '@mistudio.style',
             'twitter_title'       => 'MiStudio',
-            'twitter_description' => 'Citas 24/7, cobros con Mercado Pago, tienda online y tu propia app instalable para salones, clínicas estéticas, estudios de uñas, pestañas y spas.',
-            'twitter_image_alt'   => 'MiStudio - Infraestructura digital para belleza y estética',
+            'twitter_description' => 'Citas 24/7, cobros con Mercado Pago, tienda online y tu propia app instalable para estéticas, barberías, estudios de uñas, pestañas y cejas, spas y estudios de arte corporal (tatuajes, piercing y micropigmentación).',
+            'twitter_image_alt'   => 'MiStudio - Infraestructura digital para belleza, estética y arte corporal',
             'favicon'             => null,
             'json_ld'             => $jsonLd,
         ];

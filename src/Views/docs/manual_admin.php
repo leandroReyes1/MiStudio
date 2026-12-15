@@ -188,7 +188,7 @@ $dossierLink = $basePath . '/dossier' . ($fromAdmin ? '?from=admin' : '') . ($te
 
         <ol class="space-y-2.5 text-xs sm:text-sm leading-relaxed text-slate-700 list-decimal pl-5">
             <li><strong>Abre Configuración → Nombre del negocio, estudio o local:</strong> Pulsa el botón <strong>✏️ Editar</strong> en la parte superior de la tarjeta para desbloquear los campos.</li>
-            <li><strong>Sube tu logotipo y datos clave:</strong> Ingresa el nombre comercial, subtítulo/frase, cómo llamas a tu equipo en singular (ej. <em>Especialista</em>, <em>Barbero</em>, <em>Terapeuta</em>), dirección, enlace de Google Maps/Waze, WhatsApp del local y redes sociales (Instagram, Facebook, TikTok, X, Threads).</li>
+            <li><strong>Sube tu logotipo y datos clave:</strong> Ingresa el nombre comercial, subtítulo/frase, cómo llamas a tu equipo en singular (ej. <em>Especialista</em>, <em>Barbero</em>, <em>Tatuador</em>, <em>Perforador</em>, <em>Terapeuta</em>), dirección, enlace de Google Maps/Waze, WhatsApp del local y redes sociales (Instagram, Facebook, TikTok, X, Threads).</li>
             <li><strong>Agrega tu aviso de políticas:</strong> En <em>Aviso / políticas antes de confirmar</em> escribe reglas clave (ej. tolerancia de 10 minutos) que el cliente leerá justo antes de agendar. Pulsa <strong>Guardar cambios</strong>.</li>
             <li><strong>Tema claro o nocturno:</strong> Usa el ícono de luna/sol al pie del menú lateral para alternar entre modo claro y oscuro en cualquier momento.</li>
             <li><strong>Instala el Panel Admin como App (PWA):</strong>
@@ -234,7 +234,7 @@ $dossierLink = $basePath . '/dossier' . ($fromAdmin ? '?from=admin' : '') . ($te
         </div>
 
         <ol class="space-y-2 text-xs sm:text-sm leading-relaxed text-slate-700 list-decimal pl-5">
-            <li>Entra a <strong>Servicios</strong>, crea tus <strong>Categorías</strong> (ej. Uñas, Pestañas, Barbería, Faciales) y pulsa <strong>+ Nuevo servicio</strong>.</li>
+            <li>Entra a <strong>Servicios</strong>, crea tus <strong>Categorías</strong> (ej. Uñas, Pestañas, Cejas, Barbería, Tatuajes, Piercing, Micropigmentación, Faciales) y pulsa <strong>+ Nuevo servicio</strong>.</li>
             <li>Completa nombre, descripción, <strong>Precio</strong>, <strong>Duración (min)</strong> y <strong>Limpieza / buffer (min)</strong>. El sistema bloquea internamente <em>Duración + Buffer</em> en bloques de <strong>15 minutos</strong>, evitando que dos citas se empalmen, mientras tus clientes solo ven la duración del servicio.</li>
             <li>Si activaste <strong>Retoques</strong> en Configuración, agrega el <strong>Precio del retoque</strong> (opcional) al crear o editar cada servicio. Los clientes que ya tuvieron cita previa verán la pestaña <em>Retoque</em> con ese precio especial.</li>
         </ol>

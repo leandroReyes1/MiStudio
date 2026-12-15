@@ -97,7 +97,7 @@
                 <div class="lg:col-span-6 space-y-5 sm:space-y-6 text-center lg:text-left">
                     <div class="inline-flex max-w-full items-center gap-2 rounded-full border border-[#C5A880]/35 bg-[#C5A880]/10 px-3 py-1.5 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider sm:tracking-widest text-[#E5D3B3]">
                         <span class="h-2 w-2 shrink-0 rounded-full bg-[#C5A880] animate-pulse"></span>
-                        <span class="leading-tight">Plataforma todo-en-uno para negocios de belleza</span>
+                        <span class="leading-tight">Plataforma todo-en-uno para belleza, estética y arte corporal</span>
                     </div>
 
                     <h1 class="font-['Plus_Jakarta_Sans'] text-[2rem] leading-[1.1] font-extrabold tracking-tight text-white sm:text-5xl lg:text-[3.4rem]">
@@ -270,18 +270,18 @@
 
         <!-- BANDA DE RUBROS IDEALES -->
         <section class="border-b border-slate-200/80 bg-white py-4 sm:py-5">
-            <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-center gap-2 sm:gap-x-6 sm:gap-y-2 px-4 text-[10px] sm:text-xs font-bold uppercase tracking-wider sm:tracking-widest text-slate-500">
-                <span class="rounded-full bg-slate-50 px-2.5 py-1 sm:bg-transparent sm:p-0">Estéticas</span>
-                <span class="hidden sm:inline text-[#C5A880]">•</span>
-                <span class="rounded-full bg-slate-50 px-2.5 py-1 sm:bg-transparent sm:p-0">Barberías</span>
-                <span class="hidden sm:inline text-[#C5A880]">•</span>
-                <span class="rounded-full bg-slate-50 px-2.5 py-1 sm:bg-transparent sm:p-0">Lash &amp; Brow Studios</span>
-                <span class="hidden sm:inline text-[#C5A880]">•</span>
-                <span class="rounded-full bg-slate-50 px-2.5 py-1 sm:bg-transparent sm:p-0">Nail Bars</span>
-                <span class="hidden sm:inline text-[#C5A880]">•</span>
-                <span class="rounded-full bg-slate-50 px-2.5 py-1 sm:bg-transparent sm:p-0">Spas &amp; Faciales</span>
-                <span class="hidden sm:inline text-[#C5A880]">•</span>
-                <span class="rounded-full bg-slate-50 px-2.5 py-1 sm:bg-transparent sm:p-0">Consultorios</span>
+            <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-center gap-2 sm:gap-x-5 md:gap-x-6 sm:gap-y-2 px-4 text-[10px] sm:text-xs font-bold uppercase tracking-wider sm:tracking-widest text-slate-500">
+                <span class="rounded-full bg-slate-50 px-2.5 py-1 sm:bg-transparent sm:p-0 whitespace-nowrap">Estéticas</span>
+                <span class="hidden sm:inline text-[#C5A880]" aria-hidden="true">·</span>
+                <span class="rounded-full bg-slate-50 px-2.5 py-1 sm:bg-transparent sm:p-0 whitespace-nowrap">Barberías</span>
+                <span class="hidden sm:inline text-[#C5A880]" aria-hidden="true">·</span>
+                <span class="rounded-full bg-slate-50 px-2.5 py-1 sm:bg-transparent sm:p-0 whitespace-nowrap">Lash &amp; Brow Studios</span>
+                <span class="hidden sm:inline text-[#C5A880]" aria-hidden="true">·</span>
+                <span class="rounded-full bg-slate-50 px-2.5 py-1 sm:bg-transparent sm:p-0 whitespace-nowrap">Nail Bars</span>
+                <span class="hidden sm:inline text-[#C5A880]" aria-hidden="true">·</span>
+                <span class="rounded-full bg-slate-50 px-2.5 py-1 sm:bg-transparent sm:p-0 whitespace-nowrap">Arte Corporal</span>
+                <span class="hidden sm:inline text-[#C5A880]" aria-hidden="true">·</span>
+                <span class="rounded-full bg-slate-50 px-2.5 py-1 sm:bg-transparent sm:p-0 whitespace-nowrap">Spas &amp; Faciales</span>
             </div>
         </section>
 
@@ -293,7 +293,7 @@
                     Diseñado para llenar tu agenda y ahorrar horas cada semana
                 </h2>
                 <p class="mt-3 text-sm sm:text-base text-slate-500">
-                    Cada herramienta de MiStudio trabaja junta para que tus clientes reserven fácil y tú tengas el control total desde tu celular o computadora.
+                    Ideal para estéticas, barberías, nail bars, lash &amp; brow studios, spas y estudios de arte corporal (tatuajes, piercing y micropigmentación). Cada herramienta trabaja junta desde tu celular o computadora.
                 </p>
             </div>
 
