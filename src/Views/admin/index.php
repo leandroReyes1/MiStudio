@@ -65,7 +65,7 @@
 </head>
 <body class="admin-body antialiased">
 
-<div x-data="admin()" x-effect="syncBodyScroll()" x-cloak class="min-h-screen lg:flex">
+<div x-data="admin()" x-effect="syncBodyScroll(); syncAppBadge()" x-cloak class="min-h-screen lg:flex">
 
     <!-- ================================================================ Sidebar -->
     <div x-show="sidebarOpen" x-transition.opacity class="fixed inset-0 z-30 bg-[#121214]/60 backdrop-blur-xs lg:hidden" @click="sidebarOpen = false"></div>
@@ -115,14 +115,6 @@
                     <span>Alertas de llamadas</span>
                 </span>
                 <span class="h-2 w-2 rounded-full bg-brand"></span>
-            </button>
-            <button type="button" x-show="!isStandalone" @click="promptInstallPwa()"
-                    class="flex min-h-[40px] w-full items-center justify-between gap-2 rounded-xl border border-brand/40 bg-soft/70 px-3 py-2 text-xs font-extrabold text-soft-contrast hover:bg-soft transition">
-                <span class="flex items-center gap-2">
-                    <svg class="h-4 w-4 text-brand" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2M7 10l5 5 5-5M12 15V3"/></svg>
-                    <span>Instalar App</span>
-                </span>
-                <span class="rounded-md bg-brand/20 px-1.5 py-0.5 text-[10px] font-bold">PWA</span>
             </button>
             <div class="flex items-center gap-1.5">
                 <a :href="portalUrl" target="_blank" rel="noopener noreferrer" class="btn-light h-10 flex-1 justify-center px-2.5 py-0 text-xs" title="Abrir portal público en el navegador">
@@ -4731,7 +4723,7 @@
         </div>
     </div>
 
-    <!-- ================================================================ Banner flotante: Instalar App MiStudio (Admin · SOLO móvil/tablet; en desktop ya vive fijo en el sidebar) -->
+    <!-- ================================================================ Banner flotante: Instalar App MiStudio Admin (aparece al recargar y se cierra con X) -->
     <div x-show="installBannerOpen && !booting && !isStandalone && !modal && !sidebarOpen && !firstLaunchPermsModal && !installGuideOpen"
          x-transition:enter="transition ease-out duration-300"
          x-transition:enter-start="opacity-0 translate-y-4"
@@ -4739,14 +4731,14 @@
          x-transition:leave="transition ease-in duration-200"
          x-transition:leave-start="opacity-100 translate-y-0"
          x-transition:leave-end="opacity-0 translate-y-4"
-         class="fixed inset-x-3 bottom-4 z-40 mx-auto max-w-md pointer-events-none lg:hidden"
+         class="fixed inset-x-3 bottom-4 z-40 mx-auto max-w-md pointer-events-none"
          style="margin-bottom: env(safe-area-inset-bottom, 0px);">
         <div class="pointer-events-auto flex items-center gap-3 rounded-[26px] bg-[#1E1E1E]/95 px-3.5 py-3 text-[#FAF8F5] shadow-2xl ring-1 ring-[#C5A880]/30 backdrop-blur-md">
             <div class="h-11 w-11 shrink-0 overflow-hidden rounded-2xl bg-[#121214] shadow-sm">
-                <img src="<?= $e($basePath) ?>/assets/brand/app-icon.png" alt="MiStudio" class="h-full w-full object-cover">
+                <img src="<?= $e($basePath) ?>/assets/brand/app-icon.png" alt="MiStudio Admin" class="h-full w-full object-cover">
             </div>
             <div class="min-w-0 flex-1">
-                <p class="truncate text-sm font-extrabold leading-tight text-white">Instala la App de MiStudio</p>
+                <p class="truncate text-sm font-extrabold leading-tight text-white">Instala MiStudio Admin</p>
                 <p class="mt-0.5 text-[11px] leading-snug text-[#D1D5DB]">Abre tu Panel Admin directo desde tu pantalla de inicio.</p>
             </div>
             <button type="button" @click="promptInstallPwa()"

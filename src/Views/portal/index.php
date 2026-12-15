@@ -50,7 +50,7 @@
 </head>
 <body class="min-h-screen antialiased flex flex-col">
 
-<div id="portal-app-shell" x-data="portal()" x-effect="syncBodyScroll()" x-cloak class="min-h-screen flex flex-col w-full">
+<div id="portal-app-shell" x-data="portal()" x-effect="syncBodyScroll(); syncAppBadge()" x-cloak class="min-h-screen flex flex-col w-full">
 
     <!-- ============================================================ Header One-Page fijo (Glassmorphism) -->
     <header class="glass-header sticky top-0 z-30 border-b shadow-sm">
@@ -2149,15 +2149,6 @@
                             </span>
                         </button>
 
-                        <button type="button" x-show="!isStandalone" @click="profileModal = false; promptInstallPwa()"
-                                class="flex min-h-[48px] w-full items-center justify-between gap-3 rounded-2xl border border-brand/35 bg-soft/60 px-4 py-2.5 text-left text-xs font-bold text-soft-contrast hover:bg-soft transition">
-                            <span class="flex items-center gap-3">
-                                <svg class="h-4 w-4 text-brand" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2M7 10l5 5 5-5M12 15V3"/></svg>
-                                <span>Instalar App del estudio</span>
-                            </span>
-                            <span class="rounded-lg bg-brand/20 px-2 py-0.5 text-[10px] font-extrabold">PWA</span>
-                        </button>
-
                         <button type="button" @click="logoutClient()"
                                 class="flex min-h-[48px] w-full items-center gap-3 rounded-2xl border border-rose-200/70 bg-rose-50/50 px-4 py-2.5 text-left text-xs font-bold text-rose-700 hover:bg-rose-50 transition">
                             <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0-4-4m4 4H7m6 4v1a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h4a3 3 0 0 1 3 3v1"/></svg>
@@ -3471,23 +3462,6 @@
                 </div>
             </div>
 
-            <!-- Botón Instalar App (PWA) en el menú del Perfil -->
-            <div x-show="!isStandalone" class="mt-3">
-                <button type="button" @click="mobileMenuOpen = false; promptInstallPwa()"
-                        class="flex w-full items-center justify-between gap-3 rounded-2xl border border-brand/35 bg-soft/60 px-4 py-3 text-left text-sm font-bold text-soft-contrast hover:bg-soft transition">
-                    <span class="flex items-center gap-3">
-                        <span class="grid h-9 w-9 place-items-center rounded-xl bg-brand text-brand-contrast">
-                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2M7 10l5 5 5-5M12 15V3"/></svg>
-                        </span>
-                        <span>
-                            <span class="block leading-tight">Instalar App</span>
-                            <span class="block text-[11px] font-medium opacity-75">Acceso directo sin barra de navegador</span>
-                        </span>
-                    </span>
-                    <span class="rounded-lg bg-brand/20 px-2 py-0.5 text-[10px] font-extrabold">PWA</span>
-                </button>
-            </div>
-
             <!-- Botón Iniciar sesión (si es invitado · único acceso a cuenta) -->
             <div x-show="!client" class="mt-4">
                 <button type="button" @click="mobileMenuOpen = false; openAuth('login')" class="btn-primary w-full py-3">
@@ -3498,15 +3472,15 @@
         </div>
     </div>
 
-    <!-- ============================================================ Banner flotante: Instalar App (PWA · solo móvil/tablet) -->
-    <div x-show="installBannerOpen && !loading && !fatalError && !isStandalone && !bookingModal && !chatModal && !cartModal && !mobileMenuOpen && !authModal && !profileModal && !notifModal && !installGuideModal && !legalModal && !reviewsModal && !helpModal && !activePhoto"
+    <!-- ============================================================ Banner flotante: Instalar App (PWA · aparece al cargar y se cierra con X) -->
+    <div x-show="installBannerOpen && !loading && !fatalError && !isStandalone && !bookingModal && !chatModal && !cartModal && !mobileMenuOpen && !authModal && !profileModal && !notifModal && !installGuideModal && !legalModal && !reviewsModal && !helpModal && !activePhoto && !firstLaunchPermsModal"
          x-transition:enter="transition ease-out duration-300"
          x-transition:enter-start="opacity-0 translate-y-4"
          x-transition:enter-end="opacity-100 translate-y-0"
          x-transition:leave="transition ease-in duration-200"
          x-transition:leave-start="opacity-100 translate-y-0"
          x-transition:leave-end="opacity-0 translate-y-4"
-         class="fixed inset-x-3 bottom-[5.75rem] md:bottom-5 z-40 mx-auto max-w-md pointer-events-none lg:hidden"
+         class="fixed inset-x-3 bottom-[5.75rem] md:bottom-5 z-40 mx-auto max-w-md pointer-events-none"
          style="margin-bottom: env(safe-area-inset-bottom, 0px);">
         <div class="pointer-events-auto flex items-center gap-3 rounded-[26px] bg-[#1E1E1E]/95 px-3.5 py-3 text-[#FAF8F5] shadow-2xl ring-1 ring-[#C5A880]/30 backdrop-blur-md">
             <div class="h-11 w-11 shrink-0 overflow-hidden rounded-2xl bg-[#121214] shadow-sm">

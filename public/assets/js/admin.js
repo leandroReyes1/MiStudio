@@ -343,6 +343,13 @@ function admin() {
             }
         },
 
+        syncAppBadge() {
+            const total = (Number(this.chatUnreadTotal) || 0)
+                + (Number(this.orders?.summary?.pending) || 0)
+                + (Number(this.reviewsUnrepliedCount) || 0);
+            window.AppBadge?.set(total);
+        },
+
         syncBodyScroll() {
             const locked = Boolean(this.modal || this.sidebarOpen || this.installGuideOpen || this.firstLaunchPermsModal);
             if (window.ScrollLock) {
@@ -2636,16 +2643,26 @@ function admin() {
                 }
             } catch (_) {}
 
+            if (this.isStandalone) {
+                try { localStorage.setItem(this._pwaInstalledKey(), '1'); } catch (_) {}
+            }
+
             if (window.__pwaDeferredPrompt) {
                 this.deferredInstallPrompt = window.__pwaDeferredPrompt;
                 this.canInstallPwa = true;
-                try { localStorage.removeItem(this._permsPromptKey('standalone')); } catch (_) {}
+                try {
+                    localStorage.removeItem(this._permsPromptKey('standalone'));
+                    localStorage.removeItem(this._pwaInstalledKey());
+                } catch (_) {}
             }
             window.addEventListener('pwa-install-ready', () => {
                 if (window.__pwaDeferredPrompt) {
                     this.deferredInstallPrompt = window.__pwaDeferredPrompt;
                     this.canInstallPwa = true;
-                    try { localStorage.removeItem(this._permsPromptKey('standalone')); } catch (_) {}
+                    try {
+                        localStorage.removeItem(this._permsPromptKey('standalone'));
+                        localStorage.removeItem(this._pwaInstalledKey());
+                    } catch (_) {}
                 }
             });
             window.addEventListener('beforeinstallprompt', (event) => {
@@ -2657,6 +2674,7 @@ function admin() {
                 // limpia el estado standalone previo para que la próxima instalación vuelva a pedir permisos.
                 try {
                     localStorage.removeItem(this._permsPromptKey('standalone'));
+                    localStorage.removeItem(this._pwaInstalledKey());
                 } catch (_) {}
             });
             window.addEventListener('appinstalled', () => {
@@ -2666,6 +2684,7 @@ function admin() {
                 this.installGuideOpen = false;
                 this.deferredInstallPrompt = null;
                 window.__pwaDeferredPrompt = null;
+                try { localStorage.setItem(this._pwaInstalledKey(), '1'); } catch (_) {}
                 this._resetAdminPermsForFreshInstall();
                 this.notify('¡App MiStudio Admin instalada! Ábrela desde tu pantalla de inicio.');
                 // En Windows / macOS / Android cuando Chrome transforma la pestaña actual en ventana PWA sin recargar
@@ -2683,16 +2702,11 @@ function admin() {
                 navigator.serviceWorker.register((window.APP?.basePath || '') + '/sw.js', { scope: (window.APP?.basePath || '') + '/' }).catch(() => {});
             }
 
+            // Banner flotante de instalación PWA: aparece en cada recarga mientras no esté en modo standalone y se cierra con la X
             if (!this.isStandalone) {
-                let bannerDismissed = false;
-                try {
-                    bannerDismissed = localStorage.getItem('mistudio_pwa_banner_dismissed_admin') === '1';
-                } catch (_) {}
-                if (!bannerDismissed && window.innerWidth < 1024) {
-                    setTimeout(() => {
-                        if (!this.isStandalone && window.innerWidth < 1024) this.installBannerOpen = true;
-                    }, 900);
-                }
+                setTimeout(() => {
+                    if (!this.isStandalone) this.installBannerOpen = true;
+                }, 700);
             }
 
             // Solicitud garantizada de Web Push en TODOS los dispositivos (celular, tablet, laptop · Android, iOS, Windows, macOS):
@@ -2716,28 +2730,50 @@ function admin() {
             }
         },
 
+        _pwaInstalledKey() {
+            return `mistudio_pwa_installed_admin_${window.APP?.tenantSlug || 'default'}`;
+        },
+
         dismissInstallBanner() {
+            // Solo oculta en esta carga; vuelve a aparecer al recargar la página
             this.installBannerOpen = false;
+        },
+
+        async _isPwaAlreadyInstalled() {
+            if (this.isStandalone) return true;
             try {
-                localStorage.setItem('mistudio_pwa_banner_dismissed_admin', '1');
+                if (typeof navigator.getInstalledRelatedApps === 'function') {
+                    const apps = await navigator.getInstalledRelatedApps();
+                    if (Array.isArray(apps) && apps.length > 0) return true;
+                }
             } catch (_) {}
+            try {
+                if (localStorage.getItem(this._pwaInstalledKey()) === '1') return true;
+            } catch (_) {}
+            return false;
         },
 
         async promptInstallPwa() {
             const promptEvent = this.deferredInstallPrompt || window.__pwaDeferredPrompt;
             if (promptEvent) {
-                await promptEvent.prompt();
                 try {
+                    await promptEvent.prompt();
                     const choice = await promptEvent.userChoice;
                     if (choice?.outcome === 'accepted') {
                         this._resetAdminPermsForFreshInstall();
                         this.canInstallPwa = false;
                         this.installBannerOpen = false;
-                        this.notify('Instalando MiStudio…');
+                        try { localStorage.setItem(this._pwaInstalledKey(), '1'); } catch (_) {}
+                        this.notify('Instalando MiStudio Admin…');
                     }
                 } catch (_) {}
                 this.deferredInstallPrompt = null;
                 window.__pwaDeferredPrompt = null;
+                return;
+            }
+            if (await this._isPwaAlreadyInstalled()) {
+                this.installBannerOpen = false;
+                this.notify('La app ya está instalada en este dispositivo.');
                 return;
             }
             this.installBannerOpen = false;

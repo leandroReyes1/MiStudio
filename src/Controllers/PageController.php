@@ -459,6 +459,10 @@ final class PageController extends Controller
             ['src' => $icon512, 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'maskable'],
         ];
 
+        $origin = $this->requestOrigin($request);
+        $manifestPath = $isAdminPwa ? "{$prefix}/admin/manifest.webmanifest" : "{$prefix}/manifest.webmanifest";
+        $manifestUrl = rtrim($origin, '/') . $manifestPath;
+
         $manifest = [
             'id'                          => $manifestId,
             'name'                        => $name,
@@ -474,6 +478,9 @@ final class PageController extends Controller
             'background_color'            => '#161616',
             'lang'                        => 'es-MX',
             'prefer_related_applications' => false,
+            'related_applications'        => [
+                ['platform' => 'webapp', 'url' => $manifestUrl],
+            ],
             'icons'                       => $icons,
         ];
 

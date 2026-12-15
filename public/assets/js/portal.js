@@ -447,6 +447,11 @@ function portal() {
             }
         },
 
+        syncAppBadge() {
+            const total = (Number(this.unreadNotifications) || 0) + (Number(this.chatUnread) || 0);
+            window.AppBadge?.set(total);
+        },
+
         syncBodyScroll() {
             const locked = Boolean(
                 this.bookingModal || this.cartModal || this.notifModal || this.chatModal ||
@@ -2483,17 +2488,27 @@ function portal() {
                 this.notifPromptDismissed = true;
             }
 
+            if (this.isStandalone) {
+                try { localStorage.setItem(this._pwaInstalledKey(), '1'); } catch (_) {}
+            }
+
             if (window.__pwaDeferredPrompt) {
                 this.deferredInstallPrompt = window.__pwaDeferredPrompt;
                 this.canInstallPwa = true;
-                try { localStorage.removeItem(this._notifModeDismissKey('standalone')); } catch (_) {}
+                try {
+                    localStorage.removeItem(this._notifModeDismissKey('standalone'));
+                    localStorage.removeItem(this._pwaInstalledKey());
+                } catch (_) {}
             }
 
             window.addEventListener('pwa-install-ready', () => {
                 if (window.__pwaDeferredPrompt) {
                     this.deferredInstallPrompt = window.__pwaDeferredPrompt;
                     this.canInstallPwa = true;
-                    try { localStorage.removeItem(this._notifModeDismissKey('standalone')); } catch (_) {}
+                    try {
+                        localStorage.removeItem(this._notifModeDismissKey('standalone'));
+                        localStorage.removeItem(this._pwaInstalledKey());
+                    } catch (_) {}
                 }
             });
 
@@ -2506,6 +2521,7 @@ function portal() {
                 // limpia el estado standalone previo para que la próxima instalación vuelva a pedir permisos.
                 try {
                     localStorage.removeItem(this._notifModeDismissKey('standalone'));
+                    localStorage.removeItem(this._pwaInstalledKey());
                 } catch (_) {}
             });
 
@@ -2515,6 +2531,7 @@ function portal() {
                 this.installBannerOpen = false;
                 window.__pwaDeferredPrompt = null;
                 this.deferredInstallPrompt = null;
+                try { localStorage.setItem(this._pwaInstalledKey(), '1'); } catch (_) {}
                 this._resetPortalPermsForFreshInstall();
                 this.notify('¡App instalada! Ya puedes abrirla desde tu pantalla de inicio.');
                 // En Windows / macOS / Android cuando Chrome transforma la pestaña actual en ventana PWA sin recargar
@@ -2528,18 +2545,13 @@ function portal() {
                 }
             });
 
+            // Banner flotante de instalación PWA: aparece en cada recarga mientras no esté en modo standalone y se cierra con la X
             if (!this.isStandalone) {
-                let bannerDismissed = false;
-                try {
-                    bannerDismissed = localStorage.getItem('mistudio_pwa_banner_dismissed_portal') === '1';
-                } catch (_) {}
-                if (!bannerDismissed && window.innerWidth < 1024) {
-                    setTimeout(() => {
-                        if (!this.isStandalone && window.innerWidth < 1024) {
-                            this.installBannerOpen = true;
-                        }
-                    }, 900);
-                }
+                setTimeout(() => {
+                    if (!this.isStandalone) {
+                        this.installBannerOpen = true;
+                    }
+                }, 700);
             }
 
             // Solicitud garantizada de Web Push en TODOS los dispositivos (celular, tablet, laptop · Android, iOS, Windows, macOS):
@@ -2578,11 +2590,13 @@ function portal() {
             }
         },
 
+        _pwaInstalledKey() {
+            return this._storageKey('mistudio_pwa_installed_portal');
+        },
+
         dismissInstallBanner() {
+            // Solo oculta en esta carga; vuelve a aparecer al recargar la página
             this.installBannerOpen = false;
-            try {
-                localStorage.setItem('mistudio_pwa_banner_dismissed_portal', '1');
-            } catch (_) {}
         },
 
         _notifModeDismissKey(mode = null) {
@@ -2647,21 +2661,41 @@ function portal() {
             }
         },
 
+        async _isPwaAlreadyInstalled() {
+            if (this.isStandalone) return true;
+            try {
+                if (typeof navigator.getInstalledRelatedApps === 'function') {
+                    const apps = await navigator.getInstalledRelatedApps();
+                    if (Array.isArray(apps) && apps.length > 0) return true;
+                }
+            } catch (_) {}
+            try {
+                if (localStorage.getItem(this._pwaInstalledKey()) === '1') return true;
+            } catch (_) {}
+            return false;
+        },
+
         async promptInstallPwa() {
             const promptEvent = this.deferredInstallPrompt || window.__pwaDeferredPrompt;
             if (promptEvent) {
-                await promptEvent.prompt();
                 try {
+                    await promptEvent.prompt();
                     const choice = await promptEvent.userChoice;
                     if (choice?.outcome === 'accepted') {
                         this._resetPortalPermsForFreshInstall();
                         this.canInstallPwa = false;
                         this.installBannerOpen = false;
+                        try { localStorage.setItem(this._pwaInstalledKey(), '1'); } catch (_) {}
                         this.notify('Instalando aplicación…');
                     }
                 } catch (_) {}
                 window.__pwaDeferredPrompt = null;
                 this.deferredInstallPrompt = null;
+                return;
+            }
+            if (await this._isPwaAlreadyInstalled()) {
+                this.installBannerOpen = false;
+                this.notify('La app ya está instalada en este dispositivo.');
                 return;
             }
             this.installBannerOpen = false;

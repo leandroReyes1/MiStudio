@@ -434,6 +434,26 @@
         return { subscribe };
     })();
 
+    // ------------------------------------------------------------------ AppBadge (contador en el ícono de la PWA)
+    const AppBadge = (() => {
+        function set(count) {
+            const n = Math.max(0, Math.floor(Number(count) || 0));
+            try {
+                if (n > 0 && typeof navigator.setAppBadge === 'function') {
+                    navigator.setAppBadge(n).catch(() => {});
+                } else if (n === 0 && typeof navigator.clearAppBadge === 'function') {
+                    navigator.clearAppBadge().catch(() => {});
+                }
+            } catch (_) {}
+        }
+
+        function clear() {
+            set(0);
+        }
+
+        return { set, clear };
+    })();
+
     // ------------------------------------------------------------------ ScrollLock (bloquea el fondo al abrir cualquier modal)
     const ScrollLock = (() => {
         let isLocked = false;
@@ -500,5 +520,5 @@
         return { set };
     })();
 
-    Object.assign(window, { Api, Fmt, Theme, Socials, debounce, AppUpdater, PushClient, ScrollLock });
+    Object.assign(window, { Api, Fmt, Theme, Socials, debounce, AppUpdater, PushClient, AppBadge, ScrollLock });
 })();

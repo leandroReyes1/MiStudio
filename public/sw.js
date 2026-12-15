@@ -1,5 +1,23 @@
-/* Service Worker · MiStudio (PWA independiente Cliente / Admin + Notificaciones y Llamadas) */
-const SW_VERSION = 'mistudio-pwa-v11';
+/* Service Worker · MiStudio (PWA independiente Cliente / Admin + Notificaciones, Badge y Llamadas) */
+const SW_VERSION = 'mistudio-pwa-v12';
+
+async function syncSwAppBadge(explicitCount = null) {
+    try {
+        if (typeof self.navigator?.setAppBadge !== 'function') return;
+        let count = typeof explicitCount === 'number' && Number.isFinite(explicitCount)
+            ? Math.max(0, Math.floor(explicitCount))
+            : null;
+        if (count === null) {
+            const list = await self.registration.getNotifications();
+            count = Array.isArray(list) ? list.length : 0;
+        }
+        if (count > 0) {
+            await self.navigator.setAppBadge(count);
+        } else if (typeof self.navigator?.clearAppBadge === 'function') {
+            await self.navigator.clearAppBadge();
+        }
+    } catch (_) {}
+}
 
 self.addEventListener('install', (event) => {
     self.skipWaiting();
@@ -43,7 +61,9 @@ self.addEventListener('message', (event) => {
             silent: false,
             data: { url: data.url || '/' },
         };
-        event.waitUntil(self.registration.showNotification(data.title, options));
+        event.waitUntil(
+            self.registration.showNotification(data.title, options).then(() => syncSwAppBadge())
+        );
         return;
     }
 
@@ -68,7 +88,9 @@ self.addEventListener('message', (event) => {
                 declineUrl: data.declineUrl || null,
             },
         };
-        event.waitUntil(self.registration.showNotification(data.title, options));
+        event.waitUntil(
+            self.registration.showNotification(data.title, options).then(() => syncSwAppBadge())
+        );
         return;
     }
 
@@ -119,7 +141,11 @@ self.addEventListener('push', (event) => {
             ]
             : (Array.isArray(payload.actions) ? payload.actions : [{ action: 'open', title: 'Abrir' }]),
     };
-    event.waitUntil(self.registration.showNotification(payload.title || 'MiStudio', options));
+    const explicitBadge = typeof payload.badge_count === 'number' ? payload.badge_count : null;
+    event.waitUntil(
+        self.registration.showNotification(payload.title || 'MiStudio', options)
+            .then(() => syncSwAppBadge(explicitBadge !== null ? explicitBadge : null))
+    );
 });
 
 /* Al tocar la notificación o sus botones (Contestar / Rechazar) */
@@ -156,7 +182,7 @@ self.addEventListener('notificationclick', (event) => {
     }
 
     event.waitUntil(
-        self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+        syncSwAppBadge().then(() => self.clients.matchAll({ type: 'window', includeUncontrolled: true })).then((clientList) => {
             const wantAdmin = target.pathname.startsWith('/admin') || target.pathname.includes('/admin');
 
             // Reutiliza ÚNICAMENTE una ventana ya abierta del mismo contexto (admin vs portal);
