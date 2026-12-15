@@ -83,6 +83,8 @@ final class TenantSettingsService
             'transfer_clabe'            => $tenant['transfer_clabe'] ?? null,
             'transfer_holder'           => $tenant['transfer_holder'] ?? null,
             'google_client_id'          => ($gid = trim((string) ($_ENV['GOOGLE_CLIENT_ID'] ?? $_SERVER['GOOGLE_CLIENT_ID'] ?? (getenv('GOOGLE_CLIENT_ID') ?: '')))) !== '' ? $gid : null,
+            'google_oauth_enabled'      => $gid !== '' && trim((string) ($_ENV['GOOGLE_CLIENT_SECRET'] ?? $_SERVER['GOOGLE_CLIENT_SECRET'] ?? (getenv('GOOGLE_CLIENT_SECRET') ?: ''))) !== '',
+            'google_oauth_start_url'    => self::resolveGoogleOAuthStartUrl($gid),
             'logo_url'           => $tenant['logo_url'],
             'booking_notice'     => $tenant['booking_notice'],
             'whatsapp_number'    => $tenant['whatsapp_number'],
@@ -833,5 +835,36 @@ final class TenantSettingsService
         }
 
         return $this->listPaymentMethods($tenantId);
+    }
+
+    /**
+     * Construye la URL pública del endpoint centralizado en el dominio raíz
+     * (`https://mistudio.style/api/client-auth/google/start`) cuando Google OAuth
+     * está configurado con client_id + client_secret (sin exponer jamás el secret).
+     */
+    private static function resolveGoogleOAuthStartUrl(string $googleClientId): ?string
+    {
+        $secret = trim((string) ($_ENV['GOOGLE_CLIENT_SECRET'] ?? $_SERVER['GOOGLE_CLIENT_SECRET'] ?? (getenv('GOOGLE_CLIENT_SECRET') ?: '')));
+        if ($googleClientId === '' || $secret === '') {
+            return null;
+        }
+
+        $redirectUri = trim((string) ($_ENV['GOOGLE_REDIRECT_URI'] ?? $_SERVER['GOOGLE_REDIRECT_URI'] ?? (getenv('GOOGLE_REDIRECT_URI') ?: '')));
+        if ($redirectUri !== '' && preg_match('#^(https?://[^/]+)(/.*)?$#i', $redirectUri, $m) === 1) {
+            $origin = rtrim($m[1], '/');
+            $path = (string) ($m[2] ?? '');
+            if (str_ends_with($path, '/api/client-auth/google/callback')) {
+                $prefix = substr($path, 0, -strlen('/api/client-auth/google/callback'));
+
+                return $origin . $prefix . '/api/client-auth/google/start';
+            }
+
+            return $origin . '/api/client-auth/google/start';
+        }
+
+        $appUrl = rtrim((string) ($_ENV['APP_URL'] ?? $_SERVER['APP_URL'] ?? (getenv('APP_URL') ?: 'https://mistudio.style')), '/');
+        $basePath = rtrim((string) ($_ENV['APP_BASE_PATH'] ?? $_SERVER['APP_BASE_PATH'] ?? (getenv('APP_BASE_PATH') ?: '')), '/');
+
+        return $appUrl . $basePath . '/api/client-auth/google/start';
     }
 }

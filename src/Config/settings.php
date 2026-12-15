@@ -77,10 +77,13 @@ return [
     ],
 
     'client_auth' => [
-        'google_client_id' => trim((string) $env('GOOGLE_CLIENT_ID', '')),
-        'jwt_secret'       => (string) $env('CLIENT_JWT_SECRET', ''),
-        'session_ttl_days' => max(1, min(90, (int) $env('CLIENT_SESSION_TTL_DAYS', 30))),
-        'jwks_cache'       => dirname(__DIR__, 2) . '/var/cache/google_jwks.json',
+        'google_client_id'     => trim((string) $env('GOOGLE_CLIENT_ID', '')),
+        'google_client_secret' => trim((string) $env('GOOGLE_CLIENT_SECRET', '')),
+        'google_redirect_uri'  => trim((string) $env('GOOGLE_REDIRECT_URI', '')) ?: ($appUrl . $basePath . '/api/client-auth/google/callback'),
+        'jwt_secret'           => (string) $env('CLIENT_JWT_SECRET', ''),
+        'session_ttl_days'     => max(1, min(90, (int) $env('CLIENT_SESSION_TTL_DAYS', 30))),
+        'jwks_cache'           => dirname(__DIR__, 2) . '/var/cache/google_jwks.json',
+        'handoff_cache_dir'    => dirname(__DIR__, 2) . '/var/cache/client_oauth_used',
     ],
 
     'crypto' => [

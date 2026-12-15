@@ -285,6 +285,7 @@ function portal() {
                 window.PushClient.subscribe('client').catch(() => {});
             }
             this.handlePortalDeepLink(window.location.href);
+            this.handleOAuthReturnParams();
             if ('serviceWorker' in navigator && !this._swPushBound) {
                 this._swPushBound = true;
                 navigator.serviceWorker.addEventListener('message', (ev) => {
@@ -1467,9 +1468,6 @@ function portal() {
             if (!this.canGoTo(target)) return;
             this.step = target;
             this.$nextTick(() => {
-                if (target === 4 && !this.client && this.config.google_client_id) {
-                    this.renderGoogleButton('bookingGoogleBtn');
-                }
                 const stepper = document.getElementById('stepper');
                 const targetY = stepper ? Math.max(0, stepper.getBoundingClientRect().top + window.scrollY - 100) : 0;
                 if (stepper && window.scrollY > targetY) {
@@ -1790,7 +1788,6 @@ function portal() {
                 this.authForm.phone = this.form.phone;
             }
             this.authModal = true;
-            this.$nextTick(() => this.renderGoogleButton());
         },
 
         openForgotPassword() {
@@ -1803,78 +1800,113 @@ function portal() {
             this.authForm.confirm_password = '';
         },
 
-        renderGoogleButton(refName = 'googleBtn', attempt = 0) {
-            const clientId = this.config.google_client_id;
-            const target = this.$refs?.[refName];
-            if (!clientId || !target) return;
+        startGoogleLogin() {
+            const slug = (this.config?.slug || window.APP?.tenantSlug || '').trim();
+            const startBase = (this.config?.google_oauth_start_url || 'https://mistudio.style/api/client-auth/google/start').trim();
+            if (!slug || !startBase) {
+                this.notify('El inicio de sesión con Google no está disponible en este momento.');
+                return;
+            }
 
-            const initGsi = () => {
-                if (!window.google?.accounts?.id) return;
-                target.innerHTML = '';
-                if (!this._gsiInitializedClientId || this._gsiInitializedClientId !== clientId) {
-                    window.google.accounts.id.initialize({
-                        client_id: clientId,
-                        callback: (res) => this.handleGoogleCredential(res.credential),
-                    });
-                    this._gsiInitializedClientId = clientId;
+            // Conservar el paso de reserva en curso para restaurarlo al volver del redirect OAuth
+            try {
+                if (this.selection?.service && this.selection?.slot && this.selection?.date) {
+                    sessionStorage.setItem(`mistudio_oauth_booking_${slug}`, JSON.stringify({
+                        saved_at: Date.now(),
+                        step: this.step,
+                        bookingModal: Boolean(this.bookingModal),
+                        service_id: this.selection.service.id,
+                        isRetouch: Boolean(this.selection.isRetouch),
+                        staff_id: this.selection.staff?.id ?? null,
+                        date: this.selection.date,
+                        slot: this.selection.slot,
+                        notes: this.form.notes || '',
+                    }));
                 }
-                const width = refName === 'bookingGoogleBtn' ? 250 : 320;
-                window.google.accounts.id.renderButton(target, {
-                    theme: this.darkMode ? 'filled_black' : 'outline',
-                    size: 'large',
-                    width,
-                    text: 'continue_with',
-                    shape: 'pill',
-                    locale: 'es',
-                });
-            };
+            } catch (_) {}
 
-            if (window.google?.accounts?.id) {
-                initGsi();
-                return;
-            }
+            const url = new URL(window.location.href);
+            url.searchParams.delete('ask_phone');
+            url.searchParams.delete('google_auth_error');
+            const cleanSearch = url.searchParams.toString();
+            const returnTo = (url.pathname || '/') + (cleanSearch ? `?${cleanSearch}` : '') + (url.hash || '');
 
-            if (attempt < 20) {
-                setTimeout(() => this.renderGoogleButton(refName, attempt + 1), 200);
-                return;
-            }
+            const target = new URL(startBase, window.location.origin);
+            target.searchParams.set('tenant', slug);
+            target.searchParams.set('return_to', returnTo);
 
-            if (!document.getElementById('gsi-script')) {
-                const s = document.createElement('script');
-                s.id = 'gsi-script';
-                s.src = 'https://accounts.google.com/gsi/client';
-                s.async = true;
-                s.defer = true;
-                s.onload = initGsi;
-                document.head.appendChild(s);
-            }
+            // Redirección en la misma ventana: compatible con navegador y PWA standalone (iOS y Android)
+            window.location.assign(target.toString());
         },
 
-        async handleGoogleCredential(credential) {
-            if (!credential) return;
-            this.authSaving = true;
-            this.authErrors = {};
-            try {
-                const { data } = await Api.post('/api/client-auth/google', { credential });
-                if (Array.isArray(data.retouch_service_ids)) {
-                    this.retouchServiceIds = data.retouch_service_ids.map(Number);
-                }
-                this.setClient(data.client);
-                if (data.needs_phone) {
-                    this.pendingGoogle = { name: data.client?.name || '', email: data.client?.email || '' };
+        handleOAuthReturnParams() {
+            const url = new URL(window.location.href);
+            const askPhone = url.searchParams.get('ask_phone');
+            const oauthErr = url.searchParams.get('google_auth_error');
+            let urlMutated = false;
+
+            if (oauthErr) {
+                const messages = {
+                    cancelled: 'Inicio de sesión con Google cancelado.',
+                    access_denied: 'Inicio de sesión con Google cancelado.',
+                    expired: 'El enlace de acceso de Google expiró. Intenta de nuevo.',
+                    oauth_failed: 'No se pudo completar el inicio de sesión con Google. Intenta de nuevo.',
+                };
+                this.notify(messages[oauthErr] || 'No se pudo iniciar sesión con Google. Intenta de nuevo.');
+                url.searchParams.delete('google_auth_error');
+                urlMutated = true;
+            }
+
+            // Restaurar reserva en curso si el cliente inició sesión con Google desde el Paso 4
+            const slug = (this.config?.slug || window.APP?.tenantSlug || '').trim();
+            if (this.client && slug) {
+                try {
+                    const key = `mistudio_oauth_booking_${slug}`;
+                    const raw = sessionStorage.getItem(key);
+                    if (raw) {
+                        sessionStorage.removeItem(key);
+                        const saved = JSON.parse(raw);
+                        if (saved && Date.now() - Number(saved.saved_at || 0) < 15 * 60 * 1000) {
+                            const allServices = (this.categories || []).flatMap((c) => c.services || []);
+                            const svc = allServices.find((s) => Number(s.id) === Number(saved.service_id));
+                            if (svc && saved.date && saved.slot) {
+                                const effectiveSvc = saved.isRetouch
+                                    ? { ...svc, price: Number(svc.retouch_price ?? svc.price) }
+                                    : svc;
+                                this.selection.service = effectiveSvc;
+                                this.selection.isRetouch = Boolean(saved.isRetouch);
+                                this.selection.staff = saved.staff_id
+                                    ? (this.staff || []).find((st) => Number(st.id) === Number(saved.staff_id)) || null
+                                    : null;
+                                this.selection.date = saved.date;
+                                this.selection.slot = saved.slot;
+                                if (saved.notes) this.form.notes = saved.notes;
+                                this.step = 4;
+                                if (saved.bookingModal) this.bookingModal = true;
+                            }
+                        }
+                    }
+                } catch (_) {}
+            }
+
+            if (askPhone === '1') {
+                url.searchParams.delete('ask_phone');
+                urlMutated = true;
+                if (this.client && !this.client.phone) {
+                    this.pendingGoogle = { name: this.client.name || '', email: this.client.email || '' };
                     this.authForm.phone = this.form.phone || '';
+                    this.authErrors = {};
                     this.authTab = 'google_phone';
                     this.authModal = true;
-                    return;
                 }
-                this.pendingGoogle = null;
-                this.authModal = false;
-                this.notify(`¡Hola, ${data.client.name}! Sesión iniciada con Google.`);
-            } catch (error) {
-                this.authErrors = error.details || { general: error.message };
-                this.notify(error.message);
-            } finally {
-                this.authSaving = false;
+            }
+
+            if (urlMutated) {
+                const cleanSearch = url.searchParams.toString();
+                const cleanUrl = (url.pathname || '/') + (cleanSearch ? `?${cleanSearch}` : '') + (url.hash || '');
+                try {
+                    window.history.replaceState({}, document.title, cleanUrl);
+                } catch (_) {}
             }
         },
 
@@ -1962,9 +1994,6 @@ function portal() {
             try {
                 await Api.post('/api/client-auth/logout', {});
             } catch (_) {}
-            try {
-                window.google?.accounts?.id?.disableAutoSelect?.();
-            } catch (_) {}
             this.setClient(null);
             this.retouchServiceIds = [];
             this.myAppointments = [];
@@ -1972,9 +2001,6 @@ function portal() {
             this.myStudios = [];
             this.profileModal = false;
             if (this.config.enable_promotions) this.loadLoyaltyAndMemberships();
-            if (this.step === 4 && this.config.google_client_id) {
-                this.$nextTick(() => this.renderGoogleButton('bookingGoogleBtn'));
-            }
             this.notify('Sesión cerrada. Sigues navegando en modo invitado.');
         },
 

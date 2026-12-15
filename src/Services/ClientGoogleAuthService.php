@@ -10,39 +10,56 @@ use App\Exceptions\ValidationException;
 use App\Repositories\AppointmentRepository;
 use App\Repositories\ClientRepository;
 use App\Repositories\GlobalUserRepository;
+use App\Repositories\TenantRepository;
 use App\Support\BookingPolicy;
+use App\Support\StudioUrl;
+use App\Support\TenantSubscription;
 use App\Support\Validator;
 use Firebase\JWT\JWT;
 use Firebase\JWT\Key;
 
 /**
  * Autenticación exclusiva de clientes finales del portal público (*.mistudio.style)
- * mediante Google Identity Services (OAuth 2.0 / OpenID Connect ID Token).
+ * mediante redirección OAuth 2.0 centralizada en el dominio raíz (`https://mistudio.style`).
  *
  * Aislamiento arquitectónico estricto:
  *  - NO usa ni toca ID · Access & Identity (https://id.leanjr.tech).
- *  - Verifica criptográficamente el ID Token de Google (RS256) contra las llaves públicas
+ *  - Usa únicamente `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`
+ *    y `CLIENT_JWT_SECRET`.
+ *  - Verifica criptográficamente el `id_token` de Google (RS256) contra las llaves públicas
  *    JWKS oficiales de Google con caché local de 1 hora.
- *  - Firma y verifica su propia sesión aislada (cookie `mistudio_client_session`) con
+ *  - Emite y verifica su propia sesión aislada (cookie `mistudio_client_session`) con
  *    `CLIENT_JWT_SECRET` y rol fijo `role = "client"`.
  */
 final class ClientGoogleAuthService
 {
     public const COOKIE_NAME = 'mistudio_client_session';
 
-    private const GOOGLE_JWKS_URL = 'https://www.googleapis.com/oauth2/v3/certs';
-    private const JWKS_CACHE_TTL  = 3600;
-    private const VALID_ISSUERS   = ['https://accounts.google.com', 'accounts.google.com'];
+    private const GOOGLE_AUTH_URL  = 'https://accounts.google.com/o/oauth2/v2/auth';
+    private const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
+    private const GOOGLE_JWKS_URL  = 'https://www.googleapis.com/oauth2/v3/certs';
+    private const JWKS_CACHE_TTL   = 3600;
+    private const STATE_TTL        = 600; // 10 minutos
+    private const HANDOFF_TTL      = 60;  // 60 segundos (un solo uso)
+    private const VALID_ISSUERS    = ['https://accounts.google.com', 'accounts.google.com'];
 
     public function __construct(
         private readonly ClientRepository $clients,
         private readonly GlobalUserRepository $globalUsers,
         private readonly AppointmentRepository $appointments,
+        private readonly TenantRepository $tenants,
         private readonly BookingPolicy $policy,
         private readonly string $googleClientId,
-        private readonly string $clientJwtSecret,
+        private readonly string $googleClientSecret = '',
+        private readonly string $googleRedirectUri = '',
+        private readonly string $clientJwtSecret = '',
         private readonly int $sessionTtlDays = 30,
         private readonly string $jwksCachePath = '',
+        private readonly string $handoffCacheDir = '',
+        private readonly string $appUrl = '',
+        private readonly string $basePath = '',
+        private readonly string $baseDomain = '',
+        private readonly bool $useSubdomains = false,
         private readonly string $fallbackSecret = '',
     ) {
     }
@@ -52,10 +69,296 @@ final class ClientGoogleAuthService
         return trim($this->googleClientId) !== '';
     }
 
+    public function isOAuthRedirectConfigured(): bool
+    {
+        return trim($this->googleClientId) !== '' && trim($this->googleClientSecret) !== '';
+    }
+
     public function ttlSeconds(): int
     {
         return max(1, min(90, $this->sessionTtlDays)) * 86400;
     }
+
+    // ------------------------------------------------------------------ Flujo OAuth 2.0 centralizado (mistudio.style)
+
+    /**
+     * Paso 1 (`GET /api/client-auth/google/start` en mistudio.style):
+     * Valida que el tenant exista y esté activo, firma el `state` con HMAC (10 min)
+     * y devuelve la URL oficial de autorización de Google.
+     */
+    public function buildGoogleAuthorizeUrl(string $tenantSlug, string $returnTo = '/'): string
+    {
+        if (!$this->isOAuthRedirectConfigured()) {
+            throw new AppException(
+                'El inicio de sesión con Google aún no está configurado en este servidor.',
+                503,
+                'GOOGLE_AUTH_UNAVAILABLE',
+            );
+        }
+
+        $tenant = $this->resolveActiveTenantBySlug($tenantSlug);
+        $cleanSlug = strtolower((string) $tenant['slug']);
+        $safeReturnTo = $this->sanitizeReturnTo($returnTo);
+
+        $state = $this->signOAuthState([
+            'tenant'    => $cleanSlug,
+            'return_to' => $safeReturnTo,
+            'nonce'     => bin2hex(random_bytes(16)),
+            'exp'       => time() + self::STATE_TTL,
+        ]);
+
+        $params = [
+            'client_id'     => trim($this->googleClientId),
+            'redirect_uri'  => $this->redirectUri(),
+            'response_type' => 'code',
+            'scope'         => 'openid email profile',
+            'state'         => $state,
+            'prompt'        => 'select_account',
+        ];
+
+        return self::GOOGLE_AUTH_URL . '?' . http_build_query($params, '', '&', PHP_QUERY_RFC3986);
+    }
+
+    /**
+     * Verifica firma HMAC y expiración del parámetro `state` de OAuth.
+     *
+     * @return array{tenant: string, return_to: string, nonce: string, exp: int}
+     */
+    public function verifyOAuthState(string $state): array
+    {
+        $state = trim($state);
+        $parts = explode('.', $state, 2);
+        if (count($parts) !== 2 || $parts[0] === '' || $parts[1] === '') {
+            throw new ValidationException(['state' => 'Estado de autenticación inválido.']);
+        }
+
+        [$payloadB64, $sigB64] = $parts;
+        $expectedSig = $this->base64UrlEncode(hash_hmac('sha256', $payloadB64, $this->stateSigningKey(), true));
+        if (!hash_equals($expectedSig, $sigB64)) {
+            throw new ValidationException(['state' => 'Firma de estado de autenticación inválida.']);
+        }
+
+        $payload = json_decode($this->base64UrlDecode($payloadB64), true);
+        if (!is_array($payload)) {
+            throw new ValidationException(['state' => 'Datos de estado inválidos.']);
+        }
+
+        $exp = isset($payload['exp']) && is_numeric($payload['exp']) ? (int) $payload['exp'] : 0;
+        if ($exp <= time()) {
+            throw new ValidationException(['state' => 'Tu intento de inicio de sesión expiró. Vuelve a intentarlo.']);
+        }
+
+        $tenant = strtolower(trim((string) ($payload['tenant'] ?? '')));
+        if ($tenant === '' || preg_match('/^[a-z0-9][a-z0-9-]*$/', $tenant) !== 1) {
+            throw new ValidationException(['state' => 'Estudio inválido en el estado de autenticación.']);
+        }
+
+        return [
+            'tenant'    => $tenant,
+            'return_to' => $this->sanitizeReturnTo((string) ($payload['return_to'] ?? '/')),
+            'nonce'     => (string) ($payload['nonce'] ?? ''),
+            'exp'       => $exp,
+        ];
+    }
+
+    /**
+     * Paso 2 (`GET /api/client-auth/google/callback` en mistudio.style):
+     * Verifica `state`, intercambia `code` en Google Token Endpoint, valida `id_token` (RS256/JWKS),
+     * crea/vincula cliente y devuelve la URL de handoff de un solo uso (60 s) hacia el subdominio del estudio.
+     *
+     * @return array{finish_url: string, tenant: string, return_to: string}
+     */
+    public function handleGoogleCallback(string $code, string $state): array
+    {
+        if (!$this->isOAuthRedirectConfigured()) {
+            throw new AppException('Google OAuth no está configurado.', 503, 'GOOGLE_AUTH_UNAVAILABLE');
+        }
+
+        $stateData = $this->verifyOAuthState($state);
+        $tenantSlug = $stateData['tenant'];
+        $returnTo = $stateData['return_to'];
+        $tenant = $this->resolveActiveTenantBySlug($tenantSlug);
+        $tenantId = (int) $tenant['id'];
+
+        $tokenResponse = $this->exchangeCodeForTokens($code);
+        $idToken = trim((string) ($tokenResponse['id_token'] ?? ''));
+        if ($idToken === '') {
+            throw new AppException('Google no devolvió un token de identidad válido.', 502, 'GOOGLE_MISSING_ID_TOKEN');
+        }
+
+        // Valida RS256 contra JWKS de Google + upsert en global_users/clients + fusión de invitados + Mis estudios
+        $auth = $this->authenticateWithGoogle($tenantId, $idToken);
+        $client = $auth['client'];
+
+        $handoffToken = $this->issueHandoffToken(
+            tenantId: $tenantId,
+            tenantSlug: $tenantSlug,
+            clientId: (int) $client['id'],
+            globalUserId: (int) ($client['global_user_id'] ?? 0),
+            email: (string) ($client['email'] ?? ''),
+            needsPhone: (bool) $auth['needs_phone'],
+        );
+
+        $finishUrl = $this->buildTenantFinishUrl($tenantSlug, $handoffToken, $returnTo);
+
+        return [
+            'finish_url' => $finishUrl,
+            'tenant'     => $tenantSlug,
+            'return_to'  => $returnTo,
+        ];
+    }
+
+    /**
+     * Paso 3 (`GET /api/client-auth/google/finish` en `{tenant}.mistudio.style`):
+     * Valida el `handoff_token` (firma, expiración de 60 s, tenant coincidente y uso único)
+     * y emite el JWT definitivo para la cookie `mistudio_client_session`.
+     *
+     * @return array{token: string, client: array<string, mixed>, needs_phone: bool}
+     */
+    public function consumeHandoffToken(int $tenantId, string $tenantSlug, string $handoffToken): array
+    {
+        $handoffToken = trim($handoffToken);
+        if ($handoffToken === '') {
+            throw new ValidationException(['token' => 'Falta el token de acceso temporal.']);
+        }
+
+        try {
+            $decoded = (array) JWT::decode($handoffToken, new Key($this->signingKey(), 'HS256'));
+        } catch (\Throwable) {
+            throw new ValidationException(['token' => 'El enlace de inicio de sesión expiró o no es válido.']);
+        }
+
+        if (
+            ($decoded['typ'] ?? null) !== 'client_handoff'
+            || ($decoded['role'] ?? null) !== 'client'
+            || (int) ($decoded['tid'] ?? 0) !== $tenantId
+            || strtolower((string) ($decoded['tenant'] ?? '')) !== strtolower(trim($tenantSlug))
+        ) {
+            throw new ValidationException(['token' => 'El token no corresponde a este estudio.']);
+        }
+
+        $jti = trim((string) ($decoded['jti'] ?? ''));
+        if ($jti === '' || strlen($jti) > 128) {
+            throw new ValidationException(['token' => 'Identificador de token inválido.']);
+        }
+
+        // Protección estricta de un solo uso (creación atómica exclusiva)
+        $this->markHandoffUsedOrFail($jti);
+
+        $clientId = (int) ($decoded['sub'] ?? 0);
+        $globalId = (int) ($decoded['gid'] ?? 0);
+        $local = $this->clients->findAuthById($tenantId, $clientId);
+        if ($local === null && $globalId > 0) {
+            $globalUser = $this->globalUsers->findById($globalId);
+            if ($globalUser !== null) {
+                $local = $this->ensureLocalClientForGlobalUser($tenantId, $globalUser);
+            }
+        }
+
+        if ($local === null) {
+            throw new AppException('No se pudo encontrar la cuenta del cliente.', 404, 'CLIENT_NOT_FOUND');
+        }
+
+        $profile = $this->publicProfile($local);
+        $sessionToken = $this->issueSessionToken(
+            $tenantId,
+            (int) $profile['id'],
+            (int) ($profile['global_user_id'] ?? $globalId),
+            (string) ($profile['email'] ?? ($decoded['email'] ?? '')),
+        );
+
+        return [
+            'token'       => $sessionToken,
+            'client'      => $profile,
+            'needs_phone' => $profile['phone'] === '',
+        ];
+    }
+
+    /**
+     * Construye una URL de redirección segura dentro del estudio actual (para finish o manejo de error).
+     *
+     * @param array<string, string> $extraQuery
+     */
+    public function buildTenantReturnUrl(string $tenantSlug, string $returnTo = '/', array $extraQuery = []): string
+    {
+        $safeReturnTo = $this->sanitizeReturnTo($returnTo);
+        $baseUrl = StudioUrl::publicUrl(
+            $tenantSlug,
+            $this->appUrl !== '' ? $this->appUrl : 'https://mistudio.style',
+            $this->basePath,
+            $this->baseDomain !== '' ? $this->baseDomain : 'mistudio.style',
+            $this->useSubdomains,
+        );
+
+        // Separar fragmento (#...) y query string (?...) para anexar parámetros limpiamente
+        $hash = '';
+        $hashPos = strpos($safeReturnTo, '#');
+        if ($hashPos !== false) {
+            $hash = substr($safeReturnTo, $hashPos);
+            $safeReturnTo = substr($safeReturnTo, 0, $hashPos);
+        }
+
+        // Evitar duplicar el prefijo /{slug} en modo path
+        if (!$this->useSubdomains) {
+            $slugPrefix = rtrim($this->basePath, '/') . '/' . strtolower(trim($tenantSlug));
+            if ($safeReturnTo === $slugPrefix || str_starts_with($safeReturnTo, $slugPrefix . '/')) {
+                $safeReturnTo = substr($safeReturnTo, strlen($slugPrefix)) ?: '/';
+            }
+        }
+
+        $pathAndQuery = $safeReturnTo === '/' ? '' : $safeReturnTo;
+        if ($extraQuery !== []) {
+            $sep = str_contains($pathAndQuery, '?') ? '&' : '?';
+            $pathAndQuery .= $sep . http_build_query($extraQuery, '', '&', PHP_QUERY_RFC3986);
+        }
+
+        return rtrim($baseUrl, '/') . ($pathAndQuery !== '' ? $pathAndQuery : '/') . $hash;
+    }
+
+    /**
+     * Sanitiza `return_to` permitiendo únicamente rutas relativas internas del mismo origen.
+     */
+    public function sanitizeReturnTo(string $returnTo): string
+    {
+        $clean = trim($returnTo);
+        if (
+            $clean === ''
+            || !str_starts_with($clean, '/')
+            || str_starts_with($clean, '//')
+            || str_contains($clean, '\\')
+            || preg_match('/[\r\n\0]/', $clean) === 1
+        ) {
+            return '/';
+        }
+
+        return substr($clean, 0, 512);
+    }
+
+    /**
+     * Agrega parámetros de consulta a una ruta relativa `return_to` preservando query y hash.
+     *
+     * @param array<string, string> $extraQuery
+     */
+    public function appendQueryToRelativeUrl(string $returnTo, array $extraQuery): string
+    {
+        $safe = $this->sanitizeReturnTo($returnTo);
+        if ($extraQuery === []) {
+            return $safe;
+        }
+
+        $hash = '';
+        $hashPos = strpos($safe, '#');
+        if ($hashPos !== false) {
+            $hash = substr($safe, $hashPos);
+            $safe = substr($safe, 0, $hashPos);
+        }
+
+        $sep = str_contains($safe, '?') ? '&' : '?';
+
+        return $safe . $sep . http_build_query($extraQuery, '', '&', PHP_QUERY_RFC3986) . $hash;
+    }
+
+    // ------------------------------------------------------------------ Autenticación con ID Token (RS256)
 
     /**
      * Verifica el ID Token de Google (RS256 + claims), crea/vincula el cliente en BD
@@ -365,6 +668,164 @@ final class ClientGoogleAuthService
         ];
     }
 
+    // ------------------------------------------------------------------ Helpers internos OAuth / Tenant / Handoff
+
+    /** @return array<string, mixed> */
+    private function resolveActiveTenantBySlug(string $tenantSlug): array
+    {
+        $cleanSlug = strtolower(trim($tenantSlug));
+        if ($cleanSlug === '' || preg_match('/^[a-z0-9][a-z0-9-]*$/', $cleanSlug) !== 1) {
+            throw new ValidationException(['tenant' => 'El identificador del estudio no es válido.']);
+        }
+
+        $tenant = $this->tenants->findBySlug($cleanSlug);
+        if ($tenant === null) {
+            throw new AppException('El estudio solicitado no existe.', 404, 'TENANT_NOT_FOUND');
+        }
+
+        $sub = TenantSubscription::evaluate($tenant);
+        if (!$sub['allowed']) {
+            throw new AppException('Este estudio no se encuentra activo temporalmente.', 403, 'STUDIO_INACTIVE');
+        }
+
+        return $tenant;
+    }
+
+    private function redirectUri(): string
+    {
+        $configured = trim($this->googleRedirectUri);
+        if ($configured !== '') {
+            return $configured;
+        }
+
+        $root = rtrim($this->appUrl !== '' ? $this->appUrl : 'https://mistudio.style', '/');
+        $prefix = rtrim($this->basePath, '/');
+
+        return $root . $prefix . '/api/client-auth/google/callback';
+    }
+
+    private function buildTenantFinishUrl(string $tenantSlug, string $handoffToken, string $returnTo): string
+    {
+        $cleanSlug = strtolower(trim($tenantSlug));
+        $query = http_build_query([
+            'token'     => $handoffToken,
+            'return_to' => $returnTo,
+        ], '', '&', PHP_QUERY_RFC3986);
+
+        if ($this->useSubdomains) {
+            $base = StudioUrl::publicUrl(
+                $cleanSlug,
+                $this->appUrl !== '' ? $this->appUrl : 'https://mistudio.style',
+                $this->basePath,
+                $this->baseDomain !== '' ? $this->baseDomain : 'mistudio.style',
+                true,
+            );
+
+            return rtrim($base, '/') . '/api/client-auth/google/finish?' . $query;
+        }
+
+        $root = rtrim($this->appUrl !== '' ? $this->appUrl : 'https://mistudio.style', '/');
+        $prefix = rtrim($this->basePath, '/');
+
+        return $root . $prefix . '/api/client-auth/google/finish?tenant=' . rawurlencode($cleanSlug) . '&' . $query;
+    }
+
+    /** @return array<string, mixed> */
+    private function exchangeCodeForTokens(string $code): array
+    {
+        $code = trim($code);
+        if ($code === '') {
+            throw new ValidationException(['code' => 'Falta el código de autorización de Google.']);
+        }
+
+        $postFields = http_build_query([
+            'code'          => $code,
+            'client_id'     => trim($this->googleClientId),
+            'client_secret' => trim($this->googleClientSecret),
+            'redirect_uri'  => $this->redirectUri(),
+            'grant_type'    => 'authorization_code',
+        ], '', '&', PHP_QUERY_RFC3986);
+
+        $raw = $this->httpPostForm(self::GOOGLE_TOKEN_URL, $postFields);
+        $data = is_string($raw) ? json_decode($raw, true) : null;
+        if (!is_array($data) || !empty($data['error']) || empty($data['id_token'])) {
+            throw new AppException(
+                'No se pudo intercambiar el código de autorización con Google.',
+                502,
+                'GOOGLE_TOKEN_EXCHANGE_FAILED',
+            );
+        }
+
+        return $data;
+    }
+
+    /** @param array<string, mixed> $payload */
+    private function signOAuthState(array $payload): string
+    {
+        $payloadB64 = $this->base64UrlEncode((string) json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+        $sigB64 = $this->base64UrlEncode(hash_hmac('sha256', $payloadB64, $this->stateSigningKey(), true));
+
+        return $payloadB64 . '.' . $sigB64;
+    }
+
+    private function issueHandoffToken(
+        int $tenantId,
+        string $tenantSlug,
+        int $clientId,
+        int $globalUserId,
+        string $email,
+        bool $needsPhone,
+    ): string {
+        $now = time();
+
+        return JWT::encode([
+            'typ'         => 'client_handoff',
+            'role'        => 'client',
+            'jti'         => bin2hex(random_bytes(16)),
+            'sub'         => $clientId,
+            'gid'         => $globalUserId,
+            'tid'         => $tenantId,
+            'tenant'      => strtolower(trim($tenantSlug)),
+            'email'       => $email,
+            'needs_phone' => $needsPhone,
+            'iat'         => $now,
+            'exp'         => $now + self::HANDOFF_TTL,
+        ], $this->signingKey(), 'HS256');
+    }
+
+    private function markHandoffUsedOrFail(string $jti): void
+    {
+        $dir = $this->handoffCacheDir !== ''
+            ? $this->handoffCacheDir
+            : (dirname(__DIR__, 2) . '/var/cache/client_oauth_used');
+
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0775, true);
+        }
+
+        $hash = hash('sha256', $jti);
+        $file = rtrim($dir, '/\\') . DIRECTORY_SEPARATOR . $hash . '.used';
+
+        $fp = @fopen($file, 'xb');
+        if ($fp === false) {
+            throw new ValidationException(['token' => 'Este enlace de inicio de sesión ya fue utilizado.']);
+        }
+        fwrite($fp, (string) time());
+        fclose($fp);
+
+        // Limpieza ligera de marcadores viejos (> 5 min) para no acumular archivos
+        $files = @glob(rtrim($dir, '/\\') . DIRECTORY_SEPARATOR . '*.used');
+        if (is_array($files) && count($files) > 50) {
+            $cutoff = time() - 300;
+            foreach ($files as $f) {
+                $mtime = @filemtime($f);
+                if ($mtime !== false && $mtime < $cutoff) {
+                    @unlink($f);
+                }
+            }
+        }
+    }
+
     /**
      * @param array<string, mixed> $globalUser
      * @return array<string, mixed>
@@ -456,7 +917,6 @@ final class ClientGoogleAuthService
         }
 
         $fresh = $this->clients->findAuthById($tenantId, $clientId);
-        // Si heredamos teléfono de una ficha de invitado y el usuario aún no tenía WhatsApp, lo conservamos
         if ($fresh !== null && empty($fresh['phone'])) {
             $candidatePhone = $inheritedPhone ?? (!empty($globalUser['phone']) ? (string) $globalUser['phone'] : null);
             if ($candidatePhone !== null && $candidatePhone !== '') {
@@ -621,6 +1081,16 @@ final class ClientGoogleAuthService
         return hash('sha256', 'mistudio-client-session-v1:' . $raw);
     }
 
+    private function stateSigningKey(): string
+    {
+        $raw = trim($this->clientJwtSecret);
+        if ($raw === '') {
+            $raw = trim($this->fallbackSecret) !== '' ? trim($this->fallbackSecret) : 'mistudio-client-local-dev-secret';
+        }
+
+        return hash('sha256', 'mistudio-client-oauth-state-v1:' . $raw);
+    }
+
     /**
      * Obtiene la llave pública JWK de Google para el `kid` dado, usando caché local de 1 hora
      * y refresco automático si Google rotó sus llaves.
@@ -636,7 +1106,6 @@ final class ClientGoogleAuthService
             }
         }
 
-        // Rotación de llaves: forzar descarga fresca una vez
         $keys = $this->loadGoogleJwks(forceRefresh: true);
         foreach ($keys as $k) {
             if (is_array($k) && ($k['kid'] ?? null) === $kid && ($k['kty'] ?? null) === 'RSA') {
@@ -666,7 +1135,6 @@ final class ClientGoogleAuthService
 
         $raw = $this->httpGet(self::GOOGLE_JWKS_URL);
         if ($raw === null) {
-            // Si hay red intermitente pero existe caché previa, degradar con gracia
             if (is_file($cachePath)) {
                 $cached = json_decode((string) @file_get_contents($cachePath), true);
                 if (is_array($cached['keys'] ?? null)) {
@@ -720,6 +1188,48 @@ final class ClientGoogleAuthService
         return is_string($body) && $body !== '' ? $body : null;
     }
 
+    private function httpPostForm(string $url, string $formBody): ?string
+    {
+        if (function_exists('curl_init')) {
+            $ch = curl_init($url);
+            if ($ch === false) {
+                return null;
+            }
+            curl_setopt_array($ch, [
+                CURLOPT_POST           => true,
+                CURLOPT_POSTFIELDS     => $formBody,
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_TIMEOUT        => 10,
+                CURLOPT_CONNECTTIMEOUT => 5,
+                CURLOPT_FOLLOWLOCATION => false,
+                CURLOPT_SSL_VERIFYPEER => true,
+                CURLOPT_SSL_VERIFYHOST => 2,
+                CURLOPT_HTTPHEADER     => [
+                    'Content-Type: application/x-www-form-urlencoded',
+                    'Accept: application/json',
+                ],
+            ]);
+            $body = curl_exec($ch);
+            $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+            curl_close($ch);
+
+            return (is_string($body) && $status >= 200 && $status < 300) ? $body : null;
+        }
+
+        $ctx = stream_context_create([
+            'http' => [
+                'method'        => 'POST',
+                'header'        => "Content-Type: application/x-www-form-urlencoded\r\nAccept: application/json\r\n",
+                'content'       => $formBody,
+                'timeout'       => 10,
+                'ignore_errors' => true,
+            ],
+        ]);
+        $body = @file_get_contents($url, false, $ctx);
+
+        return is_string($body) && $body !== '' ? $body : null;
+    }
+
     /**
      * Convierte una llave pública RSA en formato JWK (`n`, `e`) a PEM X.509 SubjectPublicKeyInfo
      * usando codificación ASN.1 DER pura en PHP para validación directa con `openssl_verify`.
@@ -738,7 +1248,6 @@ final class ClientGoogleAuthService
             return null;
         }
 
-        // Asegurar enteros positivos ASN.1 (bit más significativo en 0)
         if ((ord($modulus[0]) & 0x80) !== 0) {
             $modulus = "\x00" . $modulus;
         }
@@ -750,7 +1259,6 @@ final class ClientGoogleAuthService
             $this->asn1Integer($modulus) . $this->asn1Integer($exponent),
         );
 
-        // AlgorithmIdentifier para rsaEncryption (OID 1.2.840.113549.1.1.1 + NULL)
         $rsaOid = "\x30\x0d\x06\x09\x2a\x86\x48\x86\xf7\x0d\x01\x01\x01\x05\x00";
         $bitString = "\x03" . $this->asn1Length(strlen($rsaPublicKey) + 1) . "\x00" . $rsaPublicKey;
         $spki = $this->asn1Sequence($rsaOid . $bitString);
@@ -778,6 +1286,11 @@ final class ClientGoogleAuthService
         $temp = ltrim(pack('N', $length), "\x00");
 
         return chr(0x80 | strlen($temp)) . $temp;
+    }
+
+    private function base64UrlEncode(string $data): string
+    {
+        return rtrim(strtr(base64_encode($data), '+/', '-_'), '=');
     }
 
     private function base64UrlDecode(string $input): string

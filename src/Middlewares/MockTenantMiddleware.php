@@ -52,6 +52,7 @@ final class MockTenantMiddleware implements MiddlewareInterface
         '/mistudio', '/registro', '/suscripcion', '/control', '/dossier', '/manual',
         '/login', '/change-password', '/forgot-password', '/reset-password',
         '/auth', '/api/auth', '/api/onboarding', '/api/mp', '/api/platform', '/api/superadmin', '/api/app-version',
+        '/api/client-auth/google/start', '/api/client-auth/google/callback',
     ];
 
     public const RESERVED_ROOT_SEGMENTS = [

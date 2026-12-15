@@ -162,10 +162,13 @@ return static function (App $app): void {
     });
 
     // ---------------------------------------------------------------------
-    // Autenticación de clientes finales con Google (canal aislado del portal público)
-    // Cookie exclusiva `mistudio_client_session` — nunca toca ID ni sesiones Admin/Staff.
+    // Autenticación de clientes finales con Google OAuth 2.0 centralizado
+    // (canal aislado del portal público; cookie exclusiva `mistudio_client_session` — nunca toca ID ni sesiones Admin/Staff).
     // ---------------------------------------------------------------------
     $app->group('/api/client-auth', function (RouteCollectorProxy $group): void {
+        $group->get('/google/start', [ClientGoogleAuthController::class, 'start']);
+        $group->get('/google/callback', [ClientGoogleAuthController::class, 'callback']);
+        $group->get('/google/finish', [ClientGoogleAuthController::class, 'finish']);
         $group->post('/google', [ClientGoogleAuthController::class, 'google']);
         $group->get('/me', [ClientGoogleAuthController::class, 'me']);
         $group->post('/phone', [ClientGoogleAuthController::class, 'savePhone'])

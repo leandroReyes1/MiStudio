@@ -12,13 +12,16 @@ use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
 
 /**
- * Canal aislado de autenticación con Google para clientes finales del portal público (*.mistudio.style).
+ * Canal aislado de autenticación con Google OAuth 2.0 centralizado para clientes finales (*.mistudio.style).
  *
  * Rutas:
- *  - POST /api/client-auth/google  -> valida ID Token RS256, enlaza cuenta y emite `mistudio_client_session`
- *  - GET  /api/client-auth/me      -> devuelve cliente actual o modo invitado (siempre HTTP 200)
- *  - POST /api/client-auth/phone   -> guarda WhatsApp (10 dígitos) protegido por ClientAuthMiddleware
- *  - POST /api/client-auth/logout  -> limpia ÚNICAMENTE las cookies del canal de clientes
+ *  - GET  /api/client-auth/google/start    (en mistudio.style)       -> valida tenant, firma state y redirige a Google
+ *  - GET  /api/client-auth/google/callback (en mistudio.style)       -> intercambia code, valida id_token RS256 y redirige con handoff (60 s)
+ *  - GET  /api/client-auth/google/finish   (en {tenant}.mistudio.style) -> consume handoff de un solo uso, emite cookie `mistudio_client_session` y redirige a return_to
+ *  - POST /api/client-auth/google          (retrocompatibilidad)     -> valida ID Token directo y emite `mistudio_client_session`
+ *  - GET  /api/client-auth/me              -> devuelve cliente actual o modo invitado (siempre HTTP 200)
+ *  - POST /api/client-auth/phone           -> guarda WhatsApp (10 dígitos) protegido por ClientAuthMiddleware
+ *  - POST /api/client-auth/logout          -> limpia ÚNICAMENTE las cookies del canal de clientes
  */
 final class ClientGoogleAuthController extends Controller
 {
@@ -30,7 +33,91 @@ final class ClientGoogleAuthController extends Controller
     ) {
     }
 
-    /** POST /api/client-auth/google */
+    /** GET /api/client-auth/google/start?tenant={slug}&return_to={ruta} (en dominio raíz mistudio.style) */
+    public function start(Request $request, Response $response): Response
+    {
+        $query = $request->getQueryParams();
+        $tenantSlug = trim((string) ($query['tenant'] ?? ''));
+        $returnTo = (string) ($query['return_to'] ?? '/');
+
+        $authorizeUrl = $this->googleAuth->buildGoogleAuthorizeUrl($tenantSlug, $returnTo);
+
+        return $response
+            ->withStatus(302)
+            ->withHeader('Location', $authorizeUrl)
+            ->withHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0, private');
+    }
+
+    /** GET /api/client-auth/google/callback?code=...&state=... (en dominio raíz mistudio.style) */
+    public function callback(Request $request, Response $response): Response
+    {
+        $query = $request->getQueryParams();
+        $state = trim((string) ($query['state'] ?? ''));
+        $code = trim((string) ($query['code'] ?? ''));
+        $oauthError = trim((string) ($query['error'] ?? ''));
+
+        // Si el usuario canceló en Google o Google devolvió error, regresar al estudio sin pantalla rota
+        if ($oauthError !== '' || $code === '') {
+            $fallback = $this->safeErrorRedirectFromState($state, $oauthError !== '' ? $oauthError : 'cancelled');
+
+            return $response
+                ->withStatus(302)
+                ->withHeader('Location', $fallback)
+                ->withHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0, private');
+        }
+
+        try {
+            $result = $this->googleAuth->handleGoogleCallback($code, $state);
+
+            return $response
+                ->withStatus(302)
+                ->withHeader('Location', $result['finish_url'])
+                ->withHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0, private');
+        } catch (\Throwable) {
+            $fallback = $this->safeErrorRedirectFromState($state, 'oauth_failed');
+
+            return $response
+                ->withStatus(302)
+                ->withHeader('Location', $fallback)
+                ->withHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0, private');
+        }
+    }
+
+    /** GET /api/client-auth/google/finish?token={handoff_token}&return_to={ruta} (en {tenant}.mistudio.style) */
+    public function finish(Request $request, Response $response): Response
+    {
+        $tenantId = $this->tenantId($request);
+        $tenant = $request->getAttribute('tenant');
+        $tenantSlug = is_array($tenant) ? (string) ($tenant['slug'] ?? '') : '';
+
+        $query = $request->getQueryParams();
+        $handoffToken = trim((string) ($query['token'] ?? ''));
+        $returnTo = $this->googleAuth->sanitizeReturnTo((string) ($query['return_to'] ?? '/'));
+
+        try {
+            $result = $this->googleAuth->consumeHandoffToken($tenantId, $tenantSlug, $handoffToken);
+        } catch (\Throwable) {
+            $errorUrl = $this->googleAuth->appendQueryToRelativeUrl($returnTo, ['google_auth_error' => 'expired']);
+
+            return $response
+                ->withStatus(302)
+                ->withHeader('Location', $errorUrl)
+                ->withHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0, private');
+        }
+
+        $targetUrl = !empty($result['needs_phone'])
+            ? $this->googleAuth->appendQueryToRelativeUrl($returnTo, ['ask_phone' => '1'])
+            : $returnTo;
+
+        $redirect = $response
+            ->withStatus(302)
+            ->withHeader('Location', $targetUrl)
+            ->withHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0, private');
+
+        return $this->withClientSessionCookie($redirect, $result['token'], $request);
+    }
+
+    /** POST /api/client-auth/google (retrocompatibilidad para token directo) */
     public function google(Request $request, Response $response): Response
     {
         $input = $this->input($request);
@@ -126,6 +213,21 @@ final class ClientGoogleAuthController extends Controller
         $json = $this->clearCookie($json, self::LEGACY_CLIENT_COOKIE, $request);
 
         return $json;
+    }
+
+    private function safeErrorRedirectFromState(string $state, string $errorCode): string
+    {
+        try {
+            $stateData = $this->googleAuth->verifyOAuthState($state);
+
+            return $this->googleAuth->buildTenantReturnUrl(
+                $stateData['tenant'],
+                $stateData['return_to'],
+                ['google_auth_error' => $errorCode],
+            );
+        } catch (\Throwable) {
+            return '/?google_auth_error=' . rawurlencode($errorCode);
+        }
     }
 
     private function withClientSessionCookie(Response $response, string $token, Request $request): Response
