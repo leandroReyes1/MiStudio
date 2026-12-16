@@ -119,16 +119,12 @@
 <?php } elseif ($pwaScope === 'admin' && $pwaSlug !== '') { ?>
 <link rel="manifest" href="<?= $e($basePath) ?>/admin/manifest.webmanifest">
 <?php } ?>
-<?php if ($customFavicon !== null && $pwaSlug !== '') { ?>
-<link rel="icon" type="image/png" sizes="192x192" href="<?= $e($basePath) ?>/pwa-icon-192.png">
-<link rel="apple-touch-icon" sizes="180x180" href="<?= $e($basePath) ?>/pwa-icon-180.png">
-<?php } else { ?>
+<!-- Íconos oficiales fijos de MiStudio (nunca usar el logo del negocio en la PWA ni en pantalla de inicio) -->
 <link rel="icon" href="<?= $e($basePath) ?>/favicon.ico" sizes="any">
 <link rel="icon" type="image/png" sizes="48x48" href="<?= $e($basePath) ?>/favicon-48x48.png">
 <link rel="icon" type="image/png" sizes="96x96" href="<?= $e($basePath) ?>/favicon-96x96.png">
-<link rel="icon" type="image/png" sizes="192x192" href="<?= $e($basePath) ?>/favicon-192x192.png">
+<link rel="icon" type="image/png" sizes="192x192" href="<?= $e($basePath) ?>/assets/brand/app-icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="<?= $e($basePath) ?>/apple-touch-icon.png">
-<?php } ?>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;700&display=swap" rel="stylesheet">

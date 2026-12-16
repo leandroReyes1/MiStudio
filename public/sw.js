@@ -1,5 +1,5 @@
 /* Service Worker · MiStudio (PWA independiente Cliente / Admin + Notificaciones, Badge y Llamadas) */
-const SW_VERSION = 'mistudio-pwa-v12';
+const SW_VERSION = 'mistudio-pwa-v13';
 
 async function syncSwAppBadge(explicitCount = null) {
     try {
@@ -70,8 +70,8 @@ self.addEventListener('message', (event) => {
     if (data.type === 'SHOW_CALL_NOTIFICATION' && data.title) {
         const options = {
             body: data.body || 'Toca para abrir MiStudio y contestar.',
-            icon: data.icon || '/pwa-icon-192.png',
-            badge: data.badge || '/pwa-icon-192.png',
+            icon: data.icon || '/assets/brand/app-icon-192.png',
+            badge: data.badge || '/assets/brand/app-icon-192.png',
             tag: 'mistudio-incoming-call',
             renotify: true,
             requireInteraction: true,
@@ -113,8 +113,8 @@ self.addEventListener('push', (event) => {
             payload.body = event.data.text();
         }
     }
-    const icon = payload.icon || '/pwa-icon-192.png';
-    const badge = payload.badge || '/pwa-icon-192.png';
+    const icon = payload.icon || '/assets/brand/app-icon-192.png';
+    const badge = payload.badge || '/assets/brand/app-icon-192.png';
     const isIncomingCall = payload.type === 'incoming_call' || Boolean(payload.callId);
     const options = {
         body: payload.body || '',

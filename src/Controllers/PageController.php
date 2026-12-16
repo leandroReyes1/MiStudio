@@ -448,8 +448,9 @@ final class PageController extends Controller
             }
         }
 
-        $icon192 = "{$prefix}/pwa-icon-192.png";
-        $icon512 = "{$prefix}/pwa-icon-512.png";
+        // Ícono fijo oficial de la plataforma MiStudio (NUNCA el logo del negocio)
+        $icon192 = "{$prefix}/assets/brand/app-icon-192.png";
+        $icon512 = "{$prefix}/assets/brand/app-icon-512.png";
 
         // Íconos PNG reales 192x192 y 512x512 con objetos separados para 'any' y 'maskable'
         $icons = [
@@ -502,7 +503,8 @@ final class PageController extends Controller
 
     /**
      * GET /pwa-icon-{size:180|192|512}.png y /pwa-icon/{size:180|192|512}.png
-     * Genera y cachea un ícono PNG cuadrado opaco (180x180, 192x192 o 512x512) a partir del logo del estudio.
+     * Sirve SIEMPRE el ícono oficial de marca de MiStudio (180x180, 192x192 o 512x512).
+     * Bloqueado: jamás sustituye el ícono de la PWA por el logo del negocio.
      *
      * @param array<string, string> $args
      */
@@ -511,50 +513,21 @@ final class PageController extends Controller
         $rawSize = (int) ($args['size'] ?? 512);
         $size = in_array($rawSize, [180, 192, 512], true) ? $rawSize : 512;
         $publicRoot = rtrim((string) ($this->settings['paths']['public'] ?? dirname(__DIR__, 2) . '/public'), '/\\');
-        $fallback = $size === 180
+        $officialIcon = $size === 180
             ? $publicRoot . '/apple-touch-icon.png'
             : $publicRoot . "/assets/brand/app-icon-{$size}.png";
 
-        $tenant = $request->getAttribute('tenant');
-        $logoPath = is_array($tenant) ? $this->resolveTenantRasterLogoPath($tenant) : null;
+        $pngBytes = is_file($officialIcon) ? (@file_get_contents($officialIcon) ?: '') : '';
 
-        $pngBytes = null;
-        if ($logoPath !== null && function_exists('imagecreatetruecolor')) {
-            $cacheDir = dirname(__DIR__, 2) . '/var/cache/pwa';
-            $cacheKey = md5($logoPath . '|' . (string) (@filemtime($logoPath) ?: '') . "|{$size}|opaque_v2");
-            $cacheFile = "{$cacheDir}/{$cacheKey}.png";
-
-            if (is_file($cacheFile)) {
-                $cached = @file_get_contents($cacheFile);
-                if (is_string($cached) && $cached !== '') {
-                    $pngBytes = $cached;
-                }
-            }
-
-            if ($pngBytes === null) {
-                $pngBytes = $this->renderSquareLogoPng($logoPath, $size);
-                if ($pngBytes !== null) {
-                    if (!is_dir($cacheDir)) {
-                        @mkdir($cacheDir, 0775, true);
-                    }
-                    @file_put_contents($cacheFile, $pngBytes);
-                }
-            }
-        }
-
-        if ($pngBytes === null && is_file($fallback)) {
-            $pngBytes = @file_get_contents($fallback) ?: '';
-        }
-
-        if (($pngBytes === null || $pngBytes === '') && is_file($publicRoot . '/assets/brand/app-icon-192.png') && function_exists('imagecreatetruecolor')) {
-            $pngBytes = $this->renderSquareLogoPng($publicRoot . '/assets/brand/app-icon-192.png', $size, [22, 22, 22]);
+        if ($pngBytes === '' && is_file($publicRoot . '/assets/brand/app-icon-192.png')) {
+            $pngBytes = @file_get_contents($publicRoot . '/assets/brand/app-icon-192.png') ?: '';
         }
 
         $response->getBody()->write((string) $pngBytes);
 
         return $response
             ->withHeader('Content-Type', 'image/png')
-            ->withHeader('Cache-Control', 'public, max-age=86400');
+            ->withHeader('Cache-Control', 'no-cache, must-revalidate');
     }
 
     /** @param array<string, mixed> $tenant */
